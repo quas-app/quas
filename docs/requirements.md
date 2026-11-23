@@ -15,7 +15,7 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 | T1-1 | Launching the app shows a terminal filling the window, running the user's login shell (`$SHELL -l`) in the home directory. |
 | T1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set. |
 | T1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
-| T1-4 | Korean IME composition is shown in place, and only committed characters reach the shell. Double-width characters such as Hangul take the correct width. |
+| T1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
 | T1-5 | Resizing the window changes the terminal's rows and columns, and the running program redraws at the new size. |
 | T1-6 | `Ctrl`, `Option` and `Esc` combinations all go to the terminal. `Cmd` combinations go to the app. As a check, `⌘K` writes a line to the app log. Key ownership follows [ADR 0002](decisions/0002-keyboard-ownership.md). |
 | T1-7 | `⌘C` copies the selected text, and `⌘V` pastes the clipboard into the terminal. |

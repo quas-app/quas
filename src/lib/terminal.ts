@@ -1,0 +1,178 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebglAddon } from "@xterm/addon-webgl";
+import "@xterm/xterm/css/xterm.css";
+
+type ExitMessage = { exitCode: number | null };
+
+// Rendered output is acknowledged in batches, well below the backend's limit
+// of unacknowledged bytes (MAX_UNACKED_BYTES in src-tauri/src/pty.rs).
+const ACK_BATCH_BYTES = 32 * 1024;
+
+/**
+ * Keys to send when the IME turns `before` into `after`: a backspace for each
+ * character that changed, then the new characters.
+ */
+export function replacementKeys(before: string, after: string): string {
+  const old = Array.from(before);
+  const now = Array.from(after);
+  let same = 0;
+  while (same < old.length && same < now.length && old[same] === now[same]) same++;
+  return "\x7f".repeat(old.length - same) + now.slice(same).join("");
+}
+
+/**
+ * On macOS WebKit the Korean IME sends no composition events. It inserts the
+ * first jamo as plain text, often before the key's own keydown event, then
+ * rewrites it as the syllable grows ("ㅇ" -> "아" -> "안") with
+ * `insertReplacementText`. xterm.js ignores the rewrites and drops inserts
+ * that arrive while another key is still down. Forward both ourselves, so the
+ * program receives the same text the user sees.
+ *
+ * Listeners sit on `container` in the capture phase so they run before
+ * xterm.js's own listeners on the textarea and can keep it from also
+ * handling the events forwarded here.
+ */
+function forwardImeInput(term: Terminal, container: HTMLElement) {
+  const textarea = term.textarea;
+  if (!textarea) return;
+  // True between a regular keydown and its text input; xterm.js sends that
+  // text itself.
+  let keyHandledByXterm = false;
+  let before = "";
+  const fromTextarea = (event: Event) => event.target === textarea;
+
+  container.addEventListener("keydown", (event) => {
+    if (fromTextarea(event)) keyHandledByXterm = event.keyCode !== 229;
+  }, true);
+  container.addEventListener("keyup", (event) => {
+    if (fromTextarea(event)) keyHandledByXterm = false;
+  }, true);
+  container.addEventListener("beforeinput", (event) => {
+    if (fromTextarea(event)) before = textarea.value;
+  }, true);
+  container.addEventListener("input", (event) => {
+    if (!fromTextarea(event)) return;
+    const input = event as InputEvent;
+    if (input.inputType === "insertReplacementText") {
+      input.stopImmediatePropagation();
+      const keys = replacementKeys(before, textarea.value);
+      if (keys) term.input(keys, true);
+    } else if (input.inputType === "insertText" && input.data && !input.isComposing && !keyHandledByXterm) {
+      input.stopImmediatePropagation();
+      term.input(input.data, true);
+    }
+    keyHandledByXterm = false;
+  }, true);
+}
+
+/**
+ * Shows a terminal running the user's login shell inside `container`.
+ * Returns a function that tears it down.
+ */
+export function mountTerminal(container: HTMLElement): () => void {
+  const term = new Terminal({
+    allowProposedApi: true,
+    cursorBlink: true,
+    fontFamily: "Menlo, monospace",
+    fontSize: 13,
+    // Option acts as Meta for terminal programs; the app uses Cmd only
+    // (docs/decisions/0002-keyboard-ownership.md).
+    macOptionIsMeta: true,
+    theme: { background: "#111111", foreground: "#e6e6e6" },
+  });
+
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = "11";
+  term.open(container);
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    term.loadAddon(webgl);
+  } catch {
+    // Fall back to the default DOM renderer.
+  }
+  fit.fit();
+  term.focus();
+  forwardImeInput(term, container);
+
+  // Cmd combinations belong to the app and never reach the terminal. Returning
+  // false also leaves Cmd+C and Cmd+V to the browser, which copies the
+  // selection and pastes into the terminal.
+  term.attachCustomKeyEventHandler((event) => {
+    if (!event.metaKey) return true;
+    if (event.type === "keydown" && event.key === "k") {
+      console.info("[quas] Cmd+K");
+    }
+    return false;
+  });
+
+  let id: number | null = null;
+  let exited = false;
+  let disposed = false;
+
+  async function start() {
+    exited = false;
+    let rendered = 0;
+    const channel = new Channel<ArrayBuffer | ExitMessage>();
+    channel.onmessage = (message) => {
+      if (disposed) return;
+      if (message instanceof ArrayBuffer) {
+        const length = message.byteLength;
+        term.write(new Uint8Array(message), () => {
+          rendered += length;
+          if (rendered >= ACK_BATCH_BYTES && id !== null) {
+            invoke("terminal_ack", { id, bytes: rendered });
+            rendered = 0;
+          }
+        });
+      } else {
+        id = null;
+        exited = true;
+        const code = message.exitCode ?? "unknown";
+        term.write(`\r\n\x1b[2m[exited with code ${code}; press Enter to restart]\x1b[0m\r\n`);
+      }
+    };
+    id = await invoke<number>("terminal_open", {
+      cols: term.cols,
+      rows: term.rows,
+      channel,
+    });
+    // Disposed of while opening: no one else will close it.
+    if (disposed) invoke("terminal_close", { id });
+  }
+
+  term.onData((data) => {
+    if (exited) {
+      if (data === "\r") start();
+      return;
+    }
+    if (id !== null) invoke("terminal_write", { id, data });
+  });
+
+  term.onResize(({ cols, rows }) => {
+    if (id !== null) invoke("terminal_resize", { id, cols, rows });
+  });
+
+  const observer = new ResizeObserver(() => fit.fit());
+  observer.observe(container);
+
+  // The window may not be active when the terminal mounts, so focus it again
+  // whenever the window becomes active.
+  const refocus = () => term.focus();
+  window.addEventListener("focus", refocus);
+
+  start();
+
+  return () => {
+    disposed = true;
+    if (id !== null) invoke("terminal_close", { id });
+    window.removeEventListener("focus", refocus);
+    observer.disconnect();
+    term.dispose();
+  };
+}

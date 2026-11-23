@@ -1,0 +1,294 @@
+//! Pseudo-terminal sessions, independent of Tauri so they can be tested alone.
+
+use std::io::{ErrorKind, Read, Write};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::thread;
+
+use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
+
+const READ_BUFFER_SIZE: usize = 64 * 1024;
+
+/// Most output bytes delivered but not yet acknowledged by the consumer.
+/// Once reached, reading pauses, the kernel buffer fills and the program
+/// blocks on write, so a fast producer cannot flood a slow renderer.
+pub const MAX_UNACKED_BYTES: usize = 256 * 1024;
+
+#[derive(Default)]
+struct FlowState {
+    unacked: usize,
+    closed: bool,
+}
+
+/// Backpressure between the reader thread and the consumer of its output.
+#[derive(Default)]
+struct Flow {
+    state: Mutex<FlowState>,
+    changed: Condvar,
+}
+
+impl Flow {
+    /// Records delivered bytes and blocks while too many are unacknowledged.
+    /// Returns false once the session is closed.
+    fn delivered(&self, bytes: usize) -> bool {
+        let mut state = self.state.lock().unwrap();
+        state.unacked += bytes;
+        while state.unacked >= MAX_UNACKED_BYTES && !state.closed {
+            state = self.changed.wait(state).unwrap();
+        }
+        !state.closed
+    }
+
+    fn acknowledge(&self, bytes: usize) {
+        let mut state = self.state.lock().unwrap();
+        state.unacked = state.unacked.saturating_sub(bytes);
+        self.changed.notify_all();
+    }
+
+    fn close(&self) {
+        self.state.lock().unwrap().closed = true;
+        self.changed.notify_all();
+    }
+}
+
+/// A running program attached to a pseudo-terminal.
+///
+/// Output is delivered on a background thread through `on_data`. When the
+/// program exits and all of its output has been read, `on_exit` is called
+/// once with its exit code. The consumer must report rendered bytes with
+/// [`PtySession::acknowledge`]; see [`MAX_UNACKED_BYTES`]. Dropping the session
+/// kills the program.
+pub struct PtySession {
+    flow: Arc<Flow>,
+    master: Box<dyn MasterPty + Send>,
+    /// Input for the writer thread, so writing never blocks the caller even
+    /// when the program is not reading.
+    input: mpsc::Sender<Vec<u8>>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
+}
+
+impl PtySession {
+    pub fn spawn<D, E>(
+        command: CommandBuilder,
+        size: PtySize,
+        mut on_data: D,
+        on_exit: E,
+    ) -> Result<Self, String>
+    where
+        D: FnMut(&[u8]) + Send + 'static,
+        E: FnOnce(Option<u32>) + Send + 'static,
+    {
+        let pair = native_pty_system().openpty(size).map_err(to_string)?;
+        let mut child = pair.slave.spawn_command(command).map_err(to_string)?;
+        // Keep no slave handle open here, so reads reach end of file once the
+        // program and its descendants close the terminal.
+        drop(pair.slave);
+
+        let killer = child.clone_killer();
+        let mut reader = pair.master.try_clone_reader().map_err(to_string)?;
+        let mut writer = pair.master.take_writer().map_err(to_string)?;
+        let (input, inputs) = mpsc::channel::<Vec<u8>>();
+        thread::spawn(move || {
+            for data in inputs {
+                if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let flow = Arc::new(Flow::default());
+        let reader_flow = Arc::clone(&flow);
+        let waiter = thread::spawn(move || child.wait().ok().map(|status| status.exit_code()));
+        thread::spawn(move || {
+            let mut buffer = vec![0u8; READ_BUFFER_SIZE];
+            loop {
+                match reader.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        on_data(&buffer[..n]);
+                        if !reader_flow.delivered(n) {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+            // Report the exit only after all output has been delivered.
+            on_exit(waiter.join().ok().flatten());
+        });
+
+        Ok(Self {
+            flow,
+            master: pair.master,
+            input,
+            killer,
+        })
+    }
+
+    /// Queues `data` for the program and returns at once.
+    pub fn write(&mut self, data: &[u8]) -> Result<(), String> {
+        self.input.send(data.to_vec()).map_err(to_string)
+    }
+
+    pub fn resize(&self, size: PtySize) -> Result<(), String> {
+        self.master.resize(size).map_err(to_string)
+    }
+
+    /// Reports that the consumer has handled `bytes` of delivered output.
+    pub fn acknowledge(&self, bytes: usize) {
+        self.flow.acknowledge(bytes);
+    }
+}
+
+impl Drop for PtySession {
+    fn drop(&mut self) {
+        self.flow.close();
+        let _ = self.killer.kill();
+    }
+}
+
+pub fn size(cols: u16, rows: u16) -> PtySize {
+    PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
+fn to_string(error: impl ToString) -> String {
+    error.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::{self, Receiver};
+    use std::time::{Duration, Instant};
+
+    const TIMEOUT: Duration = Duration::from_secs(10);
+
+    enum Event {
+        Data(Vec<u8>),
+        Exit(Option<u32>),
+    }
+
+    fn spawn(program: &str, args: &[&str]) -> (PtySession, Receiver<Event>) {
+        let mut command = CommandBuilder::new(program);
+        command.args(args);
+        let (sender, receiver) = mpsc::channel();
+        let data_sender = sender.clone();
+        let session = PtySession::spawn(
+            command,
+            size(80, 24),
+            move |bytes| {
+                let _ = data_sender.send(Event::Data(bytes.to_vec()));
+            },
+            move |code| {
+                let _ = sender.send(Event::Exit(code));
+            },
+        )
+        .expect("spawn should succeed");
+        (session, receiver)
+    }
+
+    /// Collects output until it contains `needle`.
+    fn read_until(receiver: &Receiver<Event>, needle: &str) -> String {
+        let deadline = Instant::now() + TIMEOUT;
+        let mut output = String::new();
+        while !output.contains(needle) {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match receiver.recv_timeout(remaining) {
+                Ok(Event::Data(bytes)) => output.push_str(&String::from_utf8_lossy(&bytes)),
+                Ok(Event::Exit(code)) => panic!("exited with {code:?} before {needle:?}: {output:?}"),
+                Err(_) => panic!("timed out waiting for {needle:?}: {output:?}"),
+            }
+        }
+        output
+    }
+
+    /// Collects output until the program exits, returning both.
+    fn read_to_exit(receiver: &Receiver<Event>) -> (String, Option<u32>) {
+        let mut output = String::new();
+        loop {
+            match receiver.recv_timeout(TIMEOUT) {
+                Ok(Event::Data(bytes)) => output.push_str(&String::from_utf8_lossy(&bytes)),
+                Ok(Event::Exit(code)) => return (output, code),
+                Err(_) => panic!("timed out waiting for exit: {output:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn delivers_output_then_exit_code() {
+        let (_session, receiver) = spawn("/bin/sh", &["-c", "printf hello; exit 3"]);
+        let (output, code) = read_to_exit(&receiver);
+        assert!(output.contains("hello"), "output: {output:?}");
+        assert_eq!(code, Some(3));
+    }
+
+    #[test]
+    fn written_input_reaches_the_program() {
+        let (mut session, receiver) = spawn("/bin/cat", &[]);
+        session.write("안녕 quas\n".as_bytes()).unwrap();
+        read_until(&receiver, "안녕 quas");
+    }
+
+    #[test]
+    fn writing_returns_while_the_program_does_not_read() {
+        let (mut session, _receiver) = spawn("/bin/sh", &["-c", "stty raw; sleep 60"]);
+        std::thread::sleep(Duration::from_millis(300));
+        let started = Instant::now();
+        session.write(&[b'x'; 64 * 1024]).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn resize_changes_the_terminal_size() {
+        let (mut session, receiver) = spawn("/bin/sh", &[]);
+        session.resize(size(120, 40)).unwrap();
+        session.write(b"stty size\n").unwrap();
+        read_until(&receiver, "40 120");
+    }
+
+    /// Sums output bytes that arrive within `window`.
+    fn bytes_within(receiver: &Receiver<Event>, window: Duration) -> usize {
+        let deadline = Instant::now() + window;
+        let mut total = 0;
+        while let Ok(Event::Data(bytes)) =
+            receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            total += bytes.len();
+        }
+        total
+    }
+
+    #[test]
+    fn output_pauses_until_acknowledged() {
+        let (session, receiver) = spawn("/usr/bin/yes", &[]);
+        let first = bytes_within(&receiver, Duration::from_millis(500));
+        assert!(first >= MAX_UNACKED_BYTES, "delivered only {first} bytes");
+        assert!(first < MAX_UNACKED_BYTES + READ_BUFFER_SIZE, "delivered {first} bytes without acknowledgement");
+        assert_eq!(bytes_within(&receiver, Duration::from_millis(300)), 0);
+
+        session.acknowledge(first);
+        assert!(bytes_within(&receiver, Duration::from_millis(500)) > 0);
+    }
+
+    #[test]
+    fn dropping_a_paused_session_ends_the_program() {
+        let (session, receiver) = spawn("/usr/bin/yes", &[]);
+        bytes_within(&receiver, Duration::from_millis(500));
+        drop(session);
+        let (_, code) = read_to_exit(&receiver);
+        assert_ne!(code, Some(0));
+    }
+
+    #[test]
+    fn dropping_the_session_ends_the_program() {
+        let (session, receiver) = spawn("/bin/sleep", &["60"]);
+        drop(session);
+        let (_, code) = read_to_exit(&receiver);
+        assert_ne!(code, Some(0));
+    }
+}
