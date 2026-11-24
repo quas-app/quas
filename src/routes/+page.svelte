@@ -7,7 +7,7 @@
   import NewWorkspace from "$lib/NewWorkspace.svelte";
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
-  import { recentTabStep, tabShortcut } from "$lib/keys";
+  import { moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
@@ -33,15 +33,20 @@
   let entries = $state<Entry[]>([]);
   let selected = $state("");
   let error = $state<string | null>(null);
-  let host: HTMLDivElement;
+  // The terminal areas of the two tab groups (F17); a terminal is moved into
+  // its tab's group's area when shown.
+  const hosts: HTMLDivElement[] = [];
+  const GROUPS = [0, 1] as const;
 
   const current = $derived(entries.find((entry) => entry.key === selected));
 
   // Each workspace has tabs, each a terminal. A workspace's first tab opens
   // when it is first selected; a tab closes when its program exits.
-  type Tab = { id: number; title: string; status?: AgentStatus };
-  // `recent` holds the tab ids, most recently used first, for ⌃Tab.
-  type Tabs = { tabs: Tab[]; active: number | null; recent: number[] };
+  // `group` is the tab group it is in (F17): 0 the left one, 1 the right one.
+  type Tab = { id: number; title: string; group: 0 | 1; status?: AgentStatus };
+  // `active` is the tab with the keyboard focus, `shown` the tab each group
+  // shows, and `recent` the tab ids, most recently used first, for ⌃Tab.
+  type Tabs = { tabs: Tab[]; active: number | null; shown: [number | null, number | null]; recent: number[] };
   let tabsByEntry = $state<Record<string, Tabs>>({});
   // The terminal behind each tab, kept out of reactive state.
   const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
@@ -53,6 +58,8 @@
   let agents = $state<Agent[]>([]);
 
   const currentTabs = $derived(current ? tabsByEntry[current.key] : undefined);
+  /** The group with the keyboard focus: the active tab's. */
+  const focusedGroup = $derived(currentTabs?.tabs.find((tab) => tab.id === currentTabs.active)?.group ?? 0);
 
   // The order statuses are shown in when a workspace's tabs differ: the one
   // that needs the user most wins.
@@ -141,26 +148,34 @@
     else if (id === "sidebar-default") saveSidebarWidth(SIDEBAR_WIDTH.default);
   }
 
-  // Keep the active tab fully in view in the tab bar, however it was
+  // Keep the shown tabs fully in view in their tab bars, however they were
   // selected: shortcuts can reach a tab scrolled out of sight (F15).
-  let tabbar = $state<HTMLDivElement>();
   $effect(() => {
     void currentTabs?.active;
+    void currentTabs?.shown[0];
+    void currentTabs?.shown[1];
     void currentTabs?.tabs.length;
-    tick().then(() => tabbar?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    tick().then(() => {
+      for (const tab of document.querySelectorAll(".tabbar .tab.shown")) {
+        tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    });
   });
 
   // The new tab menu (F16): what a tab can run, numbered, below the "New
   // tab" button. While it is open it takes every key.
-  let tabMenu = $state<{ highlighted: number; left: number; top: number } | null>(null);
-  let newTabButton = $state<HTMLButtonElement>();
+  let tabMenu = $state<{ highlighted: number; left: number; top: number; group: 0 | 1 } | null>(null);
+  const newTabButtons: HTMLButtonElement[] = $state([]);
   const tabKinds = $derived([{ name: "Terminal", agent: undefined as Agent | undefined }, ...agents.map((agent) => ({ name: agent.name, agent }))]);
 
-  function openTabMenu() {
-    if (tabMenu) return closeTabMenu();
-    if (!current || !newTabButton) return;
-    const place = newTabButton.getBoundingClientRect();
-    tabMenu = { highlighted: 0, left: place.left, top: place.bottom + 4 };
+  /** Opens the menu below a group's + button: the focused group's for ⌘T. */
+  function openTabMenu(group: 0 | 1 = focusedGroup) {
+    // The same group's button closes its menu; the other group's moves it.
+    if (tabMenu?.group === group) return closeTabMenu();
+    const button = newTabButtons[group];
+    if (!current || !button) return;
+    const place = button.getBoundingClientRect();
+    tabMenu = { highlighted: 0, left: place.left, top: place.bottom + 4, group };
   }
 
   function closeTabMenu() {
@@ -170,8 +185,9 @@
 
   function pickTab(index: number) {
     const kind = tabKinds[index];
+    const group = tabMenu?.group ?? 0;
     tabMenu = null;
-    if (kind && current) openTab(current, kind.agent);
+    if (kind && current) openTab(current, kind.agent, group);
     else focusActive();
   }
 
@@ -206,10 +222,20 @@
     | { kind: "remove"; workspace: Workspace; uncommitted: string[] };
   let dialog = $state<OpenDialog | null>(null);
 
-  /** Shows only the selected workspace's active tab, and focuses it. */
+  /**
+   * Shows the selected workspace's shown tabs, each in its group's area, and
+   * focuses the active one. Other terminals are hidden where they are.
+   */
   function show() {
-    const active = tabsByEntry[selected]?.active;
-    for (const [id, pane] of panes) pane.element.hidden = pane.entry !== selected || id !== active;
+    const state = tabsByEntry[selected];
+    for (const [id, pane] of panes) {
+      const tab = pane.entry === selected ? state?.tabs.find((candidate) => candidate.id === id) : undefined;
+      const visible = !!tab && state?.shown[tab.group] === id;
+      const host = tab ? hosts[tab.group] : undefined;
+      if (visible && host && pane.element.parentElement !== host) host.append(pane.element);
+      pane.element.hidden = !visible;
+    }
+    const active = state?.active;
     switchInputSource(active != null && panes.has(active) ? active : null);
     focusActive();
   }
@@ -287,14 +313,19 @@
 
   /**
    * Opens a tab in the workspace and makes it active: a terminal, or `agent`
-   * running in one.
+   * running in one, in `group`, or the focused group.
    */
-  async function openTab(entry: Entry, agent?: Agent) {
-    tabsByEntry[entry.key] ??= { tabs: [], active: null, recent: [] };
+  async function openTab(entry: Entry, agent?: Agent, group?: 0 | 1) {
+    tabsByEntry[entry.key] ??= { tabs: [], active: null, shown: [null, null], recent: [] };
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    state.tabs.push({ id, title: tabTitle(agent?.name ?? "Terminal", state.tabs) });
+    const focused = state.tabs.find((tab) => tab.id === state.active)?.group ?? 0;
+    const into = group ?? focused;
+    // A right group only exists while it has tabs.
+    const target = into === 1 && !state.tabs.some((tab) => tab.group === 1) ? focused : into;
+    state.tabs.push({ id, title: tabTitle(agent?.name ?? "Terminal", state.tabs), group: target });
     state.active = id;
+    state.shown[target] = id;
     remember(state, id);
     // A terminal takes its size from its area when it starts, and the area is
     // hidden while the workspace has no tabs. Let the page show it first, or
@@ -305,7 +336,11 @@
     show();
     const element = document.createElement("div");
     element.className = "pane";
-    host.append(element);
+    hosts[target].append(element);
+    // A click in a terminal of the other group makes its tab active.
+    element.addEventListener("mousedown", () => {
+      if (tabsByEntry[entry.key]?.active !== id) activateTab(id);
+    });
     const handle = mountTerminal(element, { cwd: entry.cwd, agent: agent?.id }, {
       onStart: (shell) => shells.set(shell, id),
       onExit: () => closeTab(id),
@@ -341,13 +376,51 @@
     for (const [shell, tab] of shells) if (tab === id) shells.delete(shell);
     const state = tabsByEntry[pane.entry];
     if (!state) return;
-    const index = state.tabs.findIndex((tab) => tab.id === id);
-    state.tabs.splice(index, 1);
-    state.recent = state.recent.filter((tab) => tab !== id);
+    const tab = state.tabs.find((candidate) => candidate.id === id);
+    if (!tab) return;
+    const group = tab.group;
+    const siblings = state.tabs.filter((candidate) => candidate.group === group);
+    const index = siblings.indexOf(tab);
+    state.tabs.splice(state.tabs.indexOf(tab), 1);
+    state.recent = state.recent.filter((other) => other !== id);
+    if (state.shown[group] === id) {
+      const rest = siblings.filter((candidate) => candidate.id !== id);
+      state.shown[group] = rest[Math.min(index, rest.length - 1)]?.id ?? null;
+    }
+    mergeEmptyGroup(state);
     if (state.active === id) {
-      state.active = state.tabs[Math.min(index, state.tabs.length - 1)]?.id ?? null;
+      state.active = state.shown[group] ?? state.shown[0] ?? state.shown[1];
       if (state.active !== null) remember(state, state.active);
     }
+    show();
+  }
+
+  /** With the left group empty, the right group's tabs become the left group. */
+  function mergeEmptyGroup(state: Tabs) {
+    if (state.tabs.some((tab) => tab.group === 0)) return;
+    for (const tab of state.tabs) tab.group = 0;
+    state.shown = [state.shown[1], null];
+  }
+
+  /**
+   * Moves the active tab to the left (0) or right (1) group, making the right
+   * group if needed. Its old group shows its most recently used other tab.
+   */
+  async function moveToGroup(group: 0 | 1) {
+    const state = tabsByEntry[selected];
+    const tab = state?.tabs.find((candidate) => candidate.id === state.active);
+    if (!state || !tab || tab.group === group) return;
+    const old = tab.group;
+    tab.group = group;
+    // Put it where the groups meet: last of the left group, first of the right.
+    state.tabs.splice(state.tabs.indexOf(tab), 1);
+    const firstRight = state.tabs.findIndex((candidate) => candidate.group === 1);
+    state.tabs.splice(firstRight < 0 ? state.tabs.length : firstRight, 0, tab);
+    state.shown[group] = tab.id;
+    state.shown[old] = state.recent.find((id) => state.tabs.some((other) => other.id === id && other.group === old)) ?? null;
+    mergeEmptyGroup(state);
+    // The right group's area appears with its first tab; show once it has.
+    await tick();
     show();
   }
 
@@ -359,8 +432,10 @@
   /** Shows the tab; `used` false leaves the recent order alone, for ⌃Tab. */
   function activateTab(id: number, used = true) {
     const state = tabsByEntry[selected];
-    if (!state?.tabs.some((tab) => tab.id === id)) return;
+    const tab = state?.tabs.find((candidate) => candidate.id === id);
+    if (!state || !tab) return;
     state.active = id;
+    state.shown[tab.group] = id;
     if (used) remember(state, id);
     show();
   }
@@ -387,12 +462,13 @@
     switching = null;
   }
 
-  /** Moves to the next (1) or previous (-1) tab, wrapping around. */
+  /** Moves to the next (1) or previous (-1) tab, left group first, wrapping around. */
   function cycleTab(step: number) {
     const state = tabsByEntry[selected];
     if (!state || state.tabs.length === 0) return;
-    const index = state.tabs.findIndex((tab) => tab.id === state.active);
-    activateTab(state.tabs[(index + step + state.tabs.length) % state.tabs.length].id);
+    const order = [...state.tabs.filter((tab) => tab.group === 0), ...state.tabs.filter((tab) => tab.group === 1)];
+    const index = order.findIndex((tab) => tab.id === state.active);
+    activateTab(order[(index + step + order.length) % order.length].id);
   }
 
   async function select(entry: Entry | undefined) {
@@ -527,6 +603,13 @@
       else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
       else if (tabAction === "next") cycleTab(1);
       else if (tabAction === "previous") cycleTab(-1);
+      return;
+    }
+    const group = moveToGroupShortcut(event);
+    if (group !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      moveToGroup(group);
       return;
     }
     const entry = entryForShortcut(event, entries, selected);
@@ -669,47 +752,6 @@
           {/each}
         </p>
       </header>
-      <div class="tabrow">
-        <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}" bind:this={tabbar}>
-          {#each currentTabs?.tabs ?? [] as tab (tab.id)}
-            <div class="tab" class:active={tab.id === currentTabs?.active}>
-              <button role="tab" aria-selected={tab.id === currentTabs?.active} onclick={() => activateTab(tab.id)}>
-                <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
-                {tab.title}
-              </button>
-              <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
-                ×
-              </button>
-            </div>
-          {/each}
-          <!-- Buttons, not tabs: set apart after a divider and drawn as buttons. -->
-          <span class="new-tabs">
-            <button
-              class="new-tab"
-              title="New tab (⌘T)"
-              aria-label="New tab"
-              aria-haspopup="menu"
-              aria-expanded={tabMenu !== null}
-              bind:this={newTabButton}
-              onclick={openTabMenu}
-            >
-              <span class="plus" aria-hidden="true">+</span> <kbd>⌘T</kbd>
-            </button>
-          </span>
-        </div>
-        <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
-        {#if (currentTabs?.tabs.length ?? 0) > 1}
-          <span class="key-hint tab-keys" title="Previous and next tab; ⌃Tab for the tab used before">
-            tabs <kbd>⌘⌥←</kbd><kbd>⌘⌥→</kbd><kbd>⌃Tab</kbd>
-          </span>
-        {/if}
-      </div>
-      {#if currentTabs && currentTabs.tabs.length === 0}
-        <div class="empty">
-          <p>No tabs open.</p>
-          <p>Press <kbd>⌘T</kbd> to open a tab.</p>
-        </div>
-      {/if}
     {:else}
       <div class="empty">
         <p>No workspaces yet.</p>
@@ -717,7 +759,68 @@
         {#if sidebarHidden}<p>Press <kbd>⌘B</kbd> to show the sidebar.</p>{/if}
       </div>
     {/if}
-    <div class="terminals" hidden={!current || currentTabs?.tabs.length === 0} bind:this={host}></div>
+    <!-- Both tab groups are always there, the right one hidden while it is
+         empty, so a group's terminals are never removed along with it (F17). -->
+    <div class="groups" hidden={!current}>
+      {#each GROUPS as group (group)}
+        {@const tabs = currentTabs?.tabs.filter((tab) => tab.group === group) ?? []}
+        {@const last = currentTabs?.tabs.some((tab) => tab.group === 1) ? 1 : 0}
+        <section class="group" class:focused={group === focusedGroup} hidden={group === 1 && tabs.length === 0}>
+          <div class="tabrow">
+            <div class="tabbar" role="tablist" aria-label="Tabs{group === 1 ? ' on the right' : ''}">
+              {#each tabs as tab (tab.id)}
+                <div
+                  class="tab"
+                  class:shown={tab.id === currentTabs?.shown[group]}
+                  class:active={tab.id === currentTabs?.active}
+                >
+                  <button role="tab" aria-selected={tab.id === currentTabs?.shown[group]} onclick={() => activateTab(tab.id)}>
+                    <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
+                    {tab.title}
+                  </button>
+                  <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
+                    ×
+                  </button>
+                </div>
+              {/each}
+              <!-- Buttons, not tabs: set apart after a divider and drawn as buttons. -->
+              <span class="new-tabs">
+                <button
+                  class="new-tab"
+                  title="New tab (⌘T)"
+                  aria-label="New tab"
+                  aria-haspopup="menu"
+                  aria-expanded={tabMenu?.group === group}
+                  bind:this={newTabButtons[group]}
+                  onclick={() => openTabMenu(group)}
+                >
+                  <span class="plus" aria-hidden="true">+</span> <kbd>⌘T</kbd>
+                </button>
+              </span>
+            </div>
+            <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
+            {#if group === focusedGroup && (currentTabs?.tabs.length ?? 0) > 1}
+              <!-- Only the way the active tab can go from this group (F17). -->
+              <span class="key-hint group-keys" title="Move the active tab to the {group === 0 ? 'right' : 'left'} group">
+                {#if group === 0}to right <kbd>⌘⇧→</kbd>{:else}to left <kbd>⌘⇧←</kbd>{/if}
+              </span>
+            {/if}
+            {#if group === last && (currentTabs?.tabs.length ?? 0) > 1}
+              <span class="key-hint tab-keys" title="Previous and next tab; ⌃Tab for the tab used before">
+                tabs <kbd>⌘⌥←</kbd><kbd>⌘⌥→</kbd><kbd>⌃Tab</kbd>
+              </span>
+            {/if}
+          </div>
+          {#if group === 0 && currentTabs && currentTabs.tabs.length === 0}
+            <div class="empty">
+              <p>No tabs open.</p>
+              <p>Press <kbd>⌘T</kbd> to open a tab.</p>
+            </div>
+          {/if}
+          <div class="terminals" hidden={tabs.length === 0} bind:this={hosts[group]}></div>
+        </section>
+      {/each}
+    </div>
   </main>
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
@@ -965,6 +1068,28 @@
     color: #8c8c8c;
   }
 
+  .groups {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+
+  .groups[hidden],
+  .group[hidden] {
+    display: none;
+  }
+
+  .group {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .group + .group {
+    border-left: 1px solid #222222;
+  }
+
   .tabrow {
     flex-shrink: 0;
     display: flex;
@@ -981,6 +1106,17 @@
     flex-shrink: 0;
     align-self: center;
     padding: 2px 16px 2px 12px;
+  }
+
+  .group-keys {
+    flex-shrink: 0;
+    align-self: center;
+    padding: 2px 4px 2px 12px;
+  }
+
+  /* With nothing after it in its group, it keeps the edge's padding. */
+  .group-keys:last-child {
+    padding-right: 16px;
   }
 
   .tabbar {
@@ -1002,8 +1138,13 @@
     align-items: center;
   }
 
-  /* An inset line, which the scrolling tab bar cannot clip. */
-  .tab.active {
+  /* An inset line, which the scrolling tab bar cannot clip: bright in the
+     focused group, dim in the other (F17). */
+  .tab.shown {
+    box-shadow: inset 0 -1px 0 #555555;
+  }
+
+  .group.focused .tab.shown {
     box-shadow: inset 0 -1px 0 #e6e6e6;
   }
 
@@ -1076,7 +1217,7 @@
     color: #e6e6e6;
   }
 
-  .tab.active button {
+  .tab.shown button {
     color: #e6e6e6;
   }
 

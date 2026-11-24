@@ -40,3 +40,15 @@ export function recentTabStep(event: KeyboardEvent): number {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.code !== "Tab") return 0;
   return event.shiftKey ? -1 : 1;
 }
+
+/**
+ * The tab group ⌘⇧← (0, the left one) or ⌘⇧→ (1, the right one) moves the
+ * active tab to (F17), or null for any other key. Matched by physical key,
+ * so any input source works.
+ */
+export function moveToGroupShortcut(event: KeyboardEvent): 0 | 1 | null {
+  if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey) return null;
+  if (event.code === "ArrowLeft") return 0;
+  if (event.code === "ArrowRight") return 1;
+  return null;
+}
