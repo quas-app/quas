@@ -4,7 +4,7 @@ Steps to verify the acceptance criteria of [F15](../../docs/requirements.md#f15-
 
 ## Setup
 
-Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Claude Code tab. Press `⌘T` twice, so there are three tabs: `Claude Code`, `Terminal` and `Terminal 2`, the last one selected.
+Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Claude Code tab. Press `⌘T` then `1` twice, so there are three tabs: `Claude Code`, `Terminal` and `Terminal 2`, the last one selected.
 
 ## F15-1 Next and previous
 
@@ -29,7 +29,7 @@ Expected: the tabs change as with English, and nothing is typed into any termina
 
 ## F15-4 Selected tab in view
 
-1. Make the window narrow and open tabs with `⌘T` until the tab bar scrolls.
+1. Make the window narrow and open terminals with `⌘T` then `1` until the tab bar scrolls.
 2. Press `⌘⌥→` until the selection wraps to the first tab, then `⌘⌥←` once.
 3. Press `⌃Tab` once.
 4. Click a tab that is fully in view next to the selected one.

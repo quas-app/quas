@@ -16,7 +16,7 @@ Expected: after step 2 the sidebar is gone, the header and tabs start at the win
 
 ## F14-2 Showing again, with status
 
-1. With the sidebar hidden, select `login` with `⌘2` and start Claude Code there with `⌘⇧T`. Ask it something that needs a permission, such as running `ls`.
+1. With the sidebar hidden, select `login` with `⌘2` and start Claude Code there with `⌘T` then `2`. Ask it something that needs a permission, such as running `ls`.
 2. Switch to `retry` with `⌘1`.
 3. Click the button at the start of the header.
 

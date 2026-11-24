@@ -21,12 +21,12 @@ Expected: the only tab is "Claude Code", showing Claude Code's trust question fo
 
 1. Choose "No, exit" and press Enter.
 2. Press Enter again.
-3. Press `⌘⇧T`, then Enter twice without clicking.
+3. Press `⌘T` then `2` to open a Claude Code tab ([F16](f16-new-tab-menu.md); `⌘⇧T` before it), then Enter twice without clicking.
 
 Expected:
 
 - After step 1 Claude Code says it did not start, and the tab shows "[Claude Code exited with code 1. Press Enter to close.]".
-- Step 2 closes the tab and shows the "No tabs open" message, which mentions `⌘⇧T` and `⌘T`.
+- Step 2 closes the tab and shows the "No tabs open" message, which mentions `⌘T`.
 - In step 3 the new tab is titled "Claude Code" again, since no Claude Code tab is open, takes the Enters without a click and closes the same way.
 
 ## F8-5 Clean exit
@@ -37,11 +37,11 @@ Expected: the tab closes at once.
 
 ## F8-3 Tab bar
 
-Expected: the tab bar ends with "+ Terminal ⌘T" and "+ Claude Code ⌘⇧T", one button per built-in agent.
+Expected: the tab bar ends with the one new tab button, `+ ⌘T` (since F16; one button per agent before it).
 
-1. With a "Claude Code" tab open, click "+ Claude Code" twice. Close "Claude Code 2", then press `⌘⇧T`.
+1. With a "Claude Code" tab open, press `⌘T` then `2` twice. Close "Claude Code 2", then press `⌘T` then `2` again.
 
-Expected: the clicks open "Claude Code 2" and "Claude Code 3". After closing "Claude Code 2", `⌘⇧T` opens "Claude Code 2" again, the smallest free number.
+Expected: the first two open "Claude Code 2" and "Claude Code 3". After closing "Claude Code 2", the next one opens "Claude Code 2" again, the smallest free number.
 
 ## F8-4 Environment
 

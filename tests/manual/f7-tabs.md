@@ -13,7 +13,7 @@ Select `retry` (`⌘1`).
 ## F7-1, F7-2 Opening and closing tabs
 
 1. Expected right away: one tab, "Terminal", active.
-2. Press `⌘T` twice. In each tab, run `echo $QUAS_TERMINAL_ID`.
+2. Open two terminals with `⌘T` then `1` (`⌘T` alone before [F16](f16-new-tab-menu.md)). In each tab, run `echo $QUAS_TERMINAL_ID`.
 3. Press `⌘W`.
 
 Expected: after step 2 there are "Terminal", "Terminal 2" and "Terminal 3", the last one active and underlined, each printing a different id. After step 3 "Terminal 3" is gone, "Terminal 2" is active, and the window stays open.
@@ -22,9 +22,9 @@ Expected: after step 2 there are "Terminal", "Terminal 2" and "Terminal 3", the 
 
 1. In the active tab, run `exit`.
 2. Close the remaining tab with its ×.
-3. Press `⌘T`.
+3. Press `⌘T` then `1`.
 
-Expected: `exit` closes its tab. With no tabs, the workspace shows the "No tabs open" message. `⌘T` opens "Terminal": with no tab open under that title, it needs no number.
+Expected: `exit` closes its tab. With no tabs, the workspace shows the "No tabs open" message. `⌘T` then `1` opens "Terminal": with no tab open under that title, it needs no number.
 
 ## F7-4 Moving through the bar
 
@@ -54,6 +54,6 @@ Expected: only the agent's tab shows a status dot, and the sidebar and header sh
 
 ## F7-7 Input sources
 
-Switch to the Korean 2-Set input source and repeat `⌘T`, `⌘W`, `⌘1` and `⌘N`.
+Switch to the Korean 2-Set input source and repeat `⌘T` then `1`, `⌘W`, `⌘1` and `⌘N`.
 
 Expected: they all work as with an English input source.

@@ -23,6 +23,8 @@ Workspaces start with a coding agent ([F8](../requirements.md#f8-agent-tabs)). C
   +----------------------------+     +------------------+     +--------------------------------+
 ```
 
+Since [F16](../requirements.md#f16-choosing-a-new-tab-from-a-menu), one `⌘T` menu lists the agents instead of a button per agent.
+
 ## Consequences
 
 - Adding a built-in agent is one entry in the list. Letting users add their own is a matter of reading more entries from a settings file ([backlog](../backlog.md)).

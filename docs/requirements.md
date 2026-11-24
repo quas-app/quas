@@ -308,7 +308,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | ID | Criterion |
 |---|---|
 | F7-1 | Each workspace has tabs, each a terminal in the workspace directory, shown in a tab bar under the header with the active tab marked. Selecting a workspace for the first time opens one tab, an agent tab since [F8](#f8-agent-tabs). |
-| F7-2 | `⌘T` opens a terminal tab and makes it active. `⌘W`, or the tab's close button, closes the active tab and ends its program, and a neighboring tab becomes active. `⌘W` never closes the window. |
+| F7-2 | `⌘T` opens a terminal tab and makes it active ([F16](#f16-choosing-a-new-tab-from-a-menu) made it open a menu instead). `⌘W`, or the tab's close button, closes the active tab and ends its program, and a neighboring tab becomes active. `⌘W` never closes the window. |
 | F7-3 | When a tab's program exits, the tab closes (for a failed agent, see F8-5). With no tabs left, the workspace shows a message pointing to `⌘T`. |
 | F7-4 | `⌘⇧]` and `⌘⇧[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. |
 | F7-5 | `⌃Tab` moves through the tabs in the order they were last used, most recent first, while `⌃` is held: one press goes to the previously used tab, each further press goes one further back, and releasing `⌃` makes the tab reached the most recently used. So single presses alternate between the last two tabs. `⌃⇧Tab` goes the other way. Neither key reaches the terminal. |
@@ -351,7 +351,7 @@ Open a workspace and land in a coding agent, without typing its command. Claude 
 |---|---|
 | F8-1 | Quas knows its built-in agents as data, each with an id, a name, its command and whether it reports status. For now the only one is Claude Code (`claude`). |
 | F8-2 | A workspace's first tab runs the first built-in agent, Claude Code, in the workspace directory, and is titled after it. |
-| F8-3 | `⌘⇧T` opens another tab with the first agent. The tab bar has a button for a terminal and one for each built-in agent. A tab is titled after its agent, or "Terminal"; when an open tab already has that title, it gets the smallest number no open tab uses, such as "Claude Code 2", so closed tabs free their numbers. |
+| F8-3 | `⌘⇧T` opens another tab with the first agent. The tab bar has a button for a terminal and one for each built-in agent ([F16](#f16-choosing-a-new-tab-from-a-menu) replaced both with one menu and dropped `⌘⇧T`). A tab is titled after its agent, or "Terminal"; when an open tab already has that title, it gets the smallest number no open tab uses, such as "Claude Code 2", so closed tabs free their numbers. |
 | F8-4 | An agent runs in the user's login shell, so it finds the same programs and environment as in a regular terminal, and its tab gets the hook environment of F4-5. |
 | F8-5 | When the agent exits cleanly, such as with `/exit`, its tab closes. When it fails, the tab shows the agent's name and exit code and closes on Enter. |
 | F8-6 | A tab that opens in a workspace without tabs gets keyboard focus right away. |
@@ -623,7 +623,7 @@ Move to the tab beside the current one with keys that sit comfortably under the 
 ### Layout
 
 ```
-  Claude Code x  [Terminal x]  Terminal 2 x  + Terminal ⌘T ...  tabs ⌘⌥← ⌘⌥→ ⌃Tab
+  Claude Code x  [Terminal x]  Terminal 2 x  + ⌘T ...           tabs ⌘⌥← ⌘⌥→ ⌃Tab
                 ⌘⌥←  <-  ->  ⌘⌥→   at either end, wraps around         ^ the keys, at the
                                                                         end of the tab bar
 ```
@@ -644,3 +644,37 @@ Selecting tabs by number.
 ### Verification
 
 [tests/manual/f15-tab-arrows.md](../tests/manual/f15-tab-arrows.md) has the steps.
+
+## F16. Choosing a new tab from a menu
+
+### Goal
+
+Open any kind of tab with one shortcut that grows with the list of agents, instead of a key per kind. `⌘T` opens a small menu of what a tab can run; a number or `↵` picks.
+
+### Layout
+
+```
+  Claude Code x  |  [+ ⌘T]
+                    +--------------------------+
+                    | > 1  Terminal            |   <- highlighted
+                    |   2  Claude Code         |
+                    +--------------------------+
+                    ↑↓ move  ↵ open  1-9 pick  esc close
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F16-1 | `⌘T`, or the tab bar's new tab button, `+ ⌘T`, opens a menu below the button listing Terminal and then each built-in agent, numbered from 1, with Terminal highlighted. |
+| F16-2 | `↑` `↓` move the highlight, `↵` or a click opens a tab running the highlighted item in the selected workspace, and a number opens the item with that number. The new tab becomes active and takes focus, as F7 and F8 describe. |
+| F16-3 | `esc`, `⌘T` again, or a click outside closes the menu without opening a tab, and focus returns to the active tab. While the menu is open, no key reaches the terminal. |
+| F16-4 | `⌘⇧T` no longer opens a tab, and the tab bar has the one new tab button instead of one per kind. With no tabs, the workspace points to `⌘T`. |
+
+### Out of scope
+
+Choosing an agent per workspace for its first tab ([backlog](backlog.md)).
+
+### Verification
+
+[tests/manual/f16-new-tab-menu.md](../tests/manual/f16-new-tab-menu.md) has the steps.
