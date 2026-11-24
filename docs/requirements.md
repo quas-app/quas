@@ -94,6 +94,7 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 | F3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
 | F3-5 | `⌘1`–`⌘9` select the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
 | F3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, the first workspace is selected instead. |
+| F3-7 | With two or more workspaces, the sidebar shows `move ⌘↑ ⌘↓` below the list, so the keys of F3-5 can be found. |
 
 ### Out of scope
 

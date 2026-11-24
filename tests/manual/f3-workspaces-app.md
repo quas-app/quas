@@ -54,6 +54,7 @@ Expected: `login` still shows `echo marker` and its output.
 
 Expected:
 
+- Below the list, the sidebar shows `move ⌘↑ ⌘↓` (F3-7); with a single workspace it shows nothing.
 - `⌘↓` selects `webhook-retry` and `⌘↑` returns to `login`. Each `pwd` matches the selected entry.
 - In steps 2 to 4 the typed text goes straight into the selected terminal.
 
@@ -67,3 +68,7 @@ Expected:
 4. Count the shells again.
 
 Expected: `webhook-retry` disappears, `search-reindex` appears at the bottom, the first workspace (`login`) is selected, and there is one shell fewer than in step 1.
+
+5. Run `target/debug/quas rm search-reindex` and make the window active again.
+
+Expected: with only `login` left, the `move ⌘↑ ⌘↓` hint is gone.
