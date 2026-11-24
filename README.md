@@ -12,7 +12,7 @@ npm run tauri dev          # the app
 cargo build -p quas-cli    # the CLI, at target/debug/quas
 ```
 
-To try the app without touching your own repositories and workspaces, run it in a sandbox of throwaway repositories:
+To try the app without touching your own repositories and workspaces, run it in a sandbox of throwaway repositories, kept in `~/quas-sandbox` (delete it to start over):
 
 ```sh
 scripts/sandbox.sh

@@ -2,8 +2,12 @@
 # Runs the app against throwaway repositories, so your own workspaces and
 # repositories stay untouched.
 #
-#   scripts/sandbox.sh          a fresh sandbox in a temporary directory
-#   scripts/sandbox.sh <dir>    reuse (or create) the sandbox in <dir>
+#   scripts/sandbox.sh          the sandbox in ~/quas-sandbox
+#   scripts/sandbox.sh <dir>    the sandbox in <dir>
+#
+# The sandbox is created on first use and reused afterwards, so its
+# workspaces and Claude Code's trust in them carry over between runs. Delete
+# the directory to start over.
 #
 # The sandbox has four repositories and one workspace, "retry". Agent status
 # hooks are not installed into your Claude Code settings; run
@@ -11,7 +15,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-sandbox=${1:-$(mktemp -d)}
+sandbox=${1:-"$HOME/quas-sandbox"}
 mkdir -p "$sandbox"
 sandbox=$(cd "$sandbox" && pwd)
 

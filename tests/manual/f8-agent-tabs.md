@@ -5,10 +5,10 @@ Steps to verify the acceptance criteria of [F8](../../docs/requirements.md#f8-ag
 ## Setup
 
 ```sh
-scripts/sandbox.sh
+scripts/sandbox.sh "$(mktemp -d)"
 ```
 
-The sandbox's workspace directory is new to Claude Code, so it asks whether to trust it. The steps use that question; answer it as you see fit.
+A fresh sandbox is needed: its workspace directory is new to Claude Code, so it asks whether to trust it. The steps use that question; answer it as you see fit. The default sandbox in `~/quas-sandbox` keeps the answer, so the question does not come back there.
 
 ## F8-2 First tab
 
