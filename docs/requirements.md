@@ -12,7 +12,7 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 
 | ID | Criterion |
 |---|---|
-| T1-1 | Launching the app shows a terminal filling the window, running the user's login shell (`$SHELL -l`) in the home directory. |
+| T1-1 | Launching the app shows a terminal running the user's login shell (`$SHELL -l`) in the home directory. |
 | T1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set. |
 | T1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
 | T1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
@@ -59,3 +59,46 @@ Choosing repositories in the GUI, opening a workspace's terminal from the GUI, P
 ### Verification
 
 `tests/acceptance/workspaces.sh` checks the criteria against the `quas` binary, using only bash and git. Not covered automatically: the `~/quas/workspaces` default in T2-2, and running agents seeing added repositories in T2-6.
+
+## T3. Workspaces in the app
+
+### Goal
+
+See the workspaces from [T2](#t2-workspaces) in the app and work in any of them with the keyboard alone. Each workspace gets its own terminal, started in the workspace directory, so an agent run there sees all of its repositories.
+
+### Layout
+
+```
++---------------------+---------------------------------------------------+
+| Quas                | webhook-retry                                     |  <- header: selected
+|                     | api-server (webhook-retry)  admin-web (webhook-   |     entry, repositories
+|   Home           0  | retry)                                            |     and their branches
+| > webhook-retry  1  +---------------------------------------------------+
+|   billing-export 2  | ~/quas/workspaces/webhook-retry % claude          |  <- terminal of the
+|   search-reindex 3  |                                                   |     selected entry
+|                     |                                                   |
+|  <- sidebar:        |                                                   |
+|  Home, then the     |                                                   |
+|  workspaces with    |                                                   |
+|  their shortcuts    |                                                   |
++---------------------+---------------------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| T3-1 | The window shows a sidebar and, beside it, the selected entry's header and terminal, as in the layout above. |
+| T3-2 | The sidebar lists Home first, then the workspaces in the order of `quas list`. Home and the first nine workspaces show their shortcuts. |
+| T3-3 | Selecting an entry shows its terminal, started on first selection: Home's in the home directory, a workspace's in the workspace directory. The header shows the entry's name and, for a workspace, each repository with its branch. |
+| T3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
+| T3-5 | `⌘0` selects Home, `⌘1`–`⌘9` the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
+| T3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, Home is selected instead. |
+
+### Out of scope
+
+Creating, adding to or removing workspaces in the app, agent status, several terminals per entry. Later features cover these.
+
+### Verification
+
+GUI behavior, checked manually against the table above. Listing reuses `quas-core`, which T2's acceptance tests cover.
