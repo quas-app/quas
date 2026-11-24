@@ -23,3 +23,13 @@ export function tabShortcut(event: KeyboardEvent): TabAction | null {
   if (event.shiftKey && event.code === "BracketLeft") return "previous";
   return null;
 }
+
+/**
+ * The direction ⌃Tab (1) or ⌃⇧Tab (-1) moves through recently used tabs, or
+ * 0 for any other key. The one Ctrl shortcut the app takes from the
+ * terminal (docs/decisions/0002-keyboard-ownership.md).
+ */
+export function recentTabStep(event: KeyboardEvent): number {
+  if (!event.ctrlKey || event.metaKey || event.altKey || event.code !== "Tab") return 0;
+  return event.shiftKey ? -1 : 1;
+}

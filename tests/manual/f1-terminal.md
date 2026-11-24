@@ -81,9 +81,8 @@ Expected: the output stops within about a second, and `echo after` runs right aw
 
 *Regression:* output used to queue without limit in the webview. After `Ctrl-c` the screen kept scrolling and typed commands did not run for more than ten seconds. Output now pauses once 256 KiB are unacknowledged (`MAX_UNACKED_BYTES` in `src-tauri/src/pty.rs`).
 
-## F1-9 Exit and restart
+## F1-9 Exit
 
 1. Run `exit 7`.
-2. Press Enter.
 
-Expected: the terminal shows `[exited with code 7; press Enter to restart]`, and Enter starts a new shell with a prompt.
+Expected: the terminal's tab closes ([F7-3](../../docs/requirements.md#f7-tabs)).

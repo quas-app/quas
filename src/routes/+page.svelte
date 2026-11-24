@@ -7,7 +7,7 @@
   import NewWorkspace from "$lib/NewWorkspace.svelte";
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
-  import { tabShortcut } from "$lib/keys";
+  import { recentTabStep, tabShortcut } from "$lib/keys";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
@@ -40,7 +40,8 @@
   // Each workspace has tabs, each a terminal. A workspace's first tab opens
   // when it is first selected; a tab closes when its program exits.
   type Tab = { id: number; title: string; status?: AgentStatus };
-  type Tabs = { tabs: Tab[]; active: number | null; opened: number };
+  // `recent` holds the tab ids, most recently used first, for ⌃Tab.
+  type Tabs = { tabs: Tab[]; active: number | null; opened: number; recent: number[] };
   let tabsByEntry = $state<Record<string, Tabs>>({});
   // The terminal behind each tab, kept out of reactive state.
   const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
@@ -83,12 +84,13 @@
 
   /** Opens a terminal tab in the workspace and makes it active. */
   function openTab(entry: Entry) {
-    tabsByEntry[entry.key] ??= { tabs: [], active: null, opened: 0 };
+    tabsByEntry[entry.key] ??= { tabs: [], active: null, opened: 0, recent: [] };
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
     state.opened += 1;
     state.tabs.push({ id, title: state.opened === 1 ? "Terminal" : `Terminal ${state.opened}` });
     state.active = id;
+    remember(state, id);
     const element = document.createElement("div");
     element.className = "pane";
     host.append(element);
@@ -104,6 +106,8 @@
   function closeTab(id: number) {
     const pane = panes.get(id);
     if (!pane) return;
+    // Settle a ⌃Tab walk before the recent order changes under it.
+    finishSwitch();
     pane.handle.dispose();
     pane.element.remove();
     panes.delete(id);
@@ -112,15 +116,48 @@
     if (!state) return;
     const index = state.tabs.findIndex((tab) => tab.id === id);
     state.tabs.splice(index, 1);
-    if (state.active === id) state.active = state.tabs[Math.min(index, state.tabs.length - 1)]?.id ?? null;
+    state.recent = state.recent.filter((tab) => tab !== id);
+    if (state.active === id) {
+      state.active = state.tabs[Math.min(index, state.tabs.length - 1)]?.id ?? null;
+      if (state.active !== null) remember(state, state.active);
+    }
     show();
   }
 
-  function activateTab(id: number) {
+  /** Marks the tab as the most recently used one. */
+  function remember(state: Tabs, id: number) {
+    state.recent = [id, ...state.recent.filter((tab) => tab !== id)];
+  }
+
+  /** Shows the tab; `used` false leaves the recent order alone, for ⌃Tab. */
+  function activateTab(id: number, used = true) {
     const state = tabsByEntry[selected];
     if (!state?.tabs.some((tab) => tab.id === id)) return;
     state.active = id;
+    if (used) remember(state, id);
     show();
+  }
+
+  // ⌃Tab walks the recent order while Ctrl is held, like ⌘Tab between apps:
+  // one press goes to the previous tab, more presses go further back, and
+  // releasing Ctrl makes the tab reached the most recent one. So single
+  // presses alternate between the last two tabs.
+  let switching: { entry: string; index: number } | null = null;
+
+  function switchRecent(step: number) {
+    const state = tabsByEntry[selected];
+    if (!state || state.recent.length < 2) return;
+    if (switching?.entry !== selected) switching = { entry: selected, index: 0 };
+    const count = state.recent.length;
+    switching.index = (switching.index + step + count) % count;
+    activateTab(state.recent[switching.index], false);
+  }
+
+  function finishSwitch() {
+    if (!switching) return;
+    const state = tabsByEntry[switching.entry];
+    if (state?.active != null) remember(state, state.active);
+    switching = null;
   }
 
   /** Moves to the next (1) or previous (-1) tab, wrapping around. */
@@ -233,6 +270,14 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (dialog) return;
+    const recentStep = recentTabStep(event);
+    if (recentStep !== 0) {
+      // Captured before the terminal sees it.
+      event.preventDefault();
+      event.stopPropagation();
+      switchRecent(recentStep);
+      return;
+    }
     const action = isNewWorkspaceShortcut(event)
       ? openNewWorkspace
       : isAddRepositoriesShortcut(event)
@@ -272,6 +317,10 @@
     if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
   }
 
+  function onKeyup(event: KeyboardEvent) {
+    if (event.key === "Control") finishSwitch();
+  }
+
   async function onFocus() {
     await refresh();
     focusActive();
@@ -296,7 +345,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={onKeydown} onfocus={onFocus} />
+<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={finishSwitch} />
 
 <div class="app" role="presentation" onmousedown={onMousedown}>
   <nav aria-label="Workspaces">
