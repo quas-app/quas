@@ -74,16 +74,18 @@ export type TerminalHandle = {
   dispose(): void;
 };
 
+export type TerminalEvents = {
+  /** The backend's id for the terminal, once its program runs. */
+  onStart?: (id: number) => void;
+  /** The program exited; the owner closes the terminal. */
+  onExit?: (exitCode: number | null) => void;
+};
+
 /**
  * Shows a terminal running the user's login shell inside `container`,
- * started in `cwd` or else the home directory. `onShell` receives the
- * backend's terminal id when a shell starts, and null when it exits.
+ * started in `cwd` or else the home directory.
  */
-export function mountTerminal(
-  container: HTMLElement,
-  cwd?: string,
-  onShell?: (id: number | null) => void,
-): TerminalHandle {
+export function mountTerminal(container: HTMLElement, cwd?: string, events: TerminalEvents = {}): TerminalHandle {
   const term = new Terminal({
     allowProposedApi: true,
     cursorBlink: true,
@@ -117,11 +119,12 @@ export function mountTerminal(
   term.attachCustomKeyEventHandler((event) => !event.metaKey);
 
   let id: number | null = null;
-  let exited = false;
+  // Set when the program exits, which can happen before `terminal_open`
+  // has even returned its id.
+  let ended = false;
   let disposed = false;
 
   async function start() {
-    exited = false;
     let rendered = 0;
     const channel = new Channel<ArrayBuffer | ExitMessage>();
     channel.onmessage = (message) => {
@@ -137,15 +140,14 @@ export function mountTerminal(
         });
       } else {
         id = null;
-        exited = true;
-        onShell?.(null);
-        const code = message.exitCode ?? "unknown";
-        term.write(`\r\n\x1b[2m[exited with code ${code}; press Enter to restart]\x1b[0m\r\n`);
+        ended = true;
+        events.onExit?.(message.exitCode);
       }
     };
+    const { cols, rows } = term;
     id = await invoke<number>("terminal_open", {
-      cols: term.cols,
-      rows: term.rows,
+      cols,
+      rows,
       cwd,
       channel,
     });
@@ -154,14 +156,17 @@ export function mountTerminal(
       invoke("terminal_close", { id });
       return;
     }
-    onShell?.(id);
+    if (ended) {
+      id = null;
+      return;
+    }
+    // A resize while the terminal was opening had no id to go to, and the
+    // shell would keep the old size, as when it opened in a hidden pane.
+    if (term.cols !== cols || term.rows !== rows) invoke("terminal_resize", { id, cols: term.cols, rows: term.rows });
+    events.onStart?.(id);
   }
 
   term.onData((data) => {
-    if (exited) {
-      if (data === "\r") start();
-      return;
-    }
     if (id !== null) invoke("terminal_write", { id, data });
   });
 

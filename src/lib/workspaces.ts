@@ -83,12 +83,15 @@ export function entryKey(name: string): string {
   return `workspace:${name}`;
 }
 
+// Shortcuts match physical keys (`event.code`), so they work whatever the
+// input source: with a Korean one, `event.key` for ⌘N is a jamo.
 const isPlainCmd = (event: KeyboardEvent) => event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey;
 
 /** The entry an app shortcut selects, or undefined when the key is not one. */
 export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selected: string): Entry | undefined {
   if (!isPlainCmd(event)) return undefined;
-  if (/^[1-9]$/.test(event.key)) return entries[Number(event.key) - 1];
+  const digit = /^Digit([1-9])$/.exec(event.code);
+  if (digit) return entries[Number(digit[1]) - 1];
   const index = entries.findIndex((entry) => entry.key === selected);
   if (event.key === "ArrowUp") return entries[Math.max(index - 1, 0)];
   if (event.key === "ArrowDown") return entries[Math.min(index + 1, entries.length - 1)];
@@ -96,22 +99,22 @@ export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selecte
 }
 
 export function isNewWorkspaceShortcut(event: KeyboardEvent): boolean {
-  return isPlainCmd(event) && event.key.toLowerCase() === "n";
+  return isPlainCmd(event) && event.code === "KeyN";
 }
 
 /** ⌘⇧A: add repositories to the selected workspace. */
 export function isAddRepositoriesShortcut(event: KeyboardEvent): boolean {
-  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === "a";
+  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyA";
 }
 
 /** ⌘⇧⌫: remove repositories from the selected workspace. */
 export function isRemoveRepositoriesShortcut(event: KeyboardEvent): boolean {
-  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key === "Backspace";
+  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "Backspace";
 }
 
 /** ⌘⌫: remove the selected workspace. */
 export function isRemoveWorkspaceShortcut(event: KeyboardEvent): boolean {
-  return isPlainCmd(event) && event.key === "Backspace";
+  return isPlainCmd(event) && event.code === "Backspace";
 }
 
 /** Agent status as the backend reports it (docs/formats/agent-hooks.md). */

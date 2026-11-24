@@ -1,4 +1,5 @@
 mod agent;
+mod menu;
 mod pty;
 
 use std::collections::HashMap;
@@ -234,6 +235,7 @@ fn login_shell(cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> 
 pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
+        .menu(menu::build)
         .setup(|app| {
             let socket = agent::listen(app.handle().clone())?;
             app.manage(HookSocket(socket));

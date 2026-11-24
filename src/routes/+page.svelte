@@ -7,6 +7,7 @@
   import NewWorkspace from "$lib/NewWorkspace.svelte";
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
+  import { tabShortcut } from "$lib/keys";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
@@ -34,16 +35,31 @@
   let error = $state<string | null>(null);
   let host: HTMLDivElement;
 
-  // Terminals are created on first selection and kept while their entry exists.
-  const terminals = new Map<string, { element: HTMLDivElement; handle: TerminalHandle }>();
-
   const current = $derived(entries.find((entry) => entry.key === selected));
 
-  // Agent status per entry, from the hooks of the agent in its terminal.
-  let statuses = $state<Record<string, AgentStatus>>({});
-  // Which entry each running shell belongs to, by backend terminal id.
-  const shells = new Map<number, string>();
+  // Each workspace has tabs, each a terminal. A workspace's first tab opens
+  // when it is first selected; a tab closes when its program exits.
+  type Tab = { id: number; title: string; status?: AgentStatus };
+  type Tabs = { tabs: Tab[]; active: number | null; opened: number };
+  let tabsByEntry = $state<Record<string, Tabs>>({});
+  // The terminal behind each tab, kept out of reactive state.
+  const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
+  // Which tab each running program belongs to, by backend terminal id.
+  const shells = new Map<number, number>();
+  let nextTab = 1;
   let hooksInstalled = $state(true);
+
+  const currentTabs = $derived(current ? tabsByEntry[current.key] : undefined);
+
+  // The order statuses are shown in when a workspace's tabs differ: the one
+  // that needs the user most wins.
+  const URGENCY: AgentStatus[] = ["needs-input", "working", "done"];
+
+  /** The status a workspace shows: the most urgent among its tabs. */
+  function entryStatus(key: string): AgentStatus | undefined {
+    const tabs = tabsByEntry[key]?.tabs ?? [];
+    return URGENCY.find((status) => tabs.some((tab) => tab.status === status));
+  }
 
   // The open dialog, if any, with what it needs to show.
   type OpenDialog =
@@ -53,29 +69,73 @@
     | { kind: "remove"; workspace: Workspace; uncommitted: string[] };
   let dialog = $state<OpenDialog | null>(null);
 
-  function onShell(key: string, id: number | null) {
-    for (const [shell, owner] of shells) if (owner === key) shells.delete(shell);
-    if (id === null) delete statuses[key];
-    else shells.set(id, key);
+  /** Shows only the selected workspace's active tab, and focuses it. */
+  function show() {
+    const active = tabsByEntry[selected]?.active;
+    for (const [id, pane] of panes) pane.element.hidden = pane.entry !== selected || id !== active;
+    focusActive();
+  }
+
+  function focusActive() {
+    const active = tabsByEntry[selected]?.active;
+    if (!dialog && active != null) panes.get(active)?.handle.focus();
+  }
+
+  /** Opens a terminal tab in the workspace and makes it active. */
+  function openTab(entry: Entry) {
+    tabsByEntry[entry.key] ??= { tabs: [], active: null, opened: 0 };
+    const state = tabsByEntry[entry.key];
+    const id = nextTab++;
+    state.opened += 1;
+    state.tabs.push({ id, title: state.opened === 1 ? "Terminal" : `Terminal ${state.opened}` });
+    state.active = id;
+    const element = document.createElement("div");
+    element.className = "pane";
+    host.append(element);
+    const handle = mountTerminal(element, entry.cwd, {
+      onStart: (shell) => shells.set(shell, id),
+      onExit: () => closeTab(id),
+    });
+    panes.set(id, { element, handle, entry: entry.key });
+    show();
+  }
+
+  /** Ends the tab's program and removes the tab; a neighbor becomes active. */
+  function closeTab(id: number) {
+    const pane = panes.get(id);
+    if (!pane) return;
+    pane.handle.dispose();
+    pane.element.remove();
+    panes.delete(id);
+    for (const [shell, tab] of shells) if (tab === id) shells.delete(shell);
+    const state = tabsByEntry[pane.entry];
+    if (!state) return;
+    const index = state.tabs.findIndex((tab) => tab.id === id);
+    state.tabs.splice(index, 1);
+    if (state.active === id) state.active = state.tabs[Math.min(index, state.tabs.length - 1)]?.id ?? null;
+    show();
+  }
+
+  function activateTab(id: number) {
+    const state = tabsByEntry[selected];
+    if (!state?.tabs.some((tab) => tab.id === id)) return;
+    state.active = id;
+    show();
+  }
+
+  /** Moves to the next (1) or previous (-1) tab, wrapping around. */
+  function cycleTab(step: number) {
+    const state = tabsByEntry[selected];
+    if (!state || state.tabs.length === 0) return;
+    const index = state.tabs.findIndex((tab) => tab.id === state.active);
+    activateTab(state.tabs[(index + step + state.tabs.length) % state.tabs.length].id);
   }
 
   async function select(entry: Entry | undefined) {
     selected = entry?.key ?? "";
     await tick();
-    for (const [key, terminal] of terminals) {
-      terminal.element.hidden = key !== selected;
-    }
-    if (!entry) return;
-    let terminal = terminals.get(entry.key);
-    if (!terminal) {
-      const element = document.createElement("div");
-      element.className = "pane";
-      host.append(element);
-      const key = entry.key;
-      terminal = { element, handle: mountTerminal(element, entry.cwd, (id) => onShell(key, id)) };
-      terminals.set(entry.key, terminal);
-    }
-    if (!dialog) terminal.handle.focus();
+    if (entry && !tabsByEntry[entry.key]) openTab(entry);
+    else show();
   }
 
   async function refresh() {
@@ -92,13 +152,10 @@
       return;
     }
     const keys = new Set(entries.map((entry) => entry.key));
-    for (const [key, terminal] of terminals) {
-      if (!keys.has(key)) {
-        terminal.handle.dispose();
-        terminal.element.remove();
-        terminals.delete(key);
-        onShell(key, null);
-      }
+    for (const key of Object.keys(tabsByEntry)) {
+      if (keys.has(key)) continue;
+      for (const tab of [...tabsByEntry[key].tabs]) closeTab(tab.id);
+      delete tabsByEntry[key];
     }
     if (!keys.has(selected)) await select(entries[0]);
   }
@@ -164,14 +221,14 @@
   async function remove(workspace: Workspace, force: boolean) {
     await removeWorkspace(workspace.name, force);
     dialog = null;
-    // Refreshing closes the removed workspace's terminal and selects another.
+    // Refreshing closes the removed workspace's tabs and selects another.
     await refresh();
-    if (current) terminals.get(current.key)?.handle.focus();
+    focusActive();
   }
 
   function closeDialog() {
     dialog = null;
-    if (current) terminals.get(current.key)?.handle.focus();
+    focusActive();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -191,6 +248,17 @@
       action();
       return;
     }
+    const tabAction = tabShortcut(event);
+    if (tabAction) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!current) return;
+      if (tabAction === "new") openTab(current);
+      else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
+      else if (tabAction === "next") cycleTab(1);
+      else if (tabAction === "previous") cycleTab(-1);
+      return;
+    }
     const entry = entryForShortcut(event, entries, selected);
     if (!entry) return;
     event.preventDefault();
@@ -206,20 +274,24 @@
 
   async function onFocus() {
     await refresh();
-    if (!dialog && current) terminals.get(current.key)?.handle.focus();
+    focusActive();
   }
 
   onMount(() => {
     refresh().then(() => select(entries[0]));
     const stopListening = listen<{ terminal: number; status: AgentStatus }>("agent-status", ({ payload }) => {
-      const key = shells.get(payload.terminal);
-      if (!key) return;
-      if (payload.status === "none") delete statuses[key];
-      else statuses[key] = payload.status;
+      const id = shells.get(payload.terminal);
+      if (id === undefined) return;
+      const tab = Object.values(tabsByEntry)
+        .flatMap((state) => state.tabs)
+        .find((tab) => tab.id === id);
+      if (!tab) return;
+      if (payload.status === "none") delete tab.status;
+      else tab.status = payload.status;
     });
     return () => {
       stopListening.then((stop) => stop());
-      for (const terminal of terminals.values()) terminal.handle.dispose();
+      for (const pane of panes.values()) pane.handle.dispose();
     };
   });
 </script>
@@ -231,12 +303,13 @@
     <div class="brand">Quas</div>
     <ul>
       {#each entries as entry, index (entry.key)}
+        {@const status = entryStatus(entry.key)}
         <li>
           <button class:selected={entry.key === selected} onclick={() => select(entry)}>
-            <span class="status {statuses[entry.key] ?? 'none'}" aria-hidden="true"></span>
+            <span class="status {status ?? 'none'}" aria-hidden="true"></span>
             <span class="name">{entry.name}</span>
-            {#if statuses[entry.key]}
-              <span class="visually-hidden">{STATUS_LABELS[statuses[entry.key] as keyof typeof STATUS_LABELS]}</span>
+            {#if status}
+              <span class="visually-hidden">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
             {/if}
             {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
           </button>
@@ -256,10 +329,9 @@
         <div class="summary">
           <h1>
             {current.name}
-            {#if statuses[current.key]}
-              <span class="label {statuses[current.key]}">
-                {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
-              </span>
+            {#if entryStatus(current.key)}
+              {@const status = entryStatus(current.key)}
+              <span class="label {status}">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
             {/if}
           </h1>
           <p class="repos">
@@ -274,13 +346,35 @@
           <button onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
         </div>
       </header>
+      <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}">
+        {#each currentTabs?.tabs ?? [] as tab (tab.id)}
+          <div class="tab" class:active={tab.id === currentTabs?.active}>
+            <button role="tab" aria-selected={tab.id === currentTabs?.active} onclick={() => activateTab(tab.id)}>
+              <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
+              {tab.title}
+            </button>
+            <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
+              ×
+            </button>
+          </div>
+        {/each}
+        <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
+          + <kbd>⌘T</kbd>
+        </button>
+      </div>
+      {#if currentTabs && currentTabs.tabs.length === 0}
+        <div class="empty">
+          <p>No tabs open.</p>
+          <p>Press <kbd>⌘T</kbd> to open a terminal.</p>
+        </div>
+      {/if}
     {:else}
       <div class="empty">
         <p>No workspaces yet.</p>
         <p>Press <kbd>⌘N</kbd> to create one from your repositories.</p>
       </div>
     {/if}
-    <div class="terminals" hidden={!current} bind:this={host}></div>
+    <div class="terminals" hidden={!current || currentTabs?.tabs.length === 0} bind:this={host}></div>
   </main>
 </div>
 
@@ -449,6 +543,53 @@
 
   .new {
     color: #8c8c8c;
+  }
+
+  .tabbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0 12px;
+    border-bottom: 1px solid #222222;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .tab {
+    display: flex;
+    align-items: center;
+  }
+
+  /* An inset line, which the scrolling tab bar cannot clip. */
+  .tab.active {
+    box-shadow: inset 0 -1px 0 #e6e6e6;
+  }
+
+  .tab button,
+  .new-tab {
+    width: auto;
+    padding: 7px 8px;
+    border-radius: 0;
+    color: #8c8c8c;
+    white-space: nowrap;
+  }
+
+  .tab.active button {
+    color: #e6e6e6;
+  }
+
+  .tab button:hover,
+  .new-tab:hover {
+    background: transparent;
+    color: #e6e6e6;
+  }
+
+  .close-tab {
+    padding: 7px 6px 7px 0 !important;
+    font-size: 14px;
+    line-height: 1;
   }
 
   .empty {
