@@ -13,11 +13,17 @@ export type TabAction = "new" | "agent" | "close" | "next" | "previous";
 
 /**
  * The tab action an app shortcut asks for: ⌘T new terminal, ⌘⇧T new agent,
- * ⌘W close, ⌘⇧] next, ⌘⇧[ previous. Matched by physical key, so any input
- * source works.
+ * ⌘W close, ⌘⇧] or ⌘⌥→ next, ⌘⇧[ or ⌘⌥← previous (F15). Matched by
+ * physical key, so any input source works.
  */
 export function tabShortcut(event: KeyboardEvent): TabAction | null {
-  if (!event.metaKey || event.altKey || event.ctrlKey) return null;
+  if (!event.metaKey || event.ctrlKey) return null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    if (event.code === "ArrowRight") return "next";
+    if (event.code === "ArrowLeft") return "previous";
+    return null;
+  }
   if (!event.shiftKey && event.code === "KeyT") return "new";
   if (event.shiftKey && event.code === "KeyT") return "agent";
   if (!event.shiftKey && event.code === "KeyW") return "close";

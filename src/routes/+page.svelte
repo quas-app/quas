@@ -17,8 +17,6 @@
     entryKey,
     isAddRepositoriesShortcut,
     isNewWorkspaceShortcut,
-    isToggleSidebarShortcut,
-    sidebarWidthShortcut,
     isRemoveRepositoriesShortcut,
     isRemoveWorkspaceShortcut,
     listAgents,
@@ -128,6 +126,17 @@
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", end);
     handle.addEventListener("pointercancel", end);
+  }
+
+  /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's keys. */
+  function onMenu(id: string) {
+    if (dialog) return;
+    const step = SIDEBAR_WIDTH.step;
+    if (id === "toggle-sidebar") toggleSidebar();
+    else if (sidebarHidden) return;
+    else if (id === "sidebar-narrower") saveSidebarWidth(sidebarWidth - step);
+    else if (id === "sidebar-wider") saveSidebarWidth(sidebarWidth + step);
+    else if (id === "sidebar-default") saveSidebarWidth(SIDEBAR_WIDTH.default);
   }
 
   /** The most urgent status among the workspaces other than the selected one. */
@@ -447,18 +456,7 @@
       switchRecent(recentStep);
       return;
     }
-    const widthChange = sidebarWidthShortcut(event);
-    if (widthChange) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (sidebarHidden) return;
-      const step = SIDEBAR_WIDTH.step;
-      if (widthChange === "default") saveSidebarWidth(SIDEBAR_WIDTH.default);
-      else saveSidebarWidth(sidebarWidth + (widthChange === "wider" ? step : -step));
-      return;
-    }
     const shortcuts: [(event: KeyboardEvent) => boolean, () => void][] = [
-      [isToggleSidebarShortcut, toggleSidebar],
       [isNewWorkspaceShortcut, openNewWorkspace],
       [isAddRepositoriesShortcut, openAddRepositories],
       [isRemoveRepositoriesShortcut, openRemoveRepositories],
@@ -532,8 +530,10 @@
       if (payload.status === "none") delete tab.status;
       else tab.status = payload.status;
     });
+    const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     return () => {
       stopListening.then((stop) => stop());
+      stopMenu.then((stop) => stop());
       for (const pane of panes.values()) pane.handle.dispose();
     };
   });
@@ -545,10 +545,12 @@
   {#if !sidebarHidden}
     <nav aria-label="Workspaces" style:flex-basis="{sidebarWidth}px">
       <div class="brand">
-        Quas
+        <span>Quas</span>
         <span class="brand-keys">
-          <kbd class="width-keys" title="Narrower (⌘⌥←), wider (⌘⌥→), default width (⌘⌥0)">⌘⌥←→</kbd>
-          <button class="hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)"><kbd>⌘B</kbd></button>
+          <span class="key-hint" title="Narrower (⌘[), wider (⌘]), default width (⌘\)">
+            width <kbd>⌘[</kbd><kbd>⌘]</kbd>
+          </span>
+          <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">hide <kbd>⌘B</kbd></button>
         </span>
       </div>
       <ul>
@@ -575,7 +577,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="resizer"
-      title="Drag to resize (⌘⌥← ⌘⌥→); double-click for the default width (⌘⌥0)"
+      title="Drag to resize (⌘[ ⌘]); double-click for the default width (⌘\)"
       onpointerdown={startResize}
       ondblclick={() => saveSidebarWidth(SIDEBAR_WIDTH.default)}
     ></div>
@@ -614,26 +616,34 @@
           {/each}
         </p>
       </header>
-      <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}">
-        {#each currentTabs?.tabs ?? [] as tab (tab.id)}
-          <div class="tab" class:active={tab.id === currentTabs?.active}>
-            <button role="tab" aria-selected={tab.id === currentTabs?.active} onclick={() => activateTab(tab.id)}>
-              <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
-              {tab.title}
-            </button>
-            <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
-              ×
-            </button>
-          </div>
-        {/each}
-        <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
-          + Terminal <kbd>⌘T</kbd>
-        </button>
-        {#each agents as agent, index (agent.id)}
-          <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
-            + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
+      <div class="tabrow">
+        <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}">
+          {#each currentTabs?.tabs ?? [] as tab (tab.id)}
+            <div class="tab" class:active={tab.id === currentTabs?.active}>
+              <button role="tab" aria-selected={tab.id === currentTabs?.active} onclick={() => activateTab(tab.id)}>
+                <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
+                {tab.title}
+              </button>
+              <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
+                ×
+              </button>
+            </div>
+          {/each}
+          <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
+            + Terminal <kbd>⌘T</kbd>
           </button>
-        {/each}
+          {#each agents as agent, index (agent.id)}
+            <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
+              + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
+            </button>
+          {/each}
+        </div>
+        <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
+        {#if (currentTabs?.tabs.length ?? 0) > 1}
+          <span class="key-hint tab-keys" title="Previous and next tab; ⌃Tab for the tab used before">
+            tabs <kbd>⌘⌥←</kbd><kbd>⌘⌥→</kbd><kbd>⌃Tab</kbd>
+          </span>
+        {/if}
       </div>
       {#if currentTabs && currentTabs.tabs.length === 0}
         <div class="empty">
@@ -732,6 +742,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    min-height: 22px;
     padding: 0 0 0 8px;
     font-weight: 600;
   }
@@ -742,21 +754,35 @@
     gap: 2px;
   }
 
-  .width-keys {
-    padding: 2px 6px;
+  /* A shortcut with its name: "hide ⌘B". The keys read as keys next to a word. */
+  .key-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 4px;
+    font-size: 11px;
     font-weight: normal;
+    line-height: 16px;
+    color: #6e6e6e;
+    white-space: nowrap;
     cursor: default;
   }
 
-  .brand .hide,
+  .key-hint kbd + kbd {
+    margin-left: -1px;
+  }
+
+  .brand .hide {
+    width: auto;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
   header .show {
     width: auto;
     gap: 6px;
     padding: 2px 6px;
     color: #8c8c8c;
-  }
-
-  header .show {
     margin: -2px 0 0 -8px;
   }
 
@@ -864,13 +890,26 @@
     color: #8c8c8c;
   }
 
-  .tabbar {
+  .tabrow {
     flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid #222222;
+  }
+
+  .tab-keys {
+    flex-shrink: 0;
+    align-self: center;
+    padding: 2px 16px 2px 12px;
+  }
+
+  .tabbar {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: stretch;
     gap: 2px;
     padding: 0 12px;
-    border-bottom: 1px solid #222222;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;

@@ -137,23 +137,6 @@ export function isNewWorkspaceShortcut(event: KeyboardEvent): boolean {
   return isPlainCmd(event) && event.code === "KeyN";
 }
 
-/** ⌘B: hide or show the sidebar (F14). */
-export function isToggleSidebarShortcut(event: KeyboardEvent): boolean {
-  return isPlainCmd(event) && event.code === "KeyB";
-}
-
-/**
- * What a sidebar width shortcut asks for (F14): ⌘⌥← narrower, ⌘⌥→ wider,
- * ⌘⌥0 the default width; null for any other key.
- */
-export function sidebarWidthShortcut(event: KeyboardEvent): "narrower" | "wider" | "default" | null {
-  if (!event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey) return null;
-  if (event.code === "ArrowLeft") return "narrower";
-  if (event.code === "ArrowRight") return "wider";
-  if (event.code === "Digit0") return "default";
-  return null;
-}
-
 /** ⌘⇧A: add repositories to the selected workspace. */
 export function isAddRepositoriesShortcut(event: KeyboardEvent): boolean {
   return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyA";

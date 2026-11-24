@@ -11,7 +11,7 @@ use portable_pty::CommandBuilder;
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use agent::HookSocket;
 use pty::PtySession;
@@ -284,6 +284,9 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
         .menu(menu::build)
+        .on_menu_event(|app, event| {
+            let _ = app.emit("menu", event.id().0.as_str());
+        })
         .setup(|app| {
             let socket = agent::listen(app.handle().clone())?;
             app.manage(HookSocket(socket));
