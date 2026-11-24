@@ -131,6 +131,8 @@
   /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
+    // The new tab menu sits where its button was; the layout may move it.
+    tabMenu = null;
     const step = SIDEBAR_WIDTH.step;
     if (id === "toggle-sidebar") toggleSidebar();
     else if (sidebarHidden) return;
@@ -147,6 +149,43 @@
     void currentTabs?.tabs.length;
     tick().then(() => tabbar?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   });
+
+  // The new tab menu (F16): what a tab can run, numbered, below the "New
+  // tab" button. While it is open it takes every key.
+  let tabMenu = $state<{ highlighted: number; left: number; top: number } | null>(null);
+  let newTabButton = $state<HTMLButtonElement>();
+  const tabKinds = $derived([{ name: "Terminal", agent: undefined as Agent | undefined }, ...agents.map((agent) => ({ name: agent.name, agent }))]);
+
+  function openTabMenu() {
+    if (tabMenu) return closeTabMenu();
+    if (!current || !newTabButton) return;
+    const place = newTabButton.getBoundingClientRect();
+    tabMenu = { highlighted: 0, left: place.left, top: place.bottom + 4 };
+  }
+
+  function closeTabMenu() {
+    tabMenu = null;
+    focusActive();
+  }
+
+  function pickTab(index: number) {
+    const kind = tabKinds[index];
+    tabMenu = null;
+    if (kind && current) openTab(current, kind.agent);
+    else focusActive();
+  }
+
+  function onTabMenuKey(event: KeyboardEvent) {
+    if (!tabMenu) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const digit = /^Digit([1-9])$/.exec(event.code);
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (event.key === "Escape" || (event.metaKey && event.code === "KeyT")) closeTabMenu();
+    else if (step !== 0) tabMenu.highlighted = Math.min(Math.max(tabMenu.highlighted + step, 0), tabKinds.length - 1);
+    else if (event.key === "Enter" && !event.isComposing) pickTab(tabMenu.highlighted);
+    else if (digit && !event.metaKey && !event.ctrlKey && !event.altKey && Number(digit[1]) <= tabKinds.length) pickTab(Number(digit[1]) - 1);
+  }
 
   /** The most urgent status among the workspaces other than the selected one. */
   const othersStatus = $derived(
@@ -457,6 +496,7 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (dialog) return;
+    if (tabMenu) return onTabMenuKey(event);
     const recentStep = recentTabStep(event);
     if (recentStep !== 0) {
       // Captured before the terminal sees it.
@@ -483,8 +523,7 @@
       event.preventDefault();
       event.stopPropagation();
       if (!current) return;
-      if (tabAction === "new") openTab(current);
-      else if (tabAction === "agent") openTab(current, agents[0]);
+      if (tabAction === "new") openTabMenu();
       else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
       else if (tabAction === "next") cycleTab(1);
       else if (tabAction === "previous") cycleTab(-1);
@@ -500,6 +539,8 @@
   // Clicking anywhere but a control or a terminal keeps keyboard focus where
   // it is, so a stray click never leaves the keyboard without a target.
   function onMousedown(event: MouseEvent) {
+    // A click outside the new tab menu closes it.
+    if (tabMenu && !(event.target as Element).closest(".tab-menu, .new-tab")) closeTabMenu();
     if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
   }
 
@@ -548,7 +589,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} />
+<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} onresize={() => (tabMenu = null)} />
 
 <div class="app" role="presentation" onmousedown={onMousedown}>
   {#if !sidebarHidden}
@@ -640,14 +681,17 @@
           {/each}
           <!-- Buttons, not tabs: set apart after a divider and drawn as buttons. -->
           <span class="new-tabs">
-            <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
-              + Terminal <kbd>⌘T</kbd>
+            <button
+              class="new-tab"
+              title="New tab (⌘T)"
+              aria-label="New tab"
+              aria-haspopup="menu"
+              aria-expanded={tabMenu !== null}
+              bind:this={newTabButton}
+              onclick={openTabMenu}
+            >
+              <span class="plus" aria-hidden="true">+</span> <kbd>⌘T</kbd>
             </button>
-            {#each agents as agent, index (agent.id)}
-              <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
-                + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
-              </button>
-            {/each}
           </span>
         </div>
         <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
@@ -660,7 +704,7 @@
       {#if currentTabs && currentTabs.tabs.length === 0}
         <div class="empty">
           <p>No tabs open.</p>
-          <p>Press <kbd>⌘⇧T</kbd> for {agents[0]?.name ?? "an agent"} or <kbd>⌘T</kbd> for a terminal.</p>
+          <p>Press <kbd>⌘T</kbd> to open a tab.</p>
         </div>
       {/if}
     {:else}
@@ -672,6 +716,22 @@
     {/if}
     <div class="terminals" hidden={!current || currentTabs?.tabs.length === 0} bind:this={host}></div>
   </main>
+  {#if tabMenu}
+    <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
+      {#each tabKinds as kind, index (kind.agent?.id ?? "terminal")}
+        <button
+          role="menuitem"
+          class:highlighted={index === tabMenu.highlighted}
+          onclick={() => pickTab(index)}
+          onmousemove={() => tabMenu && (tabMenu.highlighted = index)}
+        >
+          <kbd>{index + 1}</kbd>
+          {kind.name}
+        </button>
+      {/each}
+      <p class="tab-menu-keys"><kbd>↑↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close</p>
+    </div>
+  {/if}
 </div>
 
 {#if dialog?.kind === "new"}
@@ -962,16 +1022,49 @@
     width: auto;
     gap: 6px;
     padding: 2px 8px;
-    border: 1px solid #2f2f2f;
     border-radius: 5px;
     color: #8c8c8c;
     font-size: 12px;
     white-space: nowrap;
   }
 
+  .tab-menu {
+    position: fixed;
+    z-index: 5;
+    min-width: 200px;
+    padding: 4px;
+    border: 1px solid #2f2f2f;
+    border-radius: 7px;
+    background: #181818;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .tab-menu button {
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 5px;
+    color: #e6e6e6;
+  }
+
+  .tab-menu button.highlighted {
+    background: #262626;
+  }
+
+  .tab-menu-keys {
+    margin: 4px 0 0;
+    padding: 6px 8px 2px;
+    border-top: 1px solid #242424;
+    font-size: 11px;
+    color: #6e6e6e;
+  }
+
+  .new-tab .plus {
+    font-size: 15px;
+    line-height: 1;
+  }
+
   .new-tab:hover {
-    border-color: #4a4a4a;
-    background: #1c1c1c;
+    background: #1e1e1e;
     color: #e6e6e6;
   }
 
