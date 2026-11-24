@@ -19,14 +19,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 - **Desktop notifications** when an agent needs input.
 - **Install the hooks from the app**, instead of pointing to `quas hook install`.
 
-## Settings
-
-- **Repository search directories in the app.** An app started from Finder or the Dock does not see `QUAS_REPO_ROOTS`.
-
 ## Quality
 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
-- **Unit tests for front-end logic** such as fuzzy matching and shortcut matching.
+- **Unit tests for front-end logic** such as path completion and shortcut matching.
 - **Replace the default Tauri icons** before a public release.
 
 ## Later

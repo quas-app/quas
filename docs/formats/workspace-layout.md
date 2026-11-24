@@ -35,7 +35,7 @@ An example workspace `webhook-retry` spanning two repositories:
 
 - `quas new` and `quas add` run `git worktree add` in each source repository, which creates the worktree directory, its `.git` file and the entry under `.git/worktrees/`.
 - `quas list` scans `<workspaces>/*/*` for `.git` files and asks git where each one points. Nothing else is consulted.
-- `quas rm` runs `git worktree remove` in each source repository, then deletes the workspace directory. Without `--force` it first refuses if the directory holds other entries (`.DS_Store` aside), so ignored entries are never deleted silently. The branch stays in each source repository.
+- `quas rm` runs `git worktree remove` in each source repository, then deletes the workspace directory. Without `--force` it first refuses if the directory holds other entries (`.DS_Store` aside), so ignored entries are never deleted silently. Each branch is deleted too when all its commits are on another branch, local or remote; otherwise it stays ([F13](../requirements.md#f13-removing-the-branches-workspaces-leave)).
 
 ## `quas list --json`
 

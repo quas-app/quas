@@ -20,7 +20,7 @@ scripts/sandbox.sh
 
 ## Workspaces
 
-Press `⌘N` in the app, or use the CLI (`quas help`). Repositories are found in `~/repos`, up to three levels down; set `QUAS_REPO_ROOTS` (directories separated by `:`) to search elsewhere.
+Press `⌘N` in the app, or use the CLI (`quas help`). In the app, choose repositories by browsing to them: `↑` `↓` move, `→` opens a directory, `↵` chooses a repository. Each worktree gets a new branch from the repository's default branch; `→` on a repository lists its branches, to start from one of them instead.
 
 ## Agent status
 
@@ -39,5 +39,5 @@ cargo test --workspace
 cargo build -p quas-cli
 tests/acceptance/workspaces.sh
 tests/acceptance/hooks.sh
-tests/acceptance/repos.sh
+tests/acceptance/branches.sh
 ```

@@ -44,14 +44,14 @@ The behavior lives in the `quas` CLI so it can be scripted and tested without th
 
 | ID | Criterion |
 |---|---|
-| F2-1 | `quas new <name> [--branch <branch>] <repo>...` creates `<workspaces>/<name>/<repo>/` for each repository: a git worktree on `<branch>`, or on a branch named after the workspace when `--branch` is omitted. A new branch starts from the repository's default branch on `origin` after fetching it, or from `HEAD` when there is no `origin` or its default branch cannot be found. A failed fetch is an error. If the branch already exists in a repository, the worktree checks it out instead. The command prints the workspace directory. |
+| F2-1 | `quas new <name> [--branch <branch>] <repo>...` creates `<workspaces>/<name>/<repo>/` for each repository: a git worktree on `<branch>`, or on a branch named after the workspace when `--branch` is omitted. The branch is new in every repository: it starts from the repository's default branch on `origin` after fetching it, or from `HEAD` when there is no `origin` or its default branch cannot be found. A failed fetch is an error. [F11](#f11-new-branches-only) replaced checking out a branch that already exists. The command prints the workspace directory. |
 | F2-2 | `<workspaces>` is `$QUAS_WORKSPACES_DIR`, or `~/quas/workspaces` when it is unset or empty. |
 | F2-3 | A workspace name uses lowercase letters, digits, `-`, `_` and `.`, and starts with a letter or digit. Any other name, or the name of an existing workspace, is rejected without changing anything. |
 | F2-4 | A path outside a git repository, two repositories whose directories have the same name, or a branch name git does not accept, is rejected before anything is changed. |
 | F2-5 | If creating any worktree fails, the worktrees and branches the command created are removed, and the workspace directory does not remain. |
 | F2-6 | `quas add <name> [--branch <branch>] <repo>...` adds repositories to an existing workspace the same way, on `<branch>` or else on the branch its worktrees share (the workspace name when it has none). If they are on different branches, `--branch` is required. Agents already running in the workspace see the new repositories, because they appear inside its directory. |
 | F2-7 | `quas list` prints one line per workspace with its repositories, in the order the workspaces were created, oldest first, so a new one comes last. Workspaces created at the same time follow by name. `quas list --json` prints them in the JSON shape in [formats/workspace-layout.md](formats/workspace-layout.md). |
-| F2-8 | `quas rm <name>` removes the workspace's worktrees and directory and keeps the branches. If any worktree has uncommitted changes, or the workspace holds entries other than its worktrees (`.DS_Store` aside), it refuses and changes nothing, unless `--force` is given. |
+| F2-8 | `quas rm <name>` removes the workspace's worktrees and directory. Its branches are deleted unless they have commits of their own ([F13](#f13-removing-the-branches-workspaces-leave)); until F13 they were all kept. If any worktree has uncommitted changes, or the workspace holds entries other than its worktrees (`.DS_Store` aside), it refuses and changes nothing, unless `--force` is given. |
 | F2-9 | Errors print a message on stderr and exit with status 1. Usage errors also print the usage and exit with status 2. |
 
 ### Out of scope
@@ -156,6 +156,8 @@ Desktop notifications, a shortcut to jump to the next entry that needs input, ag
 
 Start new work without leaving the app: name a workspace, pick its repositories by typing a few letters, and land in its terminal. Repositories are found automatically in the directories where they usually live.
 
+[F10](#f10-browsing-for-repositories) replaced the repository search (F5-1, F5-3): repositories are now chosen by browsing directories, so no directory has to be searched.
+
 ### Layout
 
 ```
@@ -185,9 +187,9 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 
 | ID | Criterion |
 |---|---|
-| F5-1 | `quas repos` lists every git repository up to three directory levels below each directory in `$QUAS_REPO_ROOTS` (separated by `:`), or below `~/repos` when it is unset, sorted by name ignoring case. It does not look inside repositories, hidden directories or dependency directories such as `node_modules`, leaves out linked worktrees and anything inside the workspaces directory, and ignores missing directories. `--json` prints the shape in [formats/repositories.md](formats/repositories.md). |
-| F5-2 | `⌘N` or the sidebar's "New workspace" opens a dialog with the name, the branch and the repository search, with the name focused. The branch defaults to the name. The name is checked as it is typed, against the naming rule and the existing workspaces, and a problem shows under it. |
-| F5-3 | Typing in the search lists the repositories from F5-1 whose names contain the typed letters in order, best matches first, with the matched letters highlighted. `↑` and `↓` move through them, `↵` adds the highlighted one, and Backspace in an empty search removes the last one added. Added repositories show as chips that remove themselves when clicked. The arrow keys move through the list wherever focus is in the dialog, the list scrolls to keep the highlighted repository visible, and Tab cycles through the name, the branch and the search without leaving the dialog. |
+| F5-1 | _Replaced by F10._ `quas repos` lists every git repository up to three directory levels below each directory in `$QUAS_REPO_ROOTS` (separated by `:`), or below `~/repos` when it is unset, sorted by name ignoring case. It does not look inside repositories, hidden directories or dependency directories such as `node_modules`, leaves out linked worktrees and anything inside the workspaces directory, and ignores missing directories. `--json` printed each one's name and path. |
+| F5-2 | `⌘N` or the sidebar's "New workspace" opens a dialog with the name, the branch and the repository search (since F11-3, the branch comes after the repositories), with the name focused. The branch defaults to the name. The name is checked as it is typed, against the naming rule and the existing workspaces, and a problem shows under it. |
+| F5-3 | _Replaced by F10._ Typing in the search lists the repositories from F5-1 whose names contain the typed letters in order, best matches first, with the matched letters highlighted. `↑` and `↓` move through them, `↵` adds the highlighted one, and Backspace in an empty search removes the last one added. Added repositories show as chips that remove themselves when clicked. The arrow keys move through the list wherever focus is in the dialog, the list scrolls to keep the highlighted repository visible, and Tab cycles through the name, the branch and the search without leaving the dialog. |
 | F5-4 | `⌘↵` or the Create button creates the workspace as `quas new` would, selects it and focuses its terminal. While it works, which can take seconds because each repository is fetched, the window stays responsive and the dialog shows progress and accepts no edits. If creating fails, the dialog stays open, shows the reason under the input it is about (the name, the branch or the repositories) and moves focus there. `esc`, the Cancel button or the close button closes it without creating anything and returns focus to the selected terminal, if any. |
 | F5-5 | Without workspaces the window shows a message pointing to `⌘N`. When the selected workspace disappears, the first remaining one is selected, or the message is shown. |
 
@@ -197,13 +199,15 @@ The command palette, remembering recently used repositories, configuring the sea
 
 ### Verification
 
-`tests/acceptance/repos.sh` checks F5-1 against the `quas` binary, using only bash and git. [tests/manual/f5-new-workspace.md](../tests/manual/f5-new-workspace.md) has the steps for F5-2 to F5-5.
+`tests/acceptance/repos.sh` checked F5-1 until F10 removed `quas repos`. [tests/manual/f5-new-workspace.md](../tests/manual/f5-new-workspace.md) has the steps for F5-2, F5-4 and F5-5.
 
 ## F6. Managing workspaces in the app
 
 ### Goal
 
 Change and finish workspaces without leaving the app: add the repositories a task turned out to need, take out the ones it no longer needs, and remove a workspace when the work is done, without losing changes by accident.
+
+The dialogs below said that every branch stays; since [F13](#f13-removing-the-branches-workspaces-leave), branches without commits of their own are deleted with their worktrees, and the dialogs say so.
 
 ### Layout
 
@@ -259,11 +263,11 @@ Change and finish workspaces without leaving the app: add the repositories a tas
 | ID | Criterion |
 |---|---|
 | F6-1 | The header of the selected workspace has "Add repositories" (`⌘⇧A`), "Remove repositories" (`⌘⇧⌫`) and "Remove workspace" (`⌘⌫`) buttons. |
-| F6-2 | `⌘⇧A` opens a dialog that picks repositories as in F5-3, without the ones already in the workspace. The branch defaults to the one the workspace's worktrees share; if they are on different branches, it must be given. Adding works as `quas add` and keeps the workspace's terminal running; the header shows the new repositories. Errors show as in F5-4. |
-| F6-3 | `⌘⌫` opens a confirmation that lists the workspace's repositories with their branches and says that each branch stays. Confirming removes the workspace as `quas rm` would, closes its terminal and selects another workspace as in F5-5. |
+| F6-2 | `⌘⇧A` opens a dialog that picks repositories as in F10, except the ones already in the workspace. The branch the workspace's worktrees share is used, shown but not editable ([F11-5](#f11-new-branches-only)); if they are on different branches, it must be given. Adding works as `quas add` and keeps the workspace's terminal running; the header shows the new repositories. Errors show as in F5-4. |
+| F6-3 | `⌘⌫` opens a confirmation that lists the workspace's repositories with their branches and says which branches stay (F13). Confirming removes the workspace as `quas rm` would, closes its terminal and selects another workspace as in F5-5. |
 | F6-4 | When repositories have uncommitted changes, including untracked files, the confirmation marks them, warns that the changes will be lost, and the button reads "Remove and discard changes". Changes made after the dialog opened are never discarded unseen: the first attempt finds them, the dialog shows them, and only a second confirmation discards them. |
 | F6-5 | The dialogs of F5 and F6 share their keys: `esc`, the Cancel button or the close button closes without changing anything, `⌘↵` or the primary button confirms, Tab stays inside the dialog, and nothing can be edited while the action runs, which shows progress without freezing the window. |
-| F6-6 | `quas rm <name> <repo>...` removes only the named repositories' worktrees from the workspace and keeps its other repositories and every branch. It refuses, changing nothing, when one of them has uncommitted changes unless `--force` is given, when a name is not one of the workspace's repositories, and when it would remove every repository. |
+| F6-6 | `quas rm <name> <repo>...` removes only the named repositories' worktrees from the workspace and keeps its other repositories. Their branches go as in F13. It refuses, changing nothing, when one of them has uncommitted changes unless `--force` is given, when a name is not one of the workspace's repositories, and when it would remove every repository. |
 | F6-7 | `⌘⇧⌫` opens a dialog listing the workspace's repositories with their branches. `↑` `↓` and Space, or clicks, choose the ones to remove. Chosen repositories with uncommitted changes are warned about as in F6-4, including changes made after the dialog opened, and choosing every repository is refused with a pointer to `⌘⌫`. Confirming works as F6-6 and keeps the workspace's terminal running; the header shows the remaining repositories. |
 
 ### Out of scope
@@ -396,3 +400,171 @@ Remembering sources across app restarts, a default source per agent.
 ### Verification
 
 [tests/manual/f9-input-source.md](../tests/manual/f9-input-source.md) has the steps.
+
+## F10. Browsing for repositories
+
+### Goal
+
+Choose a workspace's repositories wherever they are, by walking down directories from the keyboard as in a shell, instead of searching directories that differ from person to person. `↑` `↓` pick, `→` goes in, `↵` chooses, so a few keys reach any repository and the next one beside it.
+
+### Layout
+
+```
++-------------------------------------------+
+| Repositories                              |
+| [api-server x]                            |  <- chosen ones as chips
+| ~/repos/acme/ad_                          |  <- the path; typed after the last /
++-------------------------------------------+     narrows the list
+| > admin-web            repo               |  <- highlighted
+|   admin-tools/                            |  <- a directory
++-------------------------------------------+
+| ↑↓ move  → open  ↵ choose  ⌫ up           |
++-------------------------------------------+
+
+ keys, starting at ~/repos/acme/
+   ↓ ↓ →     ~/repos/acme/tools/          open the third entry, a directory
+   ↵         [cli x]  ~/repos/acme/tools/ choose the highlighted repository
+   ⌫         ~/repos/acme/                up one directory (right after a /)
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F10-1 | The repository picker of the New workspace and Add repositories dialogs is a path. It starts at `~/` for a new workspace, and at the deepest directory holding all of the workspace's repositories when adding. `~` stands for the home directory. |
+| F10-2 | The list shows the subdirectories of the directory the path ends in, sorted by name ignoring case, each marked as a repository (it has a `.git` directory) or a directory. Files and linked worktrees are left out. Text after the last `/` narrows the list to entries starting with it, ignoring case, and hidden entries show only when it starts with `.`. A path that does not name a readable directory shows why instead. |
+| F10-3 | `↑` and `↓` move the highlight wherever focus is in the dialog. `→`, with the cursor at the end of the path and no text selected, completes the path with the highlighted entry: a directory's name and `/`, which lists its contents, or a repository's name. Elsewhere `→` moves the cursor as usual. Backspace right after a `/` at the end of the path removes the last directory, going up one level with the highlight on the directory just left. |
+| F10-4 | `↵` on a repository, or a click, chooses it, or un-chooses it when already chosen. Chosen repositories are marked in the list and shown as chips that un-choose themselves when clicked. After choosing, the path is the directory holding the repository again, with the highlight on it, so a repository beside it is a `↓` `↵` away. `↵` on a directory opens it as `→` does. When adding, repositories already in the workspace are marked and cannot be chosen. |
+| F10-5 | Tab and Shift-Tab move between the dialog's inputs as in F6-5, the path included. |
+| F10-6 | Quas no longer searches for repositories: `quas repos` and `QUAS_REPO_ROOTS` are gone. |
+
+### Out of scope
+
+Remembering recently used directories, fuzzy matching inside a directory, choosing repositories by typing a path in the CLI other than as arguments.
+
+### Verification
+
+The directory listing behind F10-2 is a function of `quas-core` with unit tests. [tests/manual/f10-browse-repositories.md](../tests/manual/f10-browse-repositories.md) has the steps for the app. See [ADR 0008](decisions/0008-browse-for-repositories.md).
+
+## F11. New branches only
+
+### Goal
+
+A workspace is new work, so it starts clean: every worktree gets a new branch from its repository's default branch. Reusing a branch that already exists, locally or on `origin`, would mix the new work with old or someone else's work, so it is refused before anything is created. Continuing an existing branch is still possible inside the workspace, with `git switch`. See [ADR 0009](decisions/0009-new-branches-only.md).
+
+### Layout
+
+```
++-------------------------------------------+
+| New workspace                           x |
+| retry                                     |
++-------------------------------------------+
+| Repositories                              |
+| [api-server x] [admin-web x]              |
+| ~/repos/acme/                             |
+|   ...                                     |
++-------------------------------------------+
+| New branch                                |
+| retry                                     |  <- empty: the name
+| Starts from each repository's default     |
+| branch, or the branch chosen with →.      |
+|   or, as soon as it is known:             |
+| branch retry already exists on origin of  |
+| admin-web; a workspace starts a new branch|
++-------------------------------------------+
+| ↑↓ move  → open  ↵ choose  ⌫ up           |
++-------------------------------------------+
+
+ Add repositories, worktrees on one branch:   New branch
+                                              retry      <- shown, not editable
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F11-1 | `quas new` and `quas add` create every worktree on a new branch, not tracking anything, from the repository's default branch on `origin` after fetching it, or from `HEAD` without `origin`. |
+| F11-2 | If the branch already exists in any of the repositories being added, as a local branch or on `origin` after fetching, the command refuses with a message naming the repository and changes nothing. |
+| F11-3 | In the New workspace dialog the branch input comes after the repositories, so Tab moves name, repositories, branch. It reads "New branch" and says that it starts from each repository's default branch, or from the branch chosen with `→` ([F12](#f12-choosing-where-a-branch-starts)). |
+| F11-4 | While the dialog is filled in, a branch that already exists in a chosen repository, as far as the repository knows without fetching, or a branch name git does not accept, shows under the branch input. Creating still checks again after fetching, and a refusal shows there as in F5-4. |
+| F11-5 | When adding repositories to a workspace whose worktrees share a branch, that branch is shown but cannot be edited; otherwise the input asks for one. Warnings show as in F11-4. |
+
+### Out of scope
+
+Checking out existing branches, choosing a different branch name per repository. Where a new branch starts is chosen as in [F12](#f12-choosing-where-a-branch-starts).
+
+### Verification
+
+`tests/acceptance/branches.sh` checks F11-1 and F11-2 against the `quas` binary, using only bash and git. [tests/manual/f11-branches.md](../tests/manual/f11-branches.md) has the steps for the app.
+
+## F12. Choosing where a branch starts
+
+### Goal
+
+Start a workspace's new branch from somewhere other than the default branch when the work calls for it, such as a fix on a release branch, per repository and from the keyboard. Repositories are opened like directories: `→` on a repository lists its branches.
+
+### Layout
+
+```
+ ~/repos/acme/▌            → on matrix    ~/repos/acme/matrix@▌
+   events     repo                          main       2 hours · default
+ > matrix     repo  → branches            > release/   3 days     <- a group,
+   server     repo                            spike      1 month       opened by →
+
+ → on release/             ~/repos/acme/matrix@release/▌
+                           > 2.4        3 days
+                             2.3        1 month
+
+ ↵ on 2.4                  ~/repos/acme/▌
+                           [matrix @ release/2.4 x]
+                           > matrix     from release/2.4
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F12-1 | `quas branches <repo>` lists the branches a new branch of the repository can start from, local and on `origin` as of the last fetch, once each, most recently committed first, then by name, and marks the default branch. It does not fetch. |
+| F12-2 | `quas new` and `quas add` accept a repository as `<repo>@<branch>`: its new branch starts from `origin/<branch>` after fetching, or else from `<branch>` as the repository knows it, such as a local branch. A start that does not exist is refused, naming the repository, and nothing changes. A path that is an existing directory is taken whole, even with `@` in it. |
+| F12-3 | In the repository picker, `→` on a repository, with the cursor at the end of the path, adds `@` to the path and lists the repository's branches as in F12-1 with how long ago each was committed, the default one marked. Branch names are browsed by `/` like directories: a level lists its branches and its groups such as `release/`, newest first, and text after the level's last `/` narrows it by prefix, ignoring case. `→` or `↵` on a group opens it, and `→` on a branch puts its name in the path. Backspace right after a `/` of the branch goes up one level with the group left highlighted, and right after the `@` it returns to the directory with the repository highlighted. Repositories already in the workspace cannot be opened. |
+| F12-4 | `↵` on a branch, or a click, chooses the repository to start from it, or changes the start of a chosen repository, and returns to the directory with the repository highlighted. The chip shows the start unless it is the default branch, and the list shows where each chosen repository starts: `from default branch` or `from <branch>`. The highlighted repository shows `→ branches`, so the key can be found. `↵` on the repository itself still chooses it to start from the default branch. |
+| F12-5 | Creating and adding pass each repository with its start as in F12-2, and the warnings of F11-4 follow the chosen starts. A start that is gone by then shows under the repositories. |
+
+### Out of scope
+
+Fetching from the dialog, starting from a tag or commit in the app (the CLI accepts any revision), one start for every repository at once.
+
+### Verification
+
+`tests/acceptance/branches.sh` checks F12-1 and F12-2 against the `quas` binary, using only bash and git. [tests/manual/f12-start-branch.md](../tests/manual/f12-start-branch.md) has the steps for the app.
+
+## F13. Removing the branches workspaces leave
+
+### Goal
+
+Since workspaces only start new branches ([F11](#f11-new-branches-only)), a branch left behind by a removed workspace blocks its name and its repository from coming back. Removing a worktree therefore removes its branch too, unless that would lose work.
+
+### Behavior
+
+```
+ worktree removed, its branch b:
+   every commit on b also on another branch, local or remote?
+     yes (untouched, merged, or pushed)  -> delete b
+     no  (commits only b has)            -> keep b, and say so
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F13-1 | `quas rm <name>` and `quas rm <name> <repo>...` delete the branch of each removed worktree when every commit on it is also on another branch, local or on a remote, such as an untouched, merged or pushed branch. The name and the repository can then be used again. |
+| F13-2 | A branch with commits found on no other branch is kept, and the command prints `kept branch <branch> in <repo>: it has commits found on no other branch` for each. |
+| F13-3 | The Remove workspace and Remove repositories dialogs say that a branch is deleted too, unless it has commits found on no other branch. |
+
+### Out of scope
+
+Showing in the app which branches were kept, deleting branches on `origin`.
+
+### Verification
+
+`tests/acceptance/branches.sh` checks F13-1 and F13-2 against the `quas` binary. F13-3 is part of the dialog checks in [tests/manual/f6-manage-workspaces.md](../tests/manual/f6-manage-workspaces.md).
