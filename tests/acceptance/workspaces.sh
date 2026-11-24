@@ -138,13 +138,21 @@ test_add_puts_more_repositories_in_a_workspace() {
 test_list_shows_workspaces_and_their_repositories() {
   quas new retry "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
   quas new solo "$TMP/repos/local" >/dev/null || fail "quas new failed"
-  assert_eq "$(quas list)" "$(printf 'retry\tapi, web\nsolo\tlocal' | sort)" || return 1
+  assert_eq "$(quas list)" "$(printf 'retry\tapi, web\nsolo\tlocal')" || return 1
   local json
   json=$(quas list --json) || fail "quas list --json failed"
   case "$json" in
     *'"name": "retry"'*'"branch": "retry"'*) ;;
     *) fail "unexpected JSON: $json" ;;
   esac
+}
+
+# F2-7
+test_list_shows_workspaces_in_the_order_they_were_created() {
+  quas new zeta "$TMP/repos/api" >/dev/null || fail "quas new zeta failed"
+  quas new alpha "$TMP/repos/web" >/dev/null || fail "quas new alpha failed"
+  quas new mid "$TMP/repos/local" >/dev/null || fail "quas new mid failed"
+  assert_eq "$(quas list | cut -f1 | tr '\n' ' ')" "zeta alpha mid "
 }
 
 # F2-7

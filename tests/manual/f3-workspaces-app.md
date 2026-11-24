@@ -13,8 +13,8 @@ for r in api-server admin-web shared-schema; do
   git init -q -b main "$R/$r" && git -C "$R/$r" commit -q --allow-empty -m init
 done
 cargo build -p quas-cli
-target/debug/quas new webhook-retry "$R/api-server" "$R/admin-web"
 target/debug/quas new login --branch fix/login "$R/shared-schema"
+target/debug/quas new webhook-retry "$R/api-server" "$R/admin-web"
 npm run tauri dev
 ```
 
@@ -26,7 +26,7 @@ Expected: the window matches the layout diagram in the requirements: a sidebar o
 
 ## F3-2 Sidebar
 
-Expected: the sidebar lists `login ⌘1` and `webhook-retry ⌘2`, in that order.
+Expected: the sidebar lists `login ⌘1` and `webhook-retry ⌘2`, in the order they were created.
 
 ## F3-3 Terminal directory and header
 
@@ -66,4 +66,4 @@ Expected:
 3. Click Quas's title bar to make the window active.
 4. Count the shells again.
 
-Expected: `webhook-retry` disappears, `search-reindex` appears, the first workspace (`login`) is selected, and there is one shell fewer than in step 1.
+Expected: `webhook-retry` disappears, `search-reindex` appears at the bottom, the first workspace (`login`) is selected, and there is one shell fewer than in step 1.

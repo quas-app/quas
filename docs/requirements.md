@@ -50,7 +50,7 @@ The behavior lives in the `quas` CLI so it can be scripted and tested without th
 | F2-4 | A path outside a git repository, two repositories whose directories have the same name, or a branch name git does not accept, is rejected before anything is changed. |
 | F2-5 | If creating any worktree fails, the worktrees and branches the command created are removed, and the workspace directory does not remain. |
 | F2-6 | `quas add <name> [--branch <branch>] <repo>...` adds repositories to an existing workspace the same way, on `<branch>` or else on the branch its worktrees share (the workspace name when it has none). If they are on different branches, `--branch` is required. Agents already running in the workspace see the new repositories, because they appear inside its directory. |
-| F2-7 | `quas list` prints one line per workspace with its repositories, sorted by name. `quas list --json` prints them in the JSON shape in [formats/workspace-layout.md](formats/workspace-layout.md). |
+| F2-7 | `quas list` prints one line per workspace with its repositories, in the order the workspaces were created, oldest first, so a new one comes last. Workspaces created at the same time follow by name. `quas list --json` prints them in the JSON shape in [formats/workspace-layout.md](formats/workspace-layout.md). |
 | F2-8 | `quas rm <name>` removes the workspace's worktrees and directory and keeps the branches. If any worktree has uncommitted changes, or the workspace holds entries other than its worktrees (`.DS_Store` aside), it refuses and changes nothing, unless `--force` is given. |
 | F2-9 | Errors print a message on stderr and exit with status 1. Usage errors also print the usage and exit with status 2. |
 
@@ -89,7 +89,7 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 | ID | Criterion |
 |---|---|
 | F3-1 | The window shows a sidebar and, beside it, the selected entry's header and terminal, as in the layout above. |
-| F3-2 | The sidebar lists the workspaces in the order of `quas list`. The first nine show their shortcuts. |
+| F3-2 | The sidebar lists the workspaces in the order of `quas list`, so a new workspace is added at the bottom and the others keep their shortcuts. The first nine show their shortcuts. |
 | F3-3 | Selecting an entry shows its terminal, started in the workspace directory on first selection. The header shows the workspace's name and each repository with its branch. |
 | F3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
 | F3-5 | `⌘1`–`⌘9` select the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |

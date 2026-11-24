@@ -161,7 +161,11 @@ impl Workspaces {
         read_workspace(name, &dir)
     }
 
-    /// All workspaces, sorted by name.
+    /// All workspaces in the order they were created, oldest first, so a new
+    /// one comes last and the others keep their places. The order comes from
+    /// the creation time of each workspace directory; workspaces created at
+    /// the same time follow by name, and those whose creation time cannot be
+    /// read come last, by name.
     pub fn list(&self) -> Result<Vec<Workspace>> {
         let entries = match fs::read_dir(&self.root) {
             Ok(entries) => entries,
@@ -173,11 +177,15 @@ impl Workspaces {
             let entry = entry.map_err(|error| io_error(&self.root, error))?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if entry.path().is_dir() && validate_name(&name).is_ok() {
-                workspaces.push(read_workspace(&name, &entry.path())?);
+                let created = entry.metadata().and_then(|metadata| metadata.created()).ok();
+                workspaces.push((created, read_workspace(&name, &entry.path())?));
             }
         }
-        workspaces.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(workspaces)
+        // Unknown creation times sort last.
+        workspaces.sort_by(|(a_created, a), (b_created, b)| {
+            (a_created.is_none(), a_created, &a.name).cmp(&(b_created.is_none(), b_created, &b.name))
+        });
+        Ok(workspaces.into_iter().map(|(_, workspace)| workspace).collect())
     }
 
     /// Removes the workspace's worktrees and directory. Branches are kept.

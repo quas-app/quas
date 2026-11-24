@@ -39,7 +39,7 @@ An example workspace `webhook-retry` spanning two repositories:
 
 ## `quas list --json`
 
-An array of workspaces sorted by name, each with its repositories sorted by name:
+An array of workspaces in the order they were created, oldest first, each with its repositories sorted by name. The order comes from the creation time of each workspace directory, which the file system records; workspaces created at the same time follow by name, and those whose creation time cannot be read come last, by name.
 
 ```json
 [
