@@ -37,7 +37,7 @@ Expected: the workspaces switch as with the sidebar shown, and the New workspace
 
 Expected: the edge highlights under the pointer. In step 2 the sidebar stops growing at 480 pixels, the terminal reflows while dragging, the second number is smaller, and typing still goes to the terminal. In step 3 it stops at 160 pixels, and in step 4 it returns to the default 220 pixels.
 
-Then from the keyboard, with the keys shown as "width `⌘[` `⌘]`" at the top of the sidebar, next to "hide `⌘B`":
+Then from the keyboard, with the keys shown as `width ⌘[ ⌘] ⌘\` at the top of the sidebar, next to `hide ⌘B`:
 
 5. Press `⌘]` three times, then `⌘[` once.
 6. Press `⌘]` until it stops growing, then `⌘\`.
