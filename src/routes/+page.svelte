@@ -598,7 +598,7 @@
         <span>Quas</span>
         <span class="brand-keys">
           <span class="key-hint" title="Narrower (⌘[), wider (⌘]), default width (⌘\)">
-            width <kbd>⌘[</kbd><kbd>⌘]</kbd>
+            width <kbd>⌘[</kbd><kbd>⌘]</kbd><kbd>⌘\</kbd>
           </span>
           <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">hide <kbd>⌘B</kbd></button>
         </span>
