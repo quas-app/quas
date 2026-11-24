@@ -74,13 +74,11 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 +---------------------+---------------------------------------------------+
 | Quas                | webhook-retry                                     |  <- header: selected
 |                     | api-server (webhook-retry)  admin-web (webhook-   |     entry, repositories
-|   Home           0  | retry)                                            |     and their branches
-| > webhook-retry  1  +---------------------------------------------------+
-|   billing-export 2  | ~/quas/workspaces/webhook-retry % claude          |  <- terminal of the
-|   search-reindex 3  |                                                   |     selected entry
-|                     |                                                   |
-|  <- sidebar:        |                                                   |
-|  Home, then the     |                                                   |
+| > webhook-retry  1  | retry)                                            |     and their branches
+|   billing-export 2  +---------------------------------------------------+
+|   search-reindex 3  | ~/quas/workspaces/webhook-retry % claude          |  <- terminal of the
+|                     |                                                   |     selected entry
+|  <- sidebar: the    |                                                   |
 |  workspaces with    |                                                   |
 |  their shortcuts    |                                                   |
 +---------------------+---------------------------------------------------+
@@ -91,17 +89,17 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 | ID | Criterion |
 |---|---|
 | F3-1 | The window shows a sidebar and, beside it, the selected entry's header and terminal, as in the layout above. |
-| F3-2 | The sidebar lists Home first, then the workspaces in the order of `quas list`. Home and the first nine workspaces show their shortcuts. |
-| F3-3 | Selecting an entry shows its terminal, started on first selection: Home's in the home directory, a workspace's in the workspace directory. The header shows the entry's name and, for a workspace, each repository with its branch. |
+| F3-2 | The sidebar lists the workspaces in the order of `quas list`. The first nine show their shortcuts. |
+| F3-3 | Selecting an entry shows its terminal, started in the workspace directory on first selection. The header shows the workspace's name and each repository with its branch. |
 | F3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
-| F3-5 | `⌘0` selects Home, `⌘1`–`⌘9` the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
-| F3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, Home is selected instead. |
+| F3-5 | `⌘1`–`⌘9` select the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
+| F3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, the first workspace is selected instead. |
 
 ### Out of scope
 
 Creating, adding to or removing workspaces in the app, agent status, several terminals per entry. Later features cover these.
 
-Home is temporary. It gives the app a terminal when there are no workspaces and a place to run `quas new` until the app can create workspaces itself. The feature that adds creating workspaces in the app removes Home.
+Until [F5](#f5-creating-workspaces-in-the-app), the sidebar also had a Home entry with a terminal in the home directory (`⌘0`), so the app had a terminal without workspaces. F5 removed it.
 
 ### Verification
 
@@ -119,10 +117,10 @@ See at a glance which workspace's agent is working, which one waits for you, and
 +---------------------+---------------------------------------------------+
 | Quas                | webhook-retry  Needs input                        |  <- status label
 |                     | api-server (webhook-retry)  admin-web (webhook-   |     beside the name
-|     Home         0  | retry)                                            |
-|   * webhook-retry 1 +---------------------------------------------------+
-|   * billing-export 2| ...                                               |
-|   o search-reindex 3|                                                   |
+|   * webhook-retry 1 | retry)                                            |
+|   * billing-export 2+---------------------------------------------------+
+|   o search-reindex 3| ...                                               |
+|                     |                                                   |
 |                     |    * blue: working     * amber: needs input       |
 |                     |    o hollow: done      (none): no agent session   |
 | Agent status is off.|                                                   |
@@ -151,3 +149,51 @@ Desktop notifications, a shortcut to jump to the next entry that needs input, ag
 ### Verification
 
 `tests/acceptance/hooks.sh` checks F4-1 to F4-4 against the `quas` binary, using only bash, grep, sed and nc. [tests/manual/f4-agent-status.md](../tests/manual/f4-agent-status.md) has the steps for F4-5 to F4-7.
+
+## F5. Creating workspaces in the app
+
+### Goal
+
+Start new work without leaving the app: name a workspace, pick its repositories by typing a few letters, and land in its terminal. Repositories are found automatically in the directories where they usually live.
+
+### Layout
+
+```
++---------------------+---------------------------------------------------+
+| Quas                |   +-------------------------------------------+   |
+|                     |   | New workspace                             |   |  <- name
+|   webhook-retry  1  |   | login-fix                                 |   |
+|                     |   +-------------------------------------------+   |
+| New workspace  ⌘N   |   | Branch                                    |   |  <- empty: the name
+|                     |   | fix/login                                 |   |
+|                     |   +-------------------------------------------+   |
+|                     |   | Repositories                              |   |  <- chosen ones as
+|                     |   | [api-server x] [admin-web x] sch_         |   |     chips, then the
+|                     |   +-------------------------------------------+   |     search
+|                     |   | > shared-schema      ~/repos/acme/shared- |   |  <- fuzzy matches,
+|                     |   |   schema-docs        ~/repos/acme/schema- |   |     matched letters
+|                     |   +-------------------------------------------+   |     highlighted
+|                     |   | ↑↓ move  ↵ add  ⌫ remove last  esc  ⌘↵    |   |
+|                     |   +-------------------------------------------+   |
++---------------------+---------------------------------------------------+
+
+ without workspaces:   "No workspaces yet. Press ⌘N to create one from your repositories."
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F5-1 | `quas repos` lists every git repository up to three directory levels below each directory in `$QUAS_REPO_ROOTS` (separated by `:`), or below `~/repos` when it is unset, sorted by name ignoring case. It does not look inside repositories, hidden directories or dependency directories such as `node_modules`, leaves out linked worktrees and anything inside the workspaces directory, and ignores missing directories. `--json` prints the shape in [formats/repositories.md](formats/repositories.md). |
+| F5-2 | `⌘N` or the sidebar's "New workspace" opens a dialog with the name, the branch and the repository search, with the name focused. The branch defaults to the name. |
+| F5-3 | Typing in the search lists the repositories from F5-1 whose names contain the typed letters in order, best matches first, with the matched letters highlighted. `↑` and `↓` move through them, `↵` adds the highlighted one, and Backspace in an empty search removes the last one added. Added repositories show as chips that remove themselves when clicked. |
+| F5-4 | `⌘↵` creates the workspace as `quas new` would, selects it and focuses its terminal. If creating fails, the dialog stays open and shows the reason. `esc` closes it without creating anything and returns focus to the selected terminal, if any. |
+| F5-5 | Without workspaces the window shows a message pointing to `⌘N`. When the selected workspace disappears, the first remaining one is selected, or the message is shown. |
+
+### Out of scope
+
+The command palette, adding repositories to or removing workspaces in the app, remembering recently used repositories, configuring the search directories in the app.
+
+### Verification
+
+`tests/acceptance/repos.sh` checks F5-1 against the `quas` binary, using only bash and git. [tests/manual/f5-new-workspace.md](../tests/manual/f5-new-workspace.md) has the steps for F5-2 to F5-5.
