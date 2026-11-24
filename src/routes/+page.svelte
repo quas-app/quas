@@ -19,11 +19,13 @@
     isNewWorkspaceShortcut,
     isRemoveRepositoriesShortcut,
     isRemoveWorkspaceShortcut,
+    listAgents,
     listEntries,
     listRepos,
     removeRepositories,
     removeWorkspace,
     uncommittedRepos,
+    type Agent,
     type AgentStatus,
     type Entry,
     type Repo,
@@ -41,7 +43,7 @@
   // when it is first selected; a tab closes when its program exits.
   type Tab = { id: number; title: string; status?: AgentStatus };
   // `recent` holds the tab ids, most recently used first, for ⌃Tab.
-  type Tabs = { tabs: Tab[]; active: number | null; opened: number; recent: number[] };
+  type Tabs = { tabs: Tab[]; active: number | null; recent: number[] };
   let tabsByEntry = $state<Record<string, Tabs>>({});
   // The terminal behind each tab, kept out of reactive state.
   const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
@@ -49,6 +51,8 @@
   const shells = new Map<number, number>();
   let nextTab = 1;
   let hooksInstalled = $state(true);
+  // The agents tabs can run; a workspace's first tab runs the first one.
+  let agents = $state<Agent[]>([]);
 
   const currentTabs = $derived(current ? tabsByEntry[current.key] : undefined);
 
@@ -77,29 +81,56 @@
     focusActive();
   }
 
-  function focusActive() {
+  // Waits for the page to update first: a terminal cannot take focus while
+  // it is still hidden, as it is right after opening a tab in a workspace
+  // that had none.
+  async function focusActive() {
+    await tick();
     const active = tabsByEntry[selected]?.active;
     if (!dialog && active != null) panes.get(active)?.handle.focus();
   }
 
-  /** Opens a terminal tab in the workspace and makes it active. */
-  function openTab(entry: Entry) {
-    tabsByEntry[entry.key] ??= { tabs: [], active: null, opened: 0, recent: [] };
+  /**
+   * Opens a tab in the workspace and makes it active: a terminal, or `agent`
+   * running in one.
+   */
+  async function openTab(entry: Entry, agent?: Agent) {
+    tabsByEntry[entry.key] ??= { tabs: [], active: null, recent: [] };
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    state.opened += 1;
-    state.tabs.push({ id, title: state.opened === 1 ? "Terminal" : `Terminal ${state.opened}` });
+    state.tabs.push({ id, title: tabTitle(agent?.name ?? "Terminal", state.tabs) });
     state.active = id;
     remember(state, id);
+    // A terminal takes its size from its area when it starts, and the area is
+    // hidden while the workspace has no tabs. Let the page show it first, or
+    // the program starts at a default 80x24 and draws that small.
+    await tick();
+    // The tab, or its whole workspace, may be gone by now.
+    if (tabsByEntry[entry.key] !== state || !state.tabs.some((tab) => tab.id === id)) return;
+    show();
     const element = document.createElement("div");
     element.className = "pane";
     host.append(element);
-    const handle = mountTerminal(element, entry.cwd, {
+    const handle = mountTerminal(element, { cwd: entry.cwd, agent: agent?.id }, {
       onStart: (shell) => shells.set(shell, id),
       onExit: () => closeTab(id),
     });
     panes.set(id, { element, handle, entry: entry.key });
     show();
+  }
+
+  /**
+   * `base` when no open tab has that title, else `base` with the smallest
+   * number no open tab uses: "Terminal", "Terminal 2", ... Closed tabs free
+   * their numbers.
+   */
+  function tabTitle(base: string, tabs: Tab[]): string {
+    const used = new Set(
+      tabs.map((tab) => (tab.title === base ? 1 : tab.title.startsWith(`${base} `) ? Number(tab.title.slice(base.length + 1)) : 0)),
+    );
+    let number = 1;
+    while (used.has(number)) number++;
+    return number === 1 ? base : `${base} ${number}`;
   }
 
   /** Ends the tab's program and removes the tab; a neighbor becomes active. */
@@ -171,7 +202,8 @@
   async function select(entry: Entry | undefined) {
     selected = entry?.key ?? "";
     await tick();
-    if (entry && !tabsByEntry[entry.key]) openTab(entry);
+    // A workspace starts with an agent (docs/backlog.md has choosing which).
+    if (entry && !tabsByEntry[entry.key]) openTab(entry, agents[0]);
     else show();
   }
 
@@ -299,6 +331,7 @@
       event.stopPropagation();
       if (!current) return;
       if (tabAction === "new") openTab(current);
+      else if (tabAction === "agent") openTab(current, agents[0]);
       else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
       else if (tabAction === "next") cycleTab(1);
       else if (tabAction === "previous") cycleTab(-1);
@@ -327,7 +360,16 @@
   }
 
   onMount(() => {
-    refresh().then(() => select(entries[0]));
+    // Refreshing clears `error`, so an agent list failure is shown after it.
+    let agentError: string | null = null;
+    listAgents()
+      .then((list) => (agents = list))
+      .catch((cause) => (agentError = String(cause)))
+      .then(refresh)
+      .then(() => {
+        if (agentError) error = agentError;
+        select(entries[0]);
+      });
     const stopListening = listen<{ terminal: number; status: AgentStatus }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
@@ -408,13 +450,18 @@
           </div>
         {/each}
         <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
-          + <kbd>⌘T</kbd>
+          + Terminal <kbd>⌘T</kbd>
         </button>
+        {#each agents as agent, index (agent.id)}
+          <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
+            + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
+          </button>
+        {/each}
       </div>
       {#if currentTabs && currentTabs.tabs.length === 0}
         <div class="empty">
           <p>No tabs open.</p>
-          <p>Press <kbd>⌘T</kbd> to open a terminal.</p>
+          <p>Press <kbd>⌘⇧T</kbd> for {agents[0]?.name ?? "an agent"} or <kbd>⌘T</kbd> for a terminal.</p>
         </div>
       {/if}
     {:else}

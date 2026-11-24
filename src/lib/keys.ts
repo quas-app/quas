@@ -9,15 +9,17 @@ export function arrowStep(event: KeyboardEvent): number {
   return 0;
 }
 
-export type TabAction = "new" | "close" | "next" | "previous";
+export type TabAction = "new" | "agent" | "close" | "next" | "previous";
 
 /**
- * The tab action an app shortcut asks for: ⌘T new, ⌘W close, ⌘⇧] next,
- * ⌘⇧[ previous. Matched by physical key, so any input source works.
+ * The tab action an app shortcut asks for: ⌘T new terminal, ⌘⇧T new agent,
+ * ⌘W close, ⌘⇧] next, ⌘⇧[ previous. Matched by physical key, so any input
+ * source works.
  */
 export function tabShortcut(event: KeyboardEvent): TabAction | null {
   if (!event.metaKey || event.altKey || event.ctrlKey) return null;
   if (!event.shiftKey && event.code === "KeyT") return "new";
+  if (event.shiftKey && event.code === "KeyT") return "agent";
   if (!event.shiftKey && event.code === "KeyW") return "close";
   if (event.shiftKey && event.code === "BracketRight") return "next";
   if (event.shiftKey && event.code === "BracketLeft") return "previous";

@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, State};
 use agent::HookSocket;
 use pty::PtySession;
 use quas_core::repos::{self, Repo};
+use quas_core::agents::{self, Agent};
 use quas_core::hooks;
 use quas_core::{ErrorKind, Workspace, Workspaces};
 
@@ -30,12 +31,15 @@ struct ExitMessage {
     exit_code: Option<u32>,
 }
 
-/// Starts the user's login shell in `cwd`, or in the home directory.
+/// Starts a tab's program in `cwd`, or in the home directory: the user's login
+/// shell, or the agent with id `agent` (see [`tab_command`]).
 ///
-/// Output arrives on `channel` as raw bytes. When the shell exits, a final
+/// Output arrives on `channel` as raw bytes. When the program exits, a final
 /// JSON message `{ exitCode }` follows on the same channel, so it is ordered
 /// after all output.
 #[tauri::command]
+// Tauri passes each argument by name from the page, so they stay separate.
+#[allow(clippy::too_many_arguments)]
 fn terminal_open(
     app: AppHandle,
     terminals: State<Terminals>,
@@ -43,8 +47,13 @@ fn terminal_open(
     cols: u16,
     rows: u16,
     cwd: Option<String>,
+    agent: Option<String>,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
+    let agent = match agent {
+        Some(id) => Some(agents::find(&id).ok_or_else(|| format!("unknown agent {id}"))?),
+        None => None,
+    };
     let id = terminals.next_id.fetch_add(1, Ordering::Relaxed);
 
     let output = channel.clone();
@@ -52,7 +61,7 @@ fn terminal_open(
     // `on_exit` remove it before it is inserted, or it would stay for good.
     let mut sessions = terminals.sessions.lock().unwrap();
     let session = PtySession::spawn(
-        login_shell(cwd, id, &socket.0),
+        tab_command(agent, cwd, id, &socket.0),
         pty::size(cols, rows),
         move |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
@@ -210,11 +219,30 @@ async fn agent_hooks_installed() -> Result<bool, String> {
     .await
 }
 
-fn login_shell(cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> CommandBuilder {
-    // The default program is the user's shell, started as a login shell so it
-    // loads the same PATH as a regular terminal app even when Quas is launched
-    // from Finder or the Dock.
-    let mut command = CommandBuilder::new_default_prog();
+/// The agents a tab can run, in the order the app offers them.
+#[tauri::command]
+fn agents_list() -> Vec<Agent> {
+    agents::BUILT_IN.to_vec()
+}
+
+/// What a tab runs: the user's login shell, or an agent inside it.
+///
+/// Both run in a login shell, so they get the same PATH as a regular terminal
+/// app even when Quas is launched from Finder or the Dock. An agent runs as
+/// the shell's command, so the shell, and with it the tab, ends with the
+/// agent.
+fn tab_command(agent: Option<&Agent>, cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> CommandBuilder {
+    let mut command = match agent {
+        None => CommandBuilder::new_default_prog(),
+        Some(agent) => {
+            let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+            let mut command = CommandBuilder::new(shell);
+            // Interactive as well, so aliases and tools set up in the shell's
+            // startup files are there too.
+            command.args(["-l", "-i", "-c", &agent.script()]);
+            command
+        }
+    };
     if let Some(dir) = cwd.map(Into::into).or_else(|| std::env::var_os("HOME")) {
         command.cwd(dir);
     }
@@ -255,6 +283,7 @@ pub fn run() {
             terminal_ack,
             terminal_close,
             workspaces_list,
+            agents_list,
             repos_list,
             workspace_create,
             workspace_add,

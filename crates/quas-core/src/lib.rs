@@ -4,6 +4,7 @@
 //! There is no state file. The directory layout is the state, described in
 //! `docs/formats/workspace-layout.md`.
 
+pub mod agents;
 pub mod hooks;
 pub mod repos;
 mod git;

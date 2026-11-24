@@ -81,11 +81,16 @@ export type TerminalEvents = {
   onExit?: (exitCode: number | null) => void;
 };
 
-/**
- * Shows a terminal running the user's login shell inside `container`,
- * started in `cwd` or else the home directory.
- */
-export function mountTerminal(container: HTMLElement, cwd?: string, events: TerminalEvents = {}): TerminalHandle {
+/** Where a terminal starts and what it runs. */
+export type TerminalStart = {
+  /** Directory; the home directory when undefined. */
+  cwd?: string;
+  /** Id of the agent to run; the user's login shell when undefined. */
+  agent?: string;
+};
+
+/** Shows a terminal inside `container` running what `start` asks for. */
+export function mountTerminal(container: HTMLElement, start: TerminalStart, events: TerminalEvents = {}): TerminalHandle {
   const term = new Terminal({
     allowProposedApi: true,
     cursorBlink: true,
@@ -124,7 +129,7 @@ export function mountTerminal(container: HTMLElement, cwd?: string, events: Term
   let ended = false;
   let disposed = false;
 
-  async function start() {
+  async function launch() {
     let rendered = 0;
     const channel = new Channel<ArrayBuffer | ExitMessage>();
     channel.onmessage = (message) => {
@@ -148,7 +153,8 @@ export function mountTerminal(container: HTMLElement, cwd?: string, events: Term
     id = await invoke<number>("terminal_open", {
       cols,
       rows,
-      cwd,
+      cwd: start.cwd,
+      agent: start.agent,
       channel,
     });
     // Disposed of while opening: no one else will close it.
@@ -177,7 +183,7 @@ export function mountTerminal(container: HTMLElement, cwd?: string, events: Term
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(container);
 
-  start();
+  launch();
 
   return {
     focus: () => term.focus(),

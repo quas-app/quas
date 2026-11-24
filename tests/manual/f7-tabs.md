@@ -24,7 +24,7 @@ Expected: after step 2 there are "Terminal", "Terminal 2" and "Terminal 3", the 
 2. Close the remaining tab with its ×.
 3. Press `⌘T`.
 
-Expected: `exit` closes its tab. With no tabs, the workspace reads "No tabs open. Press ⌘T to open a terminal." `⌘T` opens "Terminal 4".
+Expected: `exit` closes its tab. With no tabs, the workspace shows the "No tabs open" message. `⌘T` opens "Terminal": with no tab open under that title, it needs no number.
 
 ## F7-4 Moving through the bar
 

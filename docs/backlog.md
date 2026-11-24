@@ -31,6 +31,8 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 ## Later
 
+- Agent tabs for login shells without sh syntax, such as fish: the agent runs in `$SHELL -l -i -c` with a wrapper script written for sh, zsh and bash.
+
 - Diff view per repository.
 - PR status and tracking issues per workspace.
 - Keeping tabs and their programs across app restarts.

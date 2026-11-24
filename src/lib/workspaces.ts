@@ -10,6 +10,14 @@ export type Workspace = {
 /** A repository a workspace can be made from, as `quas repos --json` lists it. */
 export type Repo = { name: string; path: string };
 
+/** A coding agent a tab can run (docs/decisions/0007-agents-as-data.md). */
+export type Agent = { id: string; name: string; command: string[]; reports_status: boolean };
+
+/** The built-in agents; the first is the one a workspace starts with. */
+export function listAgents(): Promise<Agent[]> {
+  return invoke<Agent[]>("agents_list");
+}
+
 /** A sidebar entry: one workspace. */
 export type Entry = {
   key: string;
