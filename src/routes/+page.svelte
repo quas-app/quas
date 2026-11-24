@@ -491,17 +491,18 @@
               <span class="label {status}">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
             {/if}
           </h1>
-          <p class="repos">
-            {#each current.workspace.repos as repo (repo.name)}
-              <span>{repo.name} <span class="branch">({repo.branch})</span></span>
-            {/each}
-          </p>
         </div>
         <div class="tools">
           <button onclick={openAddRepositories}>Add repositories <kbd>⌘⇧A</kbd></button>
           <button onclick={openRemoveRepositories}>Remove repositories <kbd>⌘⇧⌫</kbd></button>
           <button onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
         </div>
+        <!-- Below the buttons, so the list can use the header's full width. -->
+        <p class="repos">
+          {#each current.workspace.repos as repo (repo.name)}
+            <span>{repo.name} <span class="branch">({repo.branch})</span></span>
+          {/each}
+        </p>
       </header>
       <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}">
         {#each currentTabs?.tabs ?? [] as tab (tab.id)}
@@ -783,14 +784,15 @@
 
   header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 12px;
+    gap: 0 12px;
     padding: 14px 12px 12px 20px;
     border-bottom: 1px solid #222222;
   }
 
   .summary {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
   }
 
@@ -815,6 +817,7 @@
   }
 
   .repos {
+    flex-basis: 100%;
     margin: 6px 0 0;
     display: flex;
     flex-wrap: wrap;
