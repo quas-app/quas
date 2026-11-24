@@ -4,8 +4,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 ## Starting workspaces
 
-- **Choose what a workspace starts with.** Workspaces will first always start with a Claude Code tab. Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
-- **Agents beyond the built-in ones.** Let users add agents with a name and a command in a settings file.
+- **Choose what a workspace starts with.** Workspaces start with a Claude Code tab ([F8](requirements.md#f8-agent-tabs)). Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
+- **Agents beyond the built-in ones.** Let users add agents with a name and a command in a settings file ([ADR 0007](decisions/0007-agents-as-data.md)).
+- **Codex as a built-in agent**, one more entry in `agents.rs`.
+- **Status for Codex and other agents**, through whatever notification mechanism each offers.
 
 ## Keyboard
 
