@@ -17,6 +17,8 @@
     entryKey,
     isAddRepositoriesShortcut,
     isNewWorkspaceShortcut,
+    isToggleSidebarShortcut,
+    sidebarWidthShortcut,
     isRemoveRepositoriesShortcut,
     isRemoveWorkspaceShortcut,
     listAgents,
@@ -57,6 +59,81 @@
   // The order statuses are shown in when a workspace's tabs differ: the one
   // that needs the user most wins.
   const URGENCY: AgentStatus[] = ["needs-input", "working", "done"];
+
+  // Whether the sidebar is hidden (F14): a preference of the window, kept in
+  // the browser's storage, which may be unavailable.
+  const SIDEBAR_KEY = "quas.sidebarHidden";
+  let sidebarHidden = $state(readSidebarHidden());
+
+  function readSidebarHidden(): boolean {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleSidebar() {
+    sidebarHidden = !sidebarHidden;
+    try {
+      localStorage.setItem(SIDEBAR_KEY, String(sidebarHidden));
+    } catch {
+      // Still toggles; it is only not remembered.
+    }
+    focusActive();
+  }
+
+  // The sidebar's width, dragged at its edge and remembered like whether it
+  // is hidden (F14).
+  const SIDEBAR_WIDTH_KEY = "quas.sidebarWidth";
+  const SIDEBAR_WIDTH = { default: 220, min: 160, max: 480, step: 20 };
+  let sidebarWidth = $state(readSidebarWidth());
+
+  function readSidebarWidth(): number {
+    try {
+      const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+      return stored ? clampSidebarWidth(stored) : SIDEBAR_WIDTH.default;
+    } catch {
+      return SIDEBAR_WIDTH.default;
+    }
+  }
+
+  function clampSidebarWidth(width: number): number {
+    return Math.round(Math.min(Math.max(width, SIDEBAR_WIDTH.min), SIDEBAR_WIDTH.max));
+  }
+
+  function saveSidebarWidth(width: number) {
+    sidebarWidth = clampSidebarWidth(width);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+    } catch {
+      // Still resized; it is only not remembered.
+    }
+  }
+
+  /** Drags the sidebar's edge: the pointer is captured until it is released. */
+  function startResize(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add("resizing");
+    const move = (moved: PointerEvent) => (sidebarWidth = clampSidebarWidth(moved.clientX));
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("resizing");
+      saveSidebarWidth(sidebarWidth);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  /** The most urgent status among the workspaces other than the selected one. */
+  const othersStatus = $derived(
+    URGENCY.find((status) => entries.some((entry) => entry.key !== selected && entryStatus(entry.key) === status)),
+  );
 
   /** The status a workspace shows: the most urgent among its tabs. */
   function entryStatus(key: string): AgentStatus | undefined {
@@ -370,15 +447,24 @@
       switchRecent(recentStep);
       return;
     }
-    const action = isNewWorkspaceShortcut(event)
-      ? openNewWorkspace
-      : isAddRepositoriesShortcut(event)
-        ? openAddRepositories
-        : isRemoveRepositoriesShortcut(event)
-          ? openRemoveRepositories
-          : isRemoveWorkspaceShortcut(event)
-            ? openRemoveWorkspace
-            : null;
+    const widthChange = sidebarWidthShortcut(event);
+    if (widthChange) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (sidebarHidden) return;
+      const step = SIDEBAR_WIDTH.step;
+      if (widthChange === "default") saveSidebarWidth(SIDEBAR_WIDTH.default);
+      else saveSidebarWidth(sidebarWidth + (widthChange === "wider" ? step : -step));
+      return;
+    }
+    const shortcuts: [(event: KeyboardEvent) => boolean, () => void][] = [
+      [isToggleSidebarShortcut, toggleSidebar],
+      [isNewWorkspaceShortcut, openNewWorkspace],
+      [isAddRepositoriesShortcut, openAddRepositories],
+      [isRemoveRepositoriesShortcut, openRemoveRepositories],
+      [isRemoveWorkspaceShortcut, openRemoveWorkspace],
+    ];
+    const action = shortcuts.find(([matches]) => matches(event))?.[1];
     if (action) {
       event.preventDefault();
       event.stopPropagation();
@@ -456,33 +542,57 @@
 <svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} />
 
 <div class="app" role="presentation" onmousedown={onMousedown}>
-  <nav aria-label="Workspaces">
-    <div class="brand">Quas</div>
-    <ul>
-      {#each entries as entry, index (entry.key)}
-        {@const status = entryStatus(entry.key)}
-        <li>
-          <button class:selected={entry.key === selected} onclick={() => select(entry)}>
-            <span class="status {status ?? 'none'}" aria-hidden="true"></span>
-            <span class="name">{entry.name}</span>
-            {#if status}
-              <span class="visually-hidden">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
-            {/if}
-            {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
-          </button>
-        </li>
-      {/each}
-    </ul>
-    <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
-    {#if error}<p class="error">{error}</p>{/if}
-    {#if !hooksInstalled}
-      <p class="hint">Agent status is off. Run <code>quas hook install</code> to turn it on.</p>
-    {/if}
-  </nav>
+  {#if !sidebarHidden}
+    <nav aria-label="Workspaces" style:flex-basis="{sidebarWidth}px">
+      <div class="brand">
+        Quas
+        <span class="brand-keys">
+          <kbd class="width-keys" title="Narrower (⌘⌥←), wider (⌘⌥→), default width (⌘⌥0)">⌘⌥←→</kbd>
+          <button class="hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)"><kbd>⌘B</kbd></button>
+        </span>
+      </div>
+      <ul>
+        {#each entries as entry, index (entry.key)}
+          {@const status = entryStatus(entry.key)}
+          <li>
+            <button class:selected={entry.key === selected} onclick={() => select(entry)}>
+              <span class="status {status ?? 'none'}" aria-hidden="true"></span>
+              <span class="name">{entry.name}</span>
+              {#if status}
+                <span class="visually-hidden">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
+              {/if}
+              {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
+      {#if error}<p class="error">{error}</p>{/if}
+      {#if !hooksInstalled}
+        <p class="hint">Agent status is off. Run <code>quas hook install</code> to turn it on.</p>
+      {/if}
+    </nav>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="resizer"
+      title="Drag to resize (⌘⌥← ⌘⌥→); double-click for the default width (⌘⌥0)"
+      onpointerdown={startResize}
+      ondblclick={() => saveSidebarWidth(SIDEBAR_WIDTH.default)}
+    ></div>
+  {/if}
 
   <main>
     {#if current}
       <header>
+        {#if sidebarHidden}
+          <button class="show" onclick={toggleSidebar} title="Show the sidebar (⌘B)">
+            <span class="status {othersStatus ?? 'none'}" aria-hidden="true"></span>
+            {#if othersStatus}
+              <span class="visually-hidden">Another workspace: {STATUS_LABELS[othersStatus as keyof typeof STATUS_LABELS]}</span>
+            {/if}
+            <kbd>⌘B</kbd>
+          </button>
+        {/if}
         <div class="summary">
           <h1>
             {current.name}
@@ -535,6 +645,7 @@
       <div class="empty">
         <p>No workspaces yet.</p>
         <p>Press <kbd>⌘N</kbd> to create one from your repositories.</p>
+        {#if sidebarHidden}<p>Press <kbd>⌘B</kbd> to show the sidebar.</p>{/if}
       </div>
     {/if}
     <div class="terminals" hidden={!current || currentTabs?.tabs.length === 0} bind:this={host}></div>
@@ -588,7 +699,7 @@
   }
 
   nav {
-    flex: 0 0 220px;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -598,9 +709,55 @@
     overflow-y: auto;
   }
 
+  /* A strip over the sidebar's border that drags it. */
+  .resizer {
+    flex: 0 0 6px;
+    margin: 0 -3px;
+    position: relative;
+    z-index: 1;
+    cursor: col-resize;
+  }
+
+  .resizer:hover,
+  :global(body.resizing) .resizer {
+    background: #2f2f2f;
+  }
+
+  :global(body.resizing) {
+    cursor: col-resize;
+    user-select: none;
+  }
+
   .brand {
-    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 0 8px;
     font-weight: 600;
+  }
+
+  .brand-keys {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .width-keys {
+    padding: 2px 6px;
+    font-weight: normal;
+    cursor: default;
+  }
+
+  .brand .hide,
+  header .show {
+    width: auto;
+    gap: 6px;
+    padding: 2px 6px;
+    color: #8c8c8c;
+  }
+
+  header .show {
+    margin: -2px 0 0 -8px;
   }
 
   ul {
