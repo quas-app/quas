@@ -101,6 +101,8 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 
 Creating, adding to or removing workspaces in the app, agent status, several terminals per entry. Later features cover these.
 
+Home is temporary. It gives the app a terminal when there are no workspaces and a place to run `quas new` until the app can create workspaces itself. The feature that adds creating workspaces in the app removes Home.
+
 ### Verification
 
 GUI behavior, checked by hand with the steps in [tests/manual/f3-workspaces-app.md](../tests/manual/f3-workspaces-app.md). Listing reuses `quas-core`, which F2's acceptance tests cover.
