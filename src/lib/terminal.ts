@@ -68,11 +68,17 @@ function forwardImeInput(term: Terminal, container: HTMLElement) {
   }, true);
 }
 
+export type TerminalHandle = {
+  focus(): void;
+  /** Ends the shell and removes the terminal. */
+  dispose(): void;
+};
+
 /**
- * Shows a terminal running the user's login shell inside `container`.
- * Returns a function that tears it down.
+ * Shows a terminal running the user's login shell inside `container`,
+ * started in `cwd` or else the home directory.
  */
-export function mountTerminal(container: HTMLElement): () => void {
+export function mountTerminal(container: HTMLElement, cwd?: string): TerminalHandle {
   const term = new Terminal({
     allowProposedApi: true,
     cursorBlink: true,
@@ -103,13 +109,7 @@ export function mountTerminal(container: HTMLElement): () => void {
   // Cmd combinations belong to the app and never reach the terminal. Returning
   // false also leaves Cmd+C and Cmd+V to the browser, which copies the
   // selection and pastes into the terminal.
-  term.attachCustomKeyEventHandler((event) => {
-    if (!event.metaKey) return true;
-    if (event.type === "keydown" && event.key === "k") {
-      console.info("[quas] Cmd+K");
-    }
-    return false;
-  });
+  term.attachCustomKeyEventHandler((event) => !event.metaKey);
 
   let id: number | null = null;
   let exited = false;
@@ -140,6 +140,7 @@ export function mountTerminal(container: HTMLElement): () => void {
     id = await invoke<number>("terminal_open", {
       cols: term.cols,
       rows: term.rows,
+      cwd,
       channel,
     });
     // Disposed of while opening: no one else will close it.
@@ -161,18 +162,15 @@ export function mountTerminal(container: HTMLElement): () => void {
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(container);
 
-  // The window may not be active when the terminal mounts, so focus it again
-  // whenever the window becomes active.
-  const refocus = () => term.focus();
-  window.addEventListener("focus", refocus);
-
   start();
 
-  return () => {
-    disposed = true;
-    if (id !== null) invoke("terminal_close", { id });
-    window.removeEventListener("focus", refocus);
-    observer.disconnect();
-    term.dispose();
+  return {
+    focus: () => term.focus(),
+    dispose: () => {
+      disposed = true;
+      if (id !== null) invoke("terminal_close", { id });
+      observer.disconnect();
+      term.dispose();
+    },
   };
 }

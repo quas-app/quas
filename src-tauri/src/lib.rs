@@ -11,6 +11,7 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, State};
 
 use pty::PtySession;
+use quas_core::{Workspace, Workspaces};
 
 #[derive(Default)]
 struct Terminals {
@@ -24,7 +25,7 @@ struct ExitMessage {
     exit_code: Option<u32>,
 }
 
-/// Starts the user's login shell in the home directory.
+/// Starts the user's login shell in `cwd`, or in the home directory.
 ///
 /// Output arrives on `channel` as raw bytes. When the shell exits, a final
 /// JSON message `{ exitCode }` follows on the same channel, so it is ordered
@@ -35,6 +36,7 @@ fn terminal_open(
     terminals: State<Terminals>,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
     let id = terminals.next_id.fetch_add(1, Ordering::Relaxed);
@@ -44,7 +46,7 @@ fn terminal_open(
     // `on_exit` remove it before it is inserted, or it would stay for good.
     let mut sessions = terminals.sessions.lock().unwrap();
     let session = PtySession::spawn(
-        login_shell(),
+        login_shell(cwd),
         pty::size(cols, rows),
         move |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
@@ -91,13 +93,21 @@ fn terminal_ack(terminals: State<Terminals>, id: u32, bytes: usize) {
     }
 }
 
-fn login_shell() -> CommandBuilder {
+/// All workspaces, as `quas list` shows them.
+#[tauri::command]
+fn workspaces_list() -> Result<Vec<Workspace>, String> {
+    Workspaces::from_env()
+        .and_then(|workspaces| workspaces.list())
+        .map_err(|error| error.to_string())
+}
+
+fn login_shell(cwd: Option<String>) -> CommandBuilder {
     // The default program is the user's shell, started as a login shell so it
     // loads the same PATH as a regular terminal app even when Quas is launched
     // from Finder or the Dock.
     let mut command = CommandBuilder::new_default_prog();
-    if let Some(home) = std::env::var_os("HOME") {
-        command.cwd(home);
+    if let Some(dir) = cwd.map(Into::into).or_else(|| std::env::var_os("HOME")) {
+        command.cwd(dir);
     }
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
@@ -125,7 +135,8 @@ pub fn run() {
             terminal_write,
             terminal_resize,
             terminal_ack,
-            terminal_close
+            terminal_close,
+            workspaces_list
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
