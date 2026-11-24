@@ -568,3 +568,45 @@ Showing in the app which branches were kept, deleting branches on `origin`.
 ### Verification
 
 `tests/acceptance/branches.sh` checks F13-1 and F13-2 against the `quas` binary. F13-3 is part of the dialog checks in [tests/manual/f6-manage-workspaces.md](../tests/manual/f6-manage-workspaces.md).
+
+## F14. Hiding and resizing the sidebar
+
+### Goal
+
+Give the terminal the whole window when the list of workspaces is not needed, and bring it back with one key. Agents in other workspaces still get noticed while it is hidden. When it is shown, its width can be adjusted to fit the names of the workspaces.
+
+### Layout
+
+```
+ shown (⌘B hides)                              hidden (⌘B shows)
++-------------+-----------------------+       +------------------------------------+
+| Quas ⌘⌥←→ ⌘B|  retry      Add ...   |       | [* ⌘B] retry           Add ...     |
+| * retry  ⌘1 |  api-server (retry)   |       |        api-server (retry)          |
+|   login  ⌘2 +-----------------------+       +------------------------------------+
+|             |  Terminal x  + ⌘T     |       |  Terminal x  + ⌘T                  |
+|             |  ~/quas/workspaces/.. |       |  ~/quas/workspaces/retry %         |
++-------------+-----------------------+       +------------------------------------+
+                                                 ^ the most urgent status of the
+                                                   other workspaces, if any
+
+ the sidebar's right edge:  drag, or ⌘⌥← ⌘⌥→ by 20 px  -> 160 to 480 px wide
+                            double-click, or ⌘⌥0        -> back to 220 px
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F14-1 | `⌘B`, or the button at the top of the sidebar, hides the sidebar, and the selected workspace's header, tabs and terminal take the full width. The terminal fits the new size, and keyboard focus stays where it was. |
+| F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. |
+| F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9`, `⌘↑` `⌘↓` and `⌘N`. |
+| F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
+| F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘⌥←` and `⌘⌥→` narrow and widen it by 20 pixels within the same bounds, and `⌘⌥0` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `⌘⌥←→` next to `⌘B`, so the keys can be found. The terminal fits the new size as the width changes, and keyboard focus stays where it was. |
+
+### Out of scope
+
+A View menu item.
+
+### Verification
+
+[tests/manual/f14-sidebar.md](../tests/manual/f14-sidebar.md) has the steps.
