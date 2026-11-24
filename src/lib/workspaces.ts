@@ -7,8 +7,26 @@ export type Workspace = {
   repos: { name: string; path: string; source: string; branch: string }[];
 };
 
-/** A repository a workspace can be made from, as `quas repos --json` lists it. */
-export type Repo = { name: string; path: string };
+/**
+ * A repository a workspace can be made from, with the branch its new branch
+ * starts from when not the default one (F12).
+ */
+export type Repo = { name: string; path: string; start?: string | null };
+
+/** How the CLI and the app's commands name a repository: `<path>[@<start>]`. */
+export function repoSpec(repo: Repo): string {
+  return repo.start ? `${repo.path}@${repo.start}` : repo.path;
+}
+
+/** A branch a new branch can start from, as `quas branches` lists it. */
+export type BranchEntry = { name: string; updated: number; default: boolean };
+
+export function repoBranches(path: string): Promise<BranchEntry[]> {
+  return invoke<BranchEntry[]>("repo_branches", { path });
+}
+
+/** A subdirectory the repository picker lists (F10). */
+export type DirEntry = Repo & { kind: "repository" | "directory" };
 
 /** A coding agent a tab can run (docs/decisions/0007-agents-as-data.md). */
 export type Agent = { id: string; name: string; command: string[]; reports_status: boolean };
@@ -37,8 +55,17 @@ export async function listEntries(): Promise<Entry[]> {
   }));
 }
 
-export function listRepos(): Promise<Repo[]> {
-  return invoke<Repo[]>("repos_list");
+/**
+ * Why `branch` cannot be the new branch of the repositories' worktrees, as
+ * far as they know without fetching, or null (F11).
+ */
+export function branchProblem(repos: string[], branch: string): Promise<string | null> {
+  return invoke<string | null>("branch_problem", { repos, branch });
+}
+
+/** The subdirectories of `path`, which may start with `~`. */
+export function listDirectory(path: string): Promise<DirEntry[]> {
+  return invoke<DirEntry[]>("directory_list", { path });
 }
 
 /** Why a workspace action failed, and which input it is about. */

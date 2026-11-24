@@ -1,151 +1,429 @@
 <!--
-  Picks repositories by fuzzy search: chosen ones show as chips, matches as a
-  list. Typing filters, `↵` adds the highlighted match, Backspace in an empty
-  search removes the last chip. The dialog calls `move` for the arrow keys,
-  so they work wherever focus is.
+  Picks repositories by browsing directories (F10): the path's directory is
+  listed, and the text after its last `/` narrows the list. `→` at the end of
+  the path completes the highlighted entry, `↵` chooses a repository or opens
+  a directory, and Backspace right after a `/` goes up. `→` on a repository
+  lists its branches after an `@` (F12); `↵` there chooses the repository to
+  start from that branch. Chosen repositories show as chips. The dialog calls `move` for `↑` `↓`, so they work wherever
+  focus is.
 -->
 <script lang="ts">
-  import { fuzzyMatch } from "$lib/fuzzy";
-  import type { Repo } from "$lib/workspaces";
+  import { tick } from "svelte";
+  import { parentPath, splitPath, splitStart } from "$lib/paths";
+  import { listDirectory, repoBranches, type BranchEntry, type DirEntry, type Repo } from "$lib/workspaces";
 
   type Props = {
     id: string;
-    repos: Repo[];
-    /** Shown as ~ in repository paths. */
-    home: string;
+    /** The path the picker starts at, ending in `/`. */
+    start: string;
     chosen: Repo[];
+    /** Paths of repositories that cannot be chosen: already in the workspace. */
+    taken?: string[];
     disabled: boolean;
     error?: string;
     /** Called when the chosen repositories change. */
     onChange?: () => void;
   };
 
-  let { id, repos, home, chosen = $bindable(), disabled, error, onChange }: Props = $props();
+  let { id, start, chosen = $bindable(), taken = [], disabled, error, onChange }: Props = $props();
 
-  let query = $state("");
+  // svelte-ignore state_referenced_locally
+  let path = $state(start);
   let highlighted = $state(0);
-  let searchInput: HTMLInputElement;
+  // An entry to highlight once the path's directory is listed: the one just
+  // left by going up.
+  let returnTo = $state<string | null>(null);
+  let listing = $state<{ dir: string; entries: DirEntry[] | null; error: string | null }>({
+    dir: "",
+    entries: null,
+    error: null,
+  });
+  let pathInput: HTMLInputElement;
   let results: HTMLUListElement;
 
-  const candidates = $derived.by(() => {
-    const open = repos.filter((repo) => !chosen.some((picked) => picked.path === repo.path));
-    if (!query) return open.map((repo) => ({ repo, positions: [] as number[] }));
-    return open
-      .map((repo) => ({ repo, match: fuzzyMatch(query, repo.name) }))
-      .filter((item) => item.match !== null)
-      .sort((a, b) => b.match!.score - a.match!.score)
-      .map((item) => ({ repo: item.repo, positions: item.match!.positions }));
+  // Inside a repository's branches (`<dir>/<repo>@...`), or in a directory.
+  const inRepo = $derived(splitStart(path));
+  const split = $derived(inRepo ? { dir: inRepo.dir, partial: "" } : splitPath(path));
+
+  // List the path's directory whenever it changes. Answers for a directory
+  // that is no longer the path's are dropped.
+  $effect(() => {
+    const dir = split?.dir;
+    if (!dir || dir === listing.dir) return;
+    listing = { dir, entries: null, error: null };
+    listDirectory(dir).then(
+      (entries) => {
+        if (listing.dir === dir) listing = { dir, entries, error: null };
+      },
+      (cause) => {
+        if (listing.dir === dir) listing = { dir, entries: null, error: String(cause) };
+      },
+    );
+  });
+
+  /** The entries shown for `partial`: hidden ones only when it starts with `.`. */
+  function visible(entries: DirEntry[], partial: string): DirEntry[] {
+    const prefix = partial.toLowerCase();
+    return entries.filter(
+      (entry) =>
+        (partial.startsWith(".") || !entry.name.startsWith(".")) && entry.name.toLowerCase().startsWith(prefix),
+    );
+  }
+
+  const candidates = $derived(
+    !inRepo && split && listing.dir === split.dir && listing.entries ? visible(listing.entries, split.partial) : [],
+  );
+
+  // The repository whose branches are listed, once its directory is.
+  const repo = $derived(
+    inRepo && listing.dir === inRepo.dir
+      ? (listing.entries?.find((entry) => entry.kind === "repository" && entry.name === inRepo.name) ?? null)
+      : null,
+  );
+  let branchListing = $state<{ path: string; entries: BranchEntry[] | null; error: string | null }>({
+    path: "",
+    entries: null,
+    error: null,
+  });
+
+  $effect(() => {
+    const wanted = repo?.path;
+    if (!wanted || wanted === branchListing.path) return;
+    branchListing = { path: wanted, entries: null, error: null };
+    repoBranches(wanted).then(
+      (entries) => {
+        if (branchListing.path === wanted) branchListing = { path: wanted, entries, error: null };
+      },
+      (cause) => {
+        if (branchListing.path === wanted) branchListing = { path: wanted, entries: null, error: String(cause) };
+      },
+    );
+  });
+
+  /**
+   * One row of a repository's branches: a branch, or a group of branches
+   * sharing the next `/` segment, which opens like a directory.
+   */
+  type BranchItem = { label: string; full: string; group: boolean; updated: number; branch: BranchEntry | null };
+
+  // The branches one `/` level at a time, as directories are listed: the
+  // text after the @ up to its last / picks the level, the rest narrows it
+  // by prefix, ignoring case. Most recently committed first.
+  const branches = $derived.by(() => {
+    if (!inRepo || !repo || branchListing.path !== repo.path || !branchListing.entries) return [];
+    const slash = inRepo.partial.lastIndexOf("/");
+    const level = inRepo.partial.slice(0, slash + 1);
+    const typed = inRepo.partial.slice(slash + 1).toLowerCase();
+    const items = new Map<string, BranchItem>();
+    for (const branch of branchListing.entries) {
+      if (!branch.name.startsWith(level)) continue;
+      const rest = branch.name.slice(level.length);
+      const cut = rest.indexOf("/");
+      const label = cut < 0 ? rest : rest.slice(0, cut + 1);
+      if (!label.toLowerCase().startsWith(typed)) continue;
+      const known = items.get(label);
+      if (known) known.updated = Math.max(known.updated, branch.updated);
+      else
+        items.set(label, {
+          label,
+          full: level + label,
+          group: cut >= 0,
+          updated: branch.updated,
+          branch: cut < 0 ? branch : null,
+        });
+    }
+    return [...items.values()].sort((a, b) => b.updated - a.updated || a.label.localeCompare(b.label));
+  });
+
+  // An item to highlight once its level is listed: the group just left by
+  // going up, or the branch just completed with →.
+  let returnToGroup = $state<string | null>(null);
+  $effect(() => {
+    if (returnToGroup === null || branches.length === 0) return;
+    const at = branches.findIndex((item) => item.label === returnToGroup);
+    returnToGroup = null;
+    if (at >= 0) highlighted = at;
+  });
+
+  /** How many entries the list shows, whichever list it is. */
+  const count = $derived(inRepo ? branches.length : candidates.length);
+
+  const message = $derived.by(() => {
+    if (inRepo) {
+      if (listing.dir !== inRepo.dir || !listing.entries) return listing.error;
+      if (!repo) return `No repository ${inRepo.name} here.`;
+      if (isTaken(repo)) return `${repo.name} is already in the workspace.`;
+      if (branchListing.path !== repo.path) return null;
+      if (branchListing.error) return branchListing.error;
+      if (!branchListing.entries) return null;
+      return branches.length > 0 ? null : "No branch matches.";
+    }
+    if (!split) return "Type a path, such as ~/";
+    if (listing.dir !== split.dir) return null;
+    if (listing.error) return listing.error;
+    if (!listing.entries) return null;
+    if (candidates.length > 0) return null;
+    return listing.entries.length === 0 ? "No directories here." : "Nothing matches.";
+  });
+
+  $effect(() => {
+    // After going up, highlight the directory that was left.
+    if (returnTo === null || listing.entries === null || listing.dir !== split?.dir) return;
+    const at = candidates.findIndex((entry) => entry.name === returnTo);
+    returnTo = null;
+    if (at >= 0) highlighted = at;
   });
 
   $effect(() => {
     // Keep the highlight on the list as it changes.
-    if (highlighted >= candidates.length) highlighted = Math.max(candidates.length - 1, 0);
+    if (highlighted >= count) highlighted = Math.max(count - 1, 0);
   });
 
   $effect(() => {
-    // Scroll the list so the highlighted repository stays visible.
+    // Scroll the list so the highlighted entry stays visible.
     results?.children[highlighted]?.scrollIntoView({ block: "nearest" });
   });
 
   export function focus() {
-    searchInput.focus();
+    pathInput.focus();
   }
 
   export function input(): HTMLInputElement {
-    return searchInput;
+    return pathInput;
   }
 
-  /** Moves the highlight by `step` and brings focus to the search. */
+  /** Moves the highlight by `step` and brings focus to the path. */
   export function move(step: number) {
-    highlighted = Math.min(Math.max(highlighted + step, 0), Math.max(candidates.length - 1, 0));
-    searchInput.focus();
+    highlighted = Math.min(Math.max(highlighted + step, 0), Math.max(count - 1, 0));
+    pathInput.focus();
   }
 
-  function shortPath(path: string): string {
-    return home && path.startsWith(home) ? "~" + path.slice(home.length) : path;
+  const isChosen = (entry: DirEntry) => chosen.some((repo) => repo.path === entry.path);
+  const isTaken = (entry: DirEntry) => taken.includes(entry.path);
+
+  /** Sets the path, with the cursor at its end and the highlight at `at`. */
+  async function setPath(value: string, at = 0) {
+    path = value;
+    highlighted = at;
+    await tick();
+    pathInput.focus();
+    pathInput.setSelectionRange(value.length, value.length);
+    // WebKit leaves a changed input scrolled where it was; show the end.
+    pathInput.scrollLeft = pathInput.scrollWidth;
   }
 
-  function pick(repo: Repo) {
+  /** Completes the path with `entry`: into a directory, or up to a repository. */
+  function complete(entry: DirEntry) {
+    if (!split) return;
+    setPath(split.dir + entry.name + (entry.kind === "directory" ? "/" : ""));
+  }
+
+  /** The highlight on `entry` in its whole directory. */
+  function indexIn(dirEntries: DirEntry[] | null, entry: DirEntry): number {
+    return Math.max(visible(dirEntries ?? [], "").findIndex((other) => other.path === entry.path), 0);
+  }
+
+  /** Lists the branches of a repository, to choose where its branch starts. */
+  function openBranches(entry: DirEntry) {
+    if (!split || isTaken(entry)) return;
+    setPath(split.dir + entry.name + "@");
+  }
+
+  /** Chooses the repository to start from `branch`, its default if null. */
+  function chooseStart(entry: DirEntry, branch: BranchEntry) {
+    if (disabled || !inRepo || isTaken(entry)) return;
+    const start = branch.default ? null : branch.name;
+    const picked = { name: entry.name, path: entry.path, start };
+    chosen = isChosen(entry)
+      ? chosen.map((other) => (other.path === entry.path ? picked : other))
+      : [...chosen, picked];
+    onChange?.();
+    setPath(inRepo.dir, indexIn(listing.entries, entry));
+  }
+
+  function choose(entry: DirEntry) {
+    if (disabled || !split) return;
+    if (entry.kind === "directory") return complete(entry);
+    if (isTaken(entry)) return;
+    chosen = isChosen(entry)
+      ? chosen.filter((repo) => repo.path !== entry.path)
+      : [...chosen, { name: entry.name, path: entry.path }];
+    onChange?.();
+    // Back to the whole directory, still on this repository.
+    setPath(split.dir, indexIn(listing.entries, entry));
+  }
+
+  function unchoose(repo: Repo) {
     if (disabled) return;
-    chosen = [...chosen, repo];
-    query = "";
+    chosen = chosen.filter((other) => other.path !== repo.path);
+    pathInput.focus();
+    onChange?.();
+  }
+
+  function onInput() {
     highlighted = 0;
-    searchInput.focus();
-    onChange?.();
-  }
-
-  function unpick(repo: Repo) {
-    if (disabled) return;
-    chosen = chosen.filter((picked) => picked.path !== repo.path);
-    searchInput.focus();
-    onChange?.();
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.metaKey && !event.isComposing) {
+    if (disabled || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    const atEnd = pathInput.selectionStart === path.length && pathInput.selectionEnd === path.length;
+    if (inRepo) return onBranchKey(event, atEnd);
+    const entry = candidates[highlighted];
+    if (event.key === "Enter") {
       event.preventDefault();
-      const item = candidates[highlighted];
-      if (item) pick(item.repo);
-    } else if (event.key === "Backspace" && query === "" && chosen.length > 0) {
+      if (entry) choose(entry);
+    } else if (event.key === "ArrowRight" && !event.shiftKey && atEnd && entry) {
       event.preventDefault();
-      unpick(chosen[chosen.length - 1]);
+      if (entry.kind === "repository") openBranches(entry);
+      else complete(entry);
+    } else if (event.key === "Backspace" && !event.shiftKey && atEnd) {
+      const up = parentPath(path);
+      if (up === null) return;
+      event.preventDefault();
+      returnTo = path.slice(up.length, -1);
+      setPath(up);
     }
+  }
+
+  /** Opens a group of branches, or chooses the repository to start from a branch. */
+  function pickBranch(item: BranchItem) {
+    if (!inRepo || !repo) return;
+    if (item.branch) chooseStart(repo, item.branch);
+    else setPath(`${inRepo.dir}${inRepo.name}@${item.full}`);
+  }
+
+  /** Keys while the path lists a repository's branches. */
+  function onBranchKey(event: KeyboardEvent, atEnd: boolean) {
+    if (!inRepo) return;
+    const item = branches[highlighted];
+    const head = `${inRepo.dir}${inRepo.name}@`;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (item) pickBranch(item);
+    } else if (event.key === "ArrowRight" && !event.shiftKey && atEnd && item) {
+      event.preventDefault();
+      // The list narrows to names starting with this one, and sorts by date,
+      // so find the branch again rather than keep its index.
+      if (!item.group) returnToGroup = item.label;
+      setPath(head + item.full);
+    } else if (event.key === "Backspace" && !event.shiftKey && atEnd && inRepo.partial === "") {
+      // Right after the @: back to the directory, on the repository.
+      event.preventDefault();
+      setPath(inRepo.dir, repo ? indexIn(listing.entries, repo) : 0);
+    } else if (event.key === "Backspace" && !event.shiftKey && atEnd && inRepo.partial.endsWith("/")) {
+      // Right after a / of a branch name: up one level, on the group left.
+      event.preventDefault();
+      const trimmed = inRepo.partial.slice(0, -1);
+      const up = trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
+      returnToGroup = trimmed.slice(up.length) + "/";
+      setPath(head + up);
+    }
+  }
+
+  /** What the list says about an entry: where a chosen repository starts. */
+  function label(entry: DirEntry): string {
+    if (isTaken(entry)) return "in workspace";
+    if (entry.kind !== "repository") return "";
+    const picked = chosen.find((repo) => repo.path === entry.path);
+    if (!picked) return "repo";
+    return `from ${picked.start ?? "default branch"}`;
+  }
+
+  /** How long ago `seconds` was, shortly: "4 days", "3 months". */
+  function ago(seconds: number): string {
+    const elapsed = Math.max(0, Date.now() / 1000 - seconds);
+    const units: [number, string][] = [
+      [365 * 86400, "year"],
+      [30 * 86400, "month"],
+      [7 * 86400, "week"],
+      [86400, "day"],
+      [3600, "hour"],
+      [60, "minute"],
+    ];
+    for (const [size, unit] of units) {
+      const many = Math.floor(elapsed / size);
+      if (many >= 1) return `${many} ${unit}${many > 1 ? "s" : ""}`;
+    }
+    return "just now";
   }
 </script>
 
 <div class="field">
   <label for={id}>Repositories</label>
-  <div class="picker">
-    {#each chosen as repo (repo.path)}
-      <button class="chip" tabindex="-1" onclick={() => unpick(repo)} title="Remove {repo.name}">{repo.name} ×</button>
-    {/each}
-    <input
-      {id}
-      bind:this={searchInput}
-      bind:value={query}
-      readonly={disabled}
-      aria-invalid={error ? "true" : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
-      onkeydown={onKeydown}
-      placeholder={chosen.length ? "" : "type to search"}
-      autocomplete="off"
-      spellcheck="false"
-    />
-  </div>
+  {#if chosen.length > 0}
+    <div class="chips">
+      {#each chosen as repo (repo.path)}
+        <button class="chip" tabindex="-1" onclick={() => unchoose(repo)} title="Remove {repo.name}"
+          >{repo.name}{#if repo.start}<span class="start"> @ {repo.start}</span>{/if} ×</button
+        >
+      {/each}
+    </div>
+  {/if}
+  <input
+    {id}
+    class="mono"
+    bind:this={pathInput}
+    bind:value={path}
+    readonly={disabled}
+    aria-invalid={error ? "true" : undefined}
+    aria-describedby={error ? `${id}-error` : undefined}
+    oninput={onInput}
+    onkeydown={onKeydown}
+    autocomplete="off"
+    spellcheck="false"
+  />
   {#if error}<p class="error" id="{id}-error">{error}</p>{/if}
 </div>
-<ul class="results" aria-label="Matching repositories" bind:this={results}>
-  {#each candidates as item, index (item.repo.path)}
+<ul class="results" aria-label={inRepo ? "Branches" : "Directory entries"} bind:this={results}>
+  {#if inRepo && repo}
+    {@const typed = (inRepo.partial.split("/").pop() ?? "").length}
+    {#each branches as item, index (item.label)}
+      <li>
+        <button
+          class:highlighted={index === highlighted}
+          tabindex="-1"
+          onclick={() => pickBranch(item)}
+          onmousemove={() => (highlighted = index)}
+        >
+          <span class="mark"></span>
+          <span class="name"><span class="hit">{item.label.slice(0, typed)}</span>{item.label.slice(typed)}</span>
+          <span class="kind">{ago(item.updated)}{item.branch?.default ? " · default" : ""}</span>
+        </button>
+      </li>
+    {/each}
+  {/if}
+  {#each candidates as entry, index (entry.path)}
+    {@const typed = split?.partial.length ?? 0}
     <li>
       <!-- The list is driven by the arrow keys, so Tab skips its buttons. -->
       <button
         class:highlighted={index === highlighted}
+        class:taken={isTaken(entry)}
         tabindex="-1"
-        onclick={() => pick(item.repo)}
+        onclick={() => choose(entry)}
         onmousemove={() => (highlighted = index)}
       >
-        <span class="repo-name">
-          {#each item.repo.name.split("") as char, at}<span class:hit={item.positions.includes(at)}>{char}</span>{/each}
-        </span>
-        <span class="repo-path">{shortPath(item.repo.path)}</span>
+        <span class="mark">{isChosen(entry) ? "✓" : ""}</span>
+        <span class="name"
+          ><span class="hit">{entry.name.slice(0, typed)}</span>{entry.name.slice(typed)}{entry.kind === "directory"
+            ? "/"
+            : ""}</span
+        >
+        {#if entry.kind === "repository" && !isTaken(entry) && index === highlighted}
+          <span class="kind key">→ branches</span>
+        {/if}
+        <span class="kind">{label(entry)}</span>
       </button>
     </li>
-  {:else}
-    <li class="empty">No repositories match.</li>
   {/each}
+  {#if message}<li class="empty">{message}</li>{/if}
 </ul>
 
 <style>
-  .picker {
+  .chips {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 6px;
-  }
-
-  .picker input {
-    flex: 1;
-    min-width: 120px;
   }
 
   .chip {
@@ -164,6 +442,9 @@
     margin: 0;
     padding: 6px;
     max-height: 260px;
+    /* Gives way first when the dialog is taller than the window. */
+    flex-shrink: 1 !important;
+    min-height: 72px;
     overflow-y: auto;
   }
 
@@ -171,7 +452,7 @@
     width: 100%;
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    gap: 8px;
     padding: 6px 10px;
     border: 0;
     border-radius: 5px;
@@ -186,15 +467,36 @@
     background: #222222;
   }
 
-  .repo-path {
+  .results button.taken {
+    color: #6e6e6e;
+    cursor: default;
+  }
+
+  .mark {
+    width: 1em;
+    color: #8ab4f8;
+  }
+
+  .name {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: Menlo, monospace;
     font-size: 12px;
+  }
+
+  .kind {
+    font-size: 12px;
     color: #6e6e6e;
-    text-align: right;
+  }
+
+  .key {
+    color: #8ab4f8;
+  }
+
+  .start {
+    color: #8c8c8c;
   }
 
   .hit {

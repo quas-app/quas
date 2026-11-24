@@ -81,13 +81,6 @@ test_new_without_origin_starts_from_head() {
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/solo/local" rev-parse HEAD)" "$(git -C "$TMP/repos/local" rev-parse HEAD)"
 }
 
-# F2-1
-test_new_reuses_an_existing_branch() {
-  git -C "$TMP/repos/api" branch retry
-  quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
-  assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/retry/api" rev-parse --abbrev-ref HEAD)" "retry"
-}
-
 # F2-1: output is the workspace directory
 test_new_prints_the_workspace_directory() {
   assert_eq "$(quas new retry "$TMP/repos/api")" "$QUAS_WORKSPACES_DIR/retry"
@@ -116,9 +109,10 @@ test_new_rejects_bad_repositories_before_changing_anything() {
 
 # F2-5
 test_new_rolls_back_when_a_worktree_fails() {
-  # web's branch is already checked out elsewhere, so its worktree fails.
-  git -C "$TMP/repos/web" worktree add --quiet -b retry "$TMP/elsewhere"
-  quas new retry "$TMP/repos/api" "$TMP/repos/web" 2>/dev/null && fail "quas new should fail"
+  # A repository without commits has nothing to start a branch from, so its
+  # worktree fails after api's was created.
+  git init --quiet -b main "$TMP/repos/empty"
+  quas new retry "$TMP/repos/api" "$TMP/repos/empty" 2>/dev/null && fail "quas new should fail"
   assert_missing "$QUAS_WORKSPACES_DIR/retry" || return 1
   assert_eq "$(git -C "$TMP/repos/api" branch --list 'retry')" "" "api branch left behind" || return 1
   assert_eq "$(git -C "$TMP/repos/api" worktree list | wc -l | tr -d ' ')" "1" "api worktree left behind"
@@ -170,8 +164,8 @@ test_rm_refuses_uncommitted_changes_unless_forced() {
   assert_dir "$QUAS_WORKSPACES_DIR/retry/web" || return 1
   quas rm --force retry || fail "quas rm --force failed"
   assert_missing "$QUAS_WORKSPACES_DIR/retry" || return 1
-  # Branches are kept.
-  assert_eq "$(git -C "$TMP/repos/web" branch --list retry | tr -d ' *')" "retry"
+  # The branch had no commits of its own, so it went too (F13).
+  assert_eq "$(git -C "$TMP/repos/web" branch --list retry)" ""
 }
 
 # F2-8
@@ -247,8 +241,9 @@ test_rm_with_repositories_removes_only_those() {
   assert_missing "$QUAS_WORKSPACES_DIR/retry/web"
   assert_missing "$QUAS_WORKSPACES_DIR/retry/local"
   assert_eq "$(quas list)" "$(printf 'retry\tapi')"
-  # The branch stays in the repository, and its worktree is gone.
-  assert_eq "$(git -C "$TMP/repos/web" branch --list retry | tr -d ' *')" "retry"
+  # The worktree is gone, and so is its branch, which had no commits of its
+  # own (F13).
+  assert_eq "$(git -C "$TMP/repos/web" branch --list retry)" ""
   assert_eq "$(git -C "$TMP/repos/web" worktree list | wc -l | tr -d ' ')" "1"
 }
 

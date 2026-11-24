@@ -5,6 +5,7 @@
 //! `docs/formats/workspace-layout.md`.
 
 pub mod agents;
+pub mod branches;
 pub mod hooks;
 pub mod repos;
 mod git;
@@ -188,10 +189,11 @@ impl Workspaces {
         Ok(workspaces.into_iter().map(|(_, workspace)| workspace).collect())
     }
 
-    /// Removes the workspace's worktrees and directory. Branches are kept.
+    /// Removes the workspace's worktrees and directory, and the branches
+    /// that hold nothing of their own (F13). Returns the branches kept.
     /// Without `force`, refuses when any worktree has uncommitted changes or
     /// the directory holds other entries (`.DS_Store` aside).
-    pub fn remove(&self, name: &str, force: bool) -> Result<()> {
+    pub fn remove(&self, name: &str, force: bool) -> Result<Vec<KeptBranch>> {
         let workspace = self.get(name)?;
         if !force {
             let others = other_entries(&workspace)?;
@@ -203,17 +205,19 @@ impl Workspaces {
             }
         }
         let all: Vec<&RepoWorktree> = workspace.repos.iter().collect();
-        remove_worktrees(&all, force)?;
+        let kept = remove_worktrees(&all, force)?;
         // Without `force`, only `.DS_Store` can be left by now.
-        fs::remove_dir_all(&workspace.path).map_err(|error| io_error(&workspace.path, error))
+        fs::remove_dir_all(&workspace.path).map_err(|error| io_error(&workspace.path, error))?;
+        Ok(kept)
     }
 
     /// Removes the worktrees of the named repositories from a workspace and
-    /// keeps the rest. Branches are kept. Removing every repository is
+    /// keeps the rest. Their branches go as in [`Workspaces::remove`], and
+    /// the ones kept are returned with the workspace. Removing every repository is
     /// refused: that is removing the workspace. Without `force`, refuses when
     /// any of the named worktrees has uncommitted changes. Nothing changes
     /// when a name is not one of the workspace's repositories.
-    pub fn remove_repos(&self, name: &str, repos: &[String], force: bool) -> Result<Workspace> {
+    pub fn remove_repos(&self, name: &str, repos: &[String], force: bool) -> Result<(Workspace, Vec<KeptBranch>)> {
         let workspace = self.get(name)?;
         if repos.is_empty() {
             return Err(Error::of(ErrorKind::Repository, "no repositories given"));
@@ -235,14 +239,24 @@ impl Workspaces {
                 format!("that would leave {name} without repositories; remove the workspace instead"),
             ));
         }
-        remove_worktrees(&chosen, force)?;
-        self.get(name)
+        let kept = remove_worktrees(&chosen, force)?;
+        Ok((self.get(name)?, kept))
     }
 }
 
+/// A branch left in its repository after its worktree was removed, because
+/// it has commits found on no other branch (F13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeptBranch {
+    pub repo: String,
+    pub branch: String,
+}
+
 /// Removes worktrees after checking, unless `force`, that none of them has
-/// uncommitted changes.
-fn remove_worktrees(repos: &[&RepoWorktree], force: bool) -> Result<()> {
+/// uncommitted changes. Then deletes each worktree's branch when every commit
+/// on it is also on another branch, local or remote, so deleting loses
+/// nothing; the others are kept and returned.
+fn remove_worktrees(repos: &[&RepoWorktree], force: bool) -> Result<Vec<KeptBranch>> {
     if !force {
         let dirty: Vec<&str> = repos
             .iter()
@@ -265,7 +279,19 @@ fn remove_worktrees(repos: &[&RepoWorktree], force: bool) -> Result<()> {
         args.push(&path);
         git::run(&repo.source, args)?;
     }
-    Ok(())
+    let mut kept = Vec::new();
+    for repo in repos {
+        if repo.branch.is_empty() || repo.branch == "HEAD" {
+            continue;
+        }
+        if !branches::delete_if_contained(&repo.source, &repo.branch) {
+            kept.push(KeptBranch {
+                repo: repo.name.clone(),
+                branch: repo.branch.clone(),
+            });
+        }
+    }
+    Ok(kept)
 }
 
 /// A worktree whose status cannot be read counts as changed.
@@ -337,6 +363,25 @@ fn shared_branch(workspace: &Workspace) -> Result<String> {
 struct SourceRepo {
     name: String,
     path: PathBuf,
+    /// Where the new branch starts, when not the default branch (F12).
+    start: Option<String>,
+}
+
+/// Splits `<path>@<branch>` into the repository path and the branch its new
+/// branch starts from (F12). A path that is an existing directory is taken
+/// whole, so directories with `@` in their names still work.
+fn split_start(spec: &Path) -> (PathBuf, Option<String>) {
+    if spec.is_dir() {
+        return (spec.to_path_buf(), None);
+    }
+    let text = spec.to_string_lossy();
+    for (at, _) in text.match_indices('@') {
+        let (path, start) = (&text[..at], &text[at + 1..]);
+        if !start.is_empty() && Path::new(path).is_dir() {
+            return (PathBuf::from(path), Some(start.to_owned()));
+        }
+    }
+    (spec.to_path_buf(), None)
 }
 
 /// Resolves each path to its repository's top directory and checks that the
@@ -346,7 +391,9 @@ fn resolve_repos(paths: &[PathBuf], taken: &[&str]) -> Result<Vec<SourceRepo>> {
         return Err(Error::of(ErrorKind::Repository, "no repositories given"));
     }
     let mut repos: Vec<SourceRepo> = Vec::new();
-    for path in paths {
+    for spec in paths {
+        let (path, start) = split_start(spec);
+        let path = &path;
         if !path.is_dir() {
             return Err(Error::of(ErrorKind::Repository, format!("{} is not a directory", path.display())));
         }
@@ -363,63 +410,54 @@ fn resolve_repos(paths: &[PathBuf], taken: &[&str]) -> Result<Vec<SourceRepo>> {
                 format!("a repository named {name} is already in the workspace"),
             ));
         }
-        repos.push(SourceRepo { name, path: top });
+        repos.push(SourceRepo { name, path: top, start });
     }
     Ok(repos)
 }
 
-/// Adds a worktree of each repository under `dir`. If one fails, the
-/// worktrees and branches this call created are removed again.
+/// Adds a worktree of each repository under `dir`, each on a new `branch`
+/// from the repository's default base, after fetching `origin`. A branch that
+/// already exists in any repository is refused before anything is created.
+/// If a worktree fails, the worktrees and branches this call created are
+/// removed again.
 fn add_worktrees(dir: &Path, branch: &str, repos: &[SourceRepo]) -> Result<()> {
-    let mut done: Vec<(&SourceRepo, PathBuf, bool)> = Vec::new();
+    let mut bases = Vec::new();
     for repo in repos {
-        let target = dir.join(&repo.name);
-        match add_worktree(repo, &target, branch) {
-            Ok(created_branch) => done.push((repo, target, created_branch)),
-            Err(error) => {
-                for (repo, target, created_branch) in done.iter().rev() {
-                    let target = target.to_string_lossy();
-                    let _ = git::run(&repo.path, ["worktree", "remove", "--force", &target]);
-                    if *created_branch {
-                        let _ = git::run(&repo.path, ["branch", "-D", branch]);
-                    }
-                }
-                return Err(error);
-            }
+        if branches::has_origin(&repo.path)? {
+            git::run(&repo.path, ["fetch", "--quiet", "origin"])?;
         }
+        branches::check_new(&repo.path, &repo.name, branch)?;
+        bases.push(match &repo.start {
+            Some(start) => branches::start_point(&repo.path, &repo.name, start)?,
+            None => branches::base(&repo.path),
+        });
+    }
+    let mut done: Vec<(&SourceRepo, PathBuf)> = Vec::new();
+    for (repo, base) in repos.iter().zip(&bases) {
+        let target = dir.join(&repo.name);
+        let target_arg = target.to_string_lossy().into_owned();
+        if let Err(error) = git::run(&repo.path, ["worktree", "add", "--no-track", "-b", branch, &target_arg, base]) {
+            for (repo, target) in done.iter().rev() {
+                let target = target.to_string_lossy();
+                let _ = git::run(&repo.path, ["worktree", "remove", "--force", &target]);
+                let _ = git::run(&repo.path, ["branch", "-D", branch]);
+            }
+            return Err(error);
+        }
+        done.push((repo, target));
     }
     Ok(())
 }
 
-/// Returns whether the branch was created.
-fn add_worktree(repo: &SourceRepo, target: &Path, branch: &str) -> Result<bool> {
-    let target_arg = target.to_string_lossy();
-    if git::succeeds(&repo.path, ["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")]) {
-        git::run(&repo.path, ["worktree", "add", &target_arg, branch])?;
-        return Ok(false);
+/// Why `branch` cannot be the new branch of worktrees of `repos`, judged by
+/// what each repository knows without fetching, or nothing when it can. For
+/// checking as the user types; creating checks again after fetching.
+pub fn branch_problem(repos: &[PathBuf], branch: &str) -> Option<Error> {
+    let repos = resolve_repos(repos, &[]).ok()?;
+    if let Err(error) = validate_branch(&repos[0].path, branch) {
+        return Some(error);
     }
-    let base = base_commit(&repo.path)?;
-    git::run(&repo.path, ["worktree", "add", "--no-track", "-b", branch, &target_arg, &base])?;
-    Ok(true)
-}
-
-/// The repository's default branch on `origin`, freshly fetched, or `HEAD`
-/// when there is no `origin`.
-fn base_commit(repo: &Path) -> Result<String> {
-    let remotes = git::run(repo, ["remote"])?;
-    if !remotes.lines().any(|remote| remote == "origin") {
-        return Ok("HEAD".to_owned());
-    }
-    git::run(repo, ["fetch", "--quiet", "origin"])?;
-    if let Ok(head) = git::run(repo, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) {
-        return Ok(head);
-    }
-    for candidate in ["origin/main", "origin/master"] {
-        if git::succeeds(repo, ["rev-parse", "--verify", "--quiet", candidate]) {
-            return Ok(candidate.to_owned());
-        }
-    }
-    Ok("HEAD".to_owned())
+    repos.iter().find_map(|repo| branches::check_new(&repo.path, &repo.name, branch).err())
 }
 
 /// Reads a workspace from its directory: every subdirectory that is a git

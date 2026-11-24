@@ -90,7 +90,7 @@
     <span class="title">{workspace.name}</span>
   </div>
   <div class="body">
-    <p>Their worktrees are removed. Each branch stays in its repository, and the workspace keeps the rest.</p>
+    <p>Their worktrees are removed, and the workspace keeps the rest. A branch is deleted too, unless it has commits found on no other branch.</p>
     <ul aria-label="Repositories">
       {#each workspace.repos as repo, index (repo.name)}
         <li>

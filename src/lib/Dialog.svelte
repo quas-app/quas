@@ -114,6 +114,8 @@
   .dialog {
     position: relative;
     width: min(560px, calc(100vw - 32px));
+    /* Fit the window; lists inside shrink and scroll first. */
+    max-height: calc(88vh - 16px);
     display: flex;
     flex-direction: column;
     border: 1px solid #2a2a2a;
@@ -124,6 +126,10 @@
   }
 
   /* Shared building blocks for the dialogs' content. */
+
+  .dialog > :global(*) {
+    flex-shrink: 0;
+  }
 
   .dialog :global(.field) {
     display: flex;
@@ -161,6 +167,12 @@
   .dialog :global(.error) {
     margin: 2px 0 0;
     color: #f08a80;
+    font-size: 12px;
+  }
+
+  .dialog :global(.note) {
+    margin: 2px 0 0;
+    color: #6e6e6e;
     font-size: 12px;
   }
 

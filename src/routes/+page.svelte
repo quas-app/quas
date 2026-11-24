@@ -21,14 +21,12 @@
     isRemoveWorkspaceShortcut,
     listAgents,
     listEntries,
-    listRepos,
     removeRepositories,
     removeWorkspace,
     uncommittedRepos,
     type Agent,
     type AgentStatus,
     type Entry,
-    type Repo,
     type Workspace,
   } from "$lib/workspaces";
 
@@ -68,8 +66,8 @@
 
   // The open dialog, if any, with what it needs to show.
   type OpenDialog =
-    | { kind: "new"; repos: Repo[]; home: string }
-    | { kind: "add"; workspace: Workspace; repos: Repo[]; home: string }
+    | { kind: "new" }
+    | { kind: "add"; workspace: Workspace; home: string }
     | { kind: "remove-repos"; workspace: Workspace; uncommitted: string[] }
     | { kind: "remove"; workspace: Workspace; uncommitted: string[] };
   let dialog = $state<OpenDialog | null>(null);
@@ -305,8 +303,7 @@
 
   function openNewWorkspace() {
     open(async () => {
-      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
-      return { kind: "new", repos, home };
+      return { kind: "new" };
     });
   }
 
@@ -314,8 +311,7 @@
     const workspace = current?.workspace;
     if (!workspace) return;
     open(async () => {
-      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
-      return { kind: "add", workspace, repos, home };
+      return { kind: "add", workspace, home: await homeDir() };
     });
   }
 
@@ -545,12 +541,11 @@
 </div>
 
 {#if dialog?.kind === "new"}
-  <NewWorkspace repos={dialog.repos} home={dialog.home} onCreate={create} onCancel={closeDialog} />
+  <NewWorkspace onCreate={create} onCancel={closeDialog} />
 {:else if dialog?.kind === "add"}
   {@const workspace = dialog.workspace}
   <AddRepositories
     {workspace}
-    repos={dialog.repos}
     home={dialog.home}
     onAdd={(repos, branch) => add(workspace, repos, branch)}
     onCancel={closeDialog}

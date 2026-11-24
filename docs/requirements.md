@@ -532,7 +532,7 @@ Start a workspace's new branch from somewhere other than the default branch when
 
 ### Out of scope
 
-Fetching from the dialog, starting from a tag or commit in the app (the CLI accepts any revision), one start for every repository at once.
+Fetching from the dialog, starting from a tag or commit in the app (the CLI accepts any revision), one start for every repository at once, browsing in the picker into a directory whose name holds `@`, which starts a branch name there (the CLI handles such paths).
 
 ### Verification
 

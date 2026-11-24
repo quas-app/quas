@@ -3,18 +3,18 @@
   import Dialog from "$lib/Dialog.svelte";
   import RepoPicker from "$lib/RepoPicker.svelte";
   import { arrowStep } from "$lib/keys";
-  import type { ActionError, Repo, Workspace } from "$lib/workspaces";
+  import { commonParent } from "$lib/paths";
+  import { branchProblem, repoSpec, type ActionError, type Repo, type Workspace } from "$lib/workspaces";
 
   type Props = {
     workspace: Workspace;
-    repos: Repo[];
-    /** Shown as ~ in repository paths. */
+    /** The home directory, written as ~ in paths. */
     home: string;
     onAdd: (repos: string[], branch: string) => Promise<void>;
     onCancel: () => void;
   };
 
-  let { workspace, repos, home, onAdd, onCancel }: Props = $props();
+  let { workspace, home, onAdd, onCancel }: Props = $props();
 
   let branch = $state("");
   let chosen = $state<Repo[]>([]);
@@ -23,14 +23,34 @@
   let branchInput = $state<HTMLInputElement>();
   let picker = $state<RepoPicker>();
 
-  // Repositories already in the workspace cannot be added again.
-  const available = $derived(repos.filter((repo) => !workspace.repos.some((own) => own.source === repo.path)));
+  // Repositories already in the workspace cannot be added again. Browsing
+  // starts where they are.
+  const sources = $derived(workspace.repos.map((repo) => repo.source));
+  // svelte-ignore state_referenced_locally
+  const start = commonParent(sources, home);
 
   // The branch new worktrees get when none is given: the one the workspace's
   // worktrees share, as `quas add` picks it.
   const sharedBranch = $derived.by(() => {
     const branches = new Set(workspace.repos.map((repo) => repo.branch));
     return branches.size === 1 ? [...branches][0] : null;
+  });
+
+  // Warn about a branch that already exists while the dialog is filled in.
+  // Creating checks again after fetching. Older answers are dropped.
+  let branchWarning = $state<string | null>(null);
+  let branchCheck = 0;
+  $effect(() => {
+    const repos = chosen.map(repoSpec);
+    const wanted = branch.trim() || sharedBranch;
+    const check = ++branchCheck;
+    if (repos.length === 0 || !wanted) {
+      branchWarning = null;
+      return;
+    }
+    branchProblem(repos, wanted).then((problem) => {
+      if (check === branchCheck) branchWarning = problem;
+    });
   });
 
   function fail(kind: ActionError["kind"], message: string) {
@@ -45,7 +65,7 @@
     busy = true;
     errors = {};
     try {
-      await onAdd(chosen.map((repo) => repo.path), branch);
+      await onAdd(chosen.map(repoSpec), branch);
     } catch (cause) {
       const error = cause as ActionError;
       fail(error.kind, error.message);
@@ -83,34 +103,44 @@
     bind:this={picker}
     bind:chosen
     id="add-repos"
-    repos={available}
-    {home}
+    {start}
+    taken={sources}
     disabled={busy}
     error={errors.repository}
     onChange={() => delete errors.repository}
   />
-  <div class="field branch">
-    <label for="add-branch">Branch</label>
-    <input
-      id="add-branch"
-      bind:this={branchInput}
-      class="mono"
-      bind:value={branch}
-      readonly={busy}
-      oninput={() => delete errors.branch}
-      aria-invalid={errors.branch ? "true" : undefined}
-      aria-describedby={errors.branch ? "add-branch-error" : undefined}
-      placeholder={sharedBranch ?? "required: the worktrees are on different branches"}
-      autocomplete="off"
-      spellcheck="false"
-    />
-    {#if errors.branch}<p class="error" id="add-branch-error">{errors.branch}</p>{/if}
+  <div class="field">
+    {#if sharedBranch}
+      <span class="caption">New branch</span>
+      <span class="mono">{sharedBranch}</span>
+    {:else}
+      <label for="add-branch">New branch</label>
+      <input
+        id="add-branch"
+        bind:this={branchInput}
+        class="mono"
+        bind:value={branch}
+        readonly={busy}
+        oninput={() => delete errors.branch}
+        aria-invalid={errors.branch || branchWarning ? "true" : undefined}
+        aria-describedby={errors.branch || branchWarning ? "add-branch-error" : undefined}
+        placeholder="required: the worktrees are on different branches"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    {/if}
+    {#if errors.branch || branchWarning}
+      <p class="error" id="add-branch-error">{errors.branch ?? branchWarning}</p>
+    {:else}
+      <p class="note">Starts from each repository's default branch, or the branch chosen with →.</p>
+    {/if}
   </div>
   {#if errors.other}<p class="error other" role="alert">{errors.other}</p>{/if}
   {#snippet hints()}
     <span><kbd>↑↓</kbd> move</span>
-    <span><kbd>↵</kbd> add</span>
-    <span><kbd>⌫</kbd> remove last</span>
+    <span><kbd>→</kbd> open</span>
+    <span><kbd>↵</kbd> choose</span>
+    <span><kbd>⌫</kbd> up</span>
   {/snippet}
 </Dialog>
 
@@ -118,9 +148,5 @@
   .title {
     font-size: 14px;
     font-weight: 600;
-  }
-
-  .branch {
-    border-top: 1px solid #222222;
   }
 </style>

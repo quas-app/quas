@@ -61,7 +61,7 @@
     <span class="title">{workspace.name}</span>
   </div>
   <div class="body">
-    <p>Its worktrees and directory are removed and its terminal is closed. Each branch stays in its repository.</p>
+    <p>Its worktrees and directory are removed and its terminal is closed. A branch is deleted too, unless it has commits found on no other branch.</p>
     <ul>
       {#each workspace.repos as repo (repo.name)}
         <li>

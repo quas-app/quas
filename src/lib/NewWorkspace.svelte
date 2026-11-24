@@ -3,17 +3,14 @@
   import Dialog from "$lib/Dialog.svelte";
   import RepoPicker from "$lib/RepoPicker.svelte";
   import { arrowStep } from "$lib/keys";
-  import { workspaceNameProblem, type ActionError, type Repo } from "$lib/workspaces";
+  import { branchProblem, repoSpec, workspaceNameProblem, type ActionError, type Repo } from "$lib/workspaces";
 
   type Props = {
-    repos: Repo[];
-    /** Shown as ~ in repository paths. */
-    home: string;
     onCreate: (name: string, repos: string[], branch: string) => Promise<void>;
     onCancel: () => void;
   };
 
-  let { repos, home, onCreate, onCancel }: Props = $props();
+  let { onCreate, onCancel }: Props = $props();
 
   let name = $state("");
   let branch = $state("");
@@ -37,6 +34,23 @@
     else delete errors.name;
   }
 
+  // Warn about a branch that already exists while the dialog is filled in.
+  // Creating checks again after fetching. Older answers are dropped.
+  let branchWarning = $state<string | null>(null);
+  let branchCheck = 0;
+  $effect(() => {
+    const repos = chosen.map(repoSpec);
+    const wanted = branch.trim() || (errors.name ? "" : name);
+    const check = ++branchCheck;
+    if (repos.length === 0 || !wanted) {
+      branchWarning = null;
+      return;
+    }
+    branchProblem(repos, wanted).then((problem) => {
+      if (check === branchCheck) branchWarning = problem;
+    });
+  });
+
   /** Shows `message` under the input `kind` is about and moves focus there. */
   function fail(kind: ActionError["kind"], message: string) {
     errors = { [kind]: message };
@@ -54,7 +68,7 @@
     busy = true;
     errors = {};
     try {
-      await onCreate(name, chosen.map((repo) => repo.path), branch);
+      await onCreate(name, chosen.map(repoSpec), branch);
     } catch (cause) {
       const error = cause as ActionError;
       fail(error.kind, error.message);
@@ -79,7 +93,7 @@
   progress="Fetching and creating worktrees…"
   primary="Create"
   primaryBusy="Creating…"
-  fields={() => [nameInput, branchInput, picker?.input()]}
+  fields={() => [nameInput, picker?.input(), branchInput]}
   onPrimary={create}
   {onCancel}
   {onKey}
@@ -100,8 +114,17 @@
     />
     {#if errors.name}<p class="error" id="workspace-name-error">{errors.name}</p>{/if}
   </div>
+  <RepoPicker
+    bind:this={picker}
+    bind:chosen
+    id="workspace-repos"
+    start="~/"
+    disabled={busy}
+    error={errors.repository}
+    onChange={() => delete errors.repository}
+  />
   <div class="field">
-    <label for="workspace-branch">Branch</label>
+    <label for="workspace-branch">New branch</label>
     <input
       id="workspace-branch"
       bind:this={branchInput}
@@ -109,28 +132,23 @@
       bind:value={branch}
       readonly={busy}
       oninput={() => delete errors.branch}
-      aria-invalid={errors.branch ? "true" : undefined}
-      aria-describedby={errors.branch ? "workspace-branch-error" : undefined}
+      aria-invalid={errors.branch || branchWarning ? "true" : undefined}
+      aria-describedby={errors.branch || branchWarning ? "workspace-branch-error" : undefined}
       placeholder={name || "same as the name"}
       autocomplete="off"
       spellcheck="false"
     />
-    {#if errors.branch}<p class="error" id="workspace-branch-error">{errors.branch}</p>{/if}
+    {#if errors.branch || branchWarning}
+      <p class="error" id="workspace-branch-error">{errors.branch ?? branchWarning}</p>
+    {:else}
+      <p class="note">Starts from each repository's default branch, or the branch chosen with →.</p>
+    {/if}
   </div>
-  <RepoPicker
-    bind:this={picker}
-    bind:chosen
-    id="workspace-repos"
-    {repos}
-    {home}
-    disabled={busy}
-    error={errors.repository}
-    onChange={() => delete errors.repository}
-  />
   {#if errors.other}<p class="error other" role="alert">{errors.other}</p>{/if}
   {#snippet hints()}
     <span><kbd>↑↓</kbd> move</span>
-    <span><kbd>↵</kbd> add</span>
-    <span><kbd>⌫</kbd> remove last</span>
+    <span><kbd>→</kbd> open</span>
+    <span><kbd>↵</kbd> choose</span>
+    <span><kbd>⌫</kbd> up</span>
   {/snippet}
 </Dialog>

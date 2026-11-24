@@ -2,7 +2,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use quas_core::{hooks, repos};
+use quas_core::{branches, hooks};
 use quas_core::{Workspace, Workspaces};
 
 const USAGE: &str = "\
@@ -11,22 +11,27 @@ usage: quas <command> [arguments]
 commands:
   new <name> [--branch <branch>] <repo>...
                           create a workspace with a worktree of each repository,
-                          on <branch> (default: the workspace name)
+                          on a new <branch> (default: the workspace name)
+                          from the repository's default branch
   add <name> [--branch <branch>] <repo>...
                           add repositories to a workspace, on <branch>
                           (default: the branch its worktrees share)
   list [--json]           list workspaces and their repositories
+  branches <repo>         list the branches a new branch can start from,
+                          most recent first
   path <name>             print a workspace's directory
-  rm [--force] <name>     remove a workspace's worktrees (branches are kept)
+  rm [--force] <name>     remove a workspace's worktrees, and their branches
+                          unless they have commits found on no other branch
   rm [--force] <name> <repo>...
                           remove only these repositories from a workspace
-  repos [--json]          list the repositories a workspace can be made from
   hook install            add agent status hooks to Claude Code's user settings
   hook uninstall          remove them again
   hook status             tell whether they are installed
 
+A <repo> may be written <repo>@<branch> to start its new branch from <branch>
+instead of the default branch.
+
 Workspaces live in $QUAS_WORKSPACES_DIR, or ~/quas/workspaces when it is unset.
-Repositories are searched in $QUAS_REPO_ROOTS (separated by :), or ~/repos.
 Claude Code's settings are $CLAUDE_CONFIG_DIR/settings.json, or
 ~/.claude/settings.json.";
 
@@ -77,6 +82,16 @@ fn run(args: &[String]) -> Result<(), Failure> {
             println!("{}", workspace.path.display());
             Ok(())
         }
+        "branches" => match rest {
+            [repo] => {
+                for branch in branches::list(Path::new(repo)).map_err(error)? {
+                    let mark = if branch.default { "\tdefault" } else { "" };
+                    println!("{}{mark}", branch.name);
+                }
+                Ok(())
+            }
+            _ => Err(Failure::Usage("branches needs one repository".into())),
+        },
         "list" => {
             let json = match rest {
                 [] => false,
@@ -89,23 +104,6 @@ fn run(args: &[String]) -> Result<(), Failure> {
             } else {
                 for workspace in &all {
                     println!("{}", summary(workspace));
-                }
-            }
-            Ok(())
-        }
-        "repos" => {
-            let json = match rest {
-                [] => false,
-                [flag] if flag == "--json" => true,
-                _ => return Err(Failure::Usage("repos takes only --json".into())),
-            };
-            let roots = repos::roots_from_env().map_err(error)?;
-            let found = repos::discover(&roots, Some(workspaces.root()));
-            if json {
-                println!("{}", serde_json::to_string_pretty(&found).map_err(error)?);
-            } else {
-                for repo in &found {
-                    println!("{}\t{}", repo.name, repo.path.display());
                 }
             }
             Ok(())
@@ -123,12 +121,16 @@ fn run(args: &[String]) -> Result<(), Failure> {
             let Some((name, repos)) = names.split_first() else {
                 return Err(Failure::Usage("rm needs a workspace name".into()));
             };
-            if repos.is_empty() {
-                workspaces.remove(name, force).map_err(error)
+            let kept = if repos.is_empty() {
+                workspaces.remove(name, force).map_err(error)?
             } else {
                 let repos: Vec<String> = repos.iter().map(|repo| repo.to_string()).collect();
-                workspaces.remove_repos(name, &repos, force).map(|_| ()).map_err(error)
+                workspaces.remove_repos(name, &repos, force).map_err(error)?.1
+            };
+            for branch in kept {
+                println!("kept branch {} in {}: it has commits found on no other branch", branch.branch, branch.repo);
             }
+            Ok(())
         }
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
