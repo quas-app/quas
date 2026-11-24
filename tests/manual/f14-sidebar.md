@@ -37,13 +37,22 @@ Expected: the workspaces switch as with the sidebar shown, and the New workspace
 
 Expected: the edge highlights under the pointer. In step 2 the sidebar stops growing at 480 pixels, the terminal reflows while dragging, the second number is smaller, and typing still goes to the terminal. In step 3 it stops at 160 pixels, and in step 4 it returns to the default 220 pixels.
 
-Then from the keyboard, with the keys shown as `⌘⌥←→` at the top of the sidebar, next to `⌘B`:
+Then from the keyboard, with the keys shown as "width `⌘[` `⌘]`" at the top of the sidebar, next to "hide `⌘B`":
 
-5. Press `⌘⌥→` three times, then `⌘⌥←` once.
-6. Press `⌘⌥→` until it stops growing, then `⌘⌥0`.
-7. Hide the sidebar with `⌘B`, press `⌘⌥→`, then show it with `⌘B`.
+5. Press `⌘]` three times, then `⌘[` once.
+6. Press `⌘]` until it stops growing, then `⌘\`.
+7. Hide the sidebar with `⌘B`, press `⌘]`, then show it with `⌘B`.
 
 Expected: step 5 leaves the sidebar 40 pixels wider than the default, and typing still goes to the terminal. In step 6 it stops at 480 pixels and returns to the default. In step 7 the hidden sidebar does not change: it shows at the default width.
+
+## F14-6 View menu
+
+1. Open the View menu in the menu bar.
+2. Press `⌘]` and `⌘[` with the cursor in a terminal.
+3. Choose View > Wider Sidebar with the mouse, then View > Toggle Sidebar twice.
+4. Press `⌘N`, then `⌘]` and `esc`.
+
+Expected: the menu lists Toggle Sidebar `⌘B`, Narrower Sidebar `⌘[`, Wider Sidebar `⌘]` and Default Sidebar Width `⌘\`. Step 2 resizes the sidebar without a beep. Step 3 does what the keys do, and the cursor stays in the terminal. In step 4 the sidebar does not change while the dialog is open.
 
 ## F14-4 Remembered
 

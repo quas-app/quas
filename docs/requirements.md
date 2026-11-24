@@ -578,19 +578,19 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 ### Layout
 
 ```
- shown (⌘B hides)                              hidden (⌘B shows)
-+-------------+-----------------------+       +------------------------------------+
-| Quas ⌘⌥←→ ⌘B|  retry      Add ...   |       | [* ⌘B] retry           Add ...     |
-| * retry  ⌘1 |  api-server (retry)   |       |        api-server (retry)          |
-|   login  ⌘2 +-----------------------+       +------------------------------------+
-|             |  Terminal x  + ⌘T     |       |  Terminal x  + ⌘T                  |
-|             |  ~/quas/workspaces/.. |       |  ~/quas/workspaces/retry %         |
-+-------------+-----------------------+       +------------------------------------+
-                                                 ^ the most urgent status of the
-                                                   other workspaces, if any
+ shown (⌘B hides)                                           hidden (⌘B shows)
++--------------------------+-----------------------+       +------------------------------------+
+| Quas width ⌘[ ⌘] hide ⌘B |  retry      Add ...   |       | [* ⌘B] retry           Add ...     |
+| * retry  ⌘1              |  api-server (retry)   |       |        api-server (retry)          |
+|   login  ⌘2              +-----------------------+       +------------------------------------+
+|                          |  Terminal x  + ⌘T     |       |  Terminal x  + ⌘T                  |
+|                          |  ~/quas/workspaces/.. |       |  ~/quas/workspaces/retry %         |
++--------------------------+-----------------------+       +------------------------------------+
+                                                              ^ the most urgent status of the
+                                                                other workspaces, if any
 
- the sidebar's right edge:  drag, or ⌘⌥← ⌘⌥→ by 20 px  -> 160 to 480 px wide
-                            double-click, or ⌘⌥0        -> back to 220 px
+ the sidebar's right edge:  drag, or ⌘[ ⌘] by 20 px  -> 160 to 480 px wide
+                            double-click, or ⌘\        -> back to 220 px
 ```
 
 ### Acceptance criteria
@@ -601,12 +601,45 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 | F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. |
 | F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9`, `⌘↑` `⌘↓` and `⌘N`. |
 | F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
-| F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘⌥←` and `⌘⌥→` narrow and widen it by 20 pixels within the same bounds, and `⌘⌥0` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `⌘⌥←→` next to `⌘B`, so the keys can be found. The terminal fits the new size as the width changes, and keyboard focus stays where it was. |
+| F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows "width `⌘[` `⌘]`" next to "hide `⌘B`", each key written whole and named for what it does, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, and keyboard focus stays where it was. |
+| F14-6 | The menu bar has a View menu with Toggle Sidebar (`⌘B`), Narrower Sidebar (`⌘[`), Wider Sidebar (`⌘]`) and Default Sidebar Width (`⌘\`). Choosing an item does what its key does, and pressing the keys never beeps. They do nothing while a dialog is open. |
 
 ### Out of scope
 
-A View menu item.
+Menu items for the other shortcuts.
 
 ### Verification
 
 [tests/manual/f14-sidebar.md](../tests/manual/f14-sidebar.md) has the steps.
+
+## F15. Moving between tabs with arrows
+
+### Goal
+
+Move to the tab beside the current one with keys that sit comfortably under the hand: `⌘⌥←` and `⌘⌥→`, as in Chrome and Safari. `⌘⇧[` `⌘⇧]` (F7) stay, and `⌃Tab` remains the quickest way back to the tab used before.
+
+`⌃1`–`⌃9` to select tabs by number were tried and dropped: the keys are awkward to reach, and `⌃←` `⌃→` belong to macOS, which moves between Spaces with them by default.
+
+### Layout
+
+```
+  Claude Code x  [Terminal x]  Terminal 2 x  + Terminal ⌘T ...  tabs ⌘⌥← ⌘⌥→ ⌃Tab
+                ⌘⌥←  <-  ->  ⌘⌥→   at either end, wraps around         ^ the keys, at the
+                                                                        end of the tab bar
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end, exactly as `⌘⇧]` and `⌘⇧[` do (F7): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
+| F15-2 | The keys work with any input source and are never sent to the terminal. |
+| F15-3 | With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
+
+### Out of scope
+
+Selecting tabs by number.
+
+### Verification
+
+[tests/manual/f15-tab-arrows.md](../tests/manual/f15-tab-arrows.md) has the steps.
