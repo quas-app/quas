@@ -679,3 +679,44 @@ Choosing an agent per workspace for its first tab ([backlog](backlog.md)).
 ### Verification
 
 [tests/manual/f16-new-tab-menu.md](../tests/manual/f16-new-tab-menu.md) has the steps.
+
+## F17. Tab groups
+
+### Goal
+
+See two tabs at once, such as Claude Code beside a terminal running a dev server, while every tab keeps working as before. The workspace's tabs can be split into two groups side by side, each with its own tab bar, and a tab moves between them with one key.
+
+### Layout
+
+```
++ Claude Code x | Terminal x |  + ⌘T --+ Terminal 2 x |  + ⌘T -------------+
+| Claude Code                          | ~/quas/workspaces/retry %          |
+| >                                    | npm run dev                        |
+|                                      |                                    |
++--------------------------------------+------------------------------------+
+  left group: the focused one,           right group: exists while it has
+  its shown tab underlined brightly      tabs, its shown tab underlined dimly
+
+ ⌘⇧→  move the active tab to the right group, making it if needed
+ ⌘⇧←  move the active tab to the left group
+ ⌘⌥← ⌘⌥→, ⌃Tab  move through the tabs of both groups, left group first
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. |
+| F17-2 | `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
+| F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
+| F17-4 | `⌘⌥←` `⌘⌥→` `⌘⇧[` `⌘⇧]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
+| F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before, for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
+| F17-6 | With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
+
+### Out of scope
+
+More than two groups, groups one above the other, resizing the groups, dragging tabs.
+
+### Verification
+
+[tests/manual/f17-tab-groups.md](../tests/manual/f17-tab-groups.md) has the steps.
