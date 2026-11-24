@@ -139,6 +139,15 @@
     else if (id === "sidebar-default") saveSidebarWidth(SIDEBAR_WIDTH.default);
   }
 
+  // Keep the active tab fully in view in the tab bar, however it was
+  // selected: shortcuts can reach a tab scrolled out of sight (F15).
+  let tabbar = $state<HTMLDivElement>();
+  $effect(() => {
+    void currentTabs?.active;
+    void currentTabs?.tabs.length;
+    tick().then(() => tabbar?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  });
+
   /** The most urgent status among the workspaces other than the selected one. */
   const othersStatus = $derived(
     URGENCY.find((status) => entries.some((entry) => entry.key !== selected && entryStatus(entry.key) === status)),
@@ -617,7 +626,7 @@
         </p>
       </header>
       <div class="tabrow">
-        <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}">
+        <div class="tabbar" role="tablist" aria-label="Tabs of {current.name}" bind:this={tabbar}>
           {#each currentTabs?.tabs ?? [] as tab (tab.id)}
             <div class="tab" class:active={tab.id === currentTabs?.active}>
               <button role="tab" aria-selected={tab.id === currentTabs?.active} onclick={() => activateTab(tab.id)}>
@@ -910,6 +919,8 @@
     align-items: stretch;
     gap: 2px;
     padding: 0 12px;
+    /* Scrolling a tab into view keeps it clear of the padding. */
+    scroll-padding-inline: 12px;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
