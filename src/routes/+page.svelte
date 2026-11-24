@@ -618,6 +618,9 @@
           </li>
         {/each}
       </ul>
+      {#if entries.length > 1}
+        <p class="key-hint nav-keys" title="Previous and next workspace">move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></p>
+      {/if}
       <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
       {#if !hooksInstalled}
@@ -967,6 +970,11 @@
     display: flex;
     align-items: stretch;
     border-bottom: 1px solid #222222;
+  }
+
+  .nav-keys {
+    margin: -12px 0 0;
+    padding-left: 8px;
   }
 
   .tab-keys {
