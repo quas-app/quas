@@ -5,7 +5,7 @@
 
 ## Context
 
-We need a desktop tool that runs coding agents per feature, where a feature spans several repositories. Orca, a similar tool, is built on Electron and is heavy. The requirements:
+We need a desktop tool that runs coding agents per workspace, where a workspace spans several repositories. Orca, a similar tool, is built on Electron and is heavy. The requirements:
 
 - Lightweight.
 - Terminal UIs such as Claude Code render correctly.
