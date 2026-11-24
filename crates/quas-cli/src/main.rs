@@ -2,7 +2,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use quas_core::hooks;
+use quas_core::{hooks, repos};
 use quas_core::{Workspace, Workspaces};
 
 const USAGE: &str = "\
@@ -18,11 +18,13 @@ commands:
   list [--json]           list workspaces and their repositories
   path <name>             print a workspace's directory
   rm [--force] <name>     remove a workspace's worktrees (branches are kept)
+  repos [--json]          list the repositories a workspace can be made from
   hook install            add agent status hooks to Claude Code's user settings
   hook uninstall          remove them again
   hook status             tell whether they are installed
 
 Workspaces live in $QUAS_WORKSPACES_DIR, or ~/quas/workspaces when it is unset.
+Repositories are searched in $QUAS_REPO_ROOTS (separated by :), or ~/repos.
 Claude Code's settings are $CLAUDE_CONFIG_DIR/settings.json, or
 ~/.claude/settings.json.";
 
@@ -85,6 +87,23 @@ fn run(args: &[String]) -> Result<(), Failure> {
             } else {
                 for workspace in &all {
                     println!("{}", summary(workspace));
+                }
+            }
+            Ok(())
+        }
+        "repos" => {
+            let json = match rest {
+                [] => false,
+                [flag] if flag == "--json" => true,
+                _ => return Err(Failure::Usage("repos takes only --json".into())),
+            };
+            let roots = repos::roots_from_env().map_err(error)?;
+            let found = repos::discover(&roots, Some(workspaces.root()));
+            if json {
+                println!("{}", serde_json::to_string_pretty(&found).map_err(error)?);
+            } else {
+                for repo in &found {
+                    println!("{}\t{}", repo.name, repo.path.display());
                 }
             }
             Ok(())

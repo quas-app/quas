@@ -5,6 +5,7 @@
 //! `docs/formats/workspace-layout.md`.
 
 pub mod hooks;
+pub mod repos;
 mod git;
 
 use std::fmt;

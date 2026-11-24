@@ -7,38 +7,55 @@ export type Workspace = {
   repos: { name: string; path: string; source: string; branch: string }[];
 };
 
-/** A sidebar entry: Home, or a workspace. */
+/** A repository a workspace can be made from, as `quas repos --json` lists it. */
+export type Repo = { name: string; path: string };
+
+/** A sidebar entry: one workspace. */
 export type Entry = {
   key: string;
   name: string;
-  /** Directory the terminal starts in; the home directory when undefined. */
-  cwd?: string;
-  workspace?: Workspace;
+  /** Directory the terminal starts in. */
+  cwd: string;
+  workspace: Workspace;
 };
-
-export const HOME: Entry = { key: "home", name: "Home" };
 
 export async function listEntries(): Promise<Entry[]> {
   const workspaces = await invoke<Workspace[]>("workspaces_list");
-  return [
-    HOME,
-    ...workspaces.map((workspace) => ({
-      key: `workspace:${workspace.name}`,
-      name: workspace.name,
-      cwd: workspace.path,
-      workspace,
-    })),
-  ];
+  return workspaces.map((workspace) => ({
+    key: `workspace:${workspace.name}`,
+    name: workspace.name,
+    cwd: workspace.path,
+    workspace,
+  }));
 }
+
+export function listRepos(): Promise<Repo[]> {
+  return invoke<Repo[]>("repos_list");
+}
+
+/** Creates a workspace like `quas new`; rejects with the reason on failure. */
+export function createWorkspace(name: string, repos: string[], branch: string): Promise<Workspace> {
+  return invoke<Workspace>("workspace_create", { name, repos, branch: branch || null });
+}
+
+export function entryKey(name: string): string {
+  return `workspace:${name}`;
+}
+
+const isPlainCmd = (event: KeyboardEvent) => event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey;
 
 /** The entry an app shortcut selects, or undefined when the key is not one. */
 export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selected: string): Entry | undefined {
-  if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return undefined;
-  if (/^[0-9]$/.test(event.key)) return entries[Number(event.key)];
+  if (!isPlainCmd(event)) return undefined;
+  if (/^[1-9]$/.test(event.key)) return entries[Number(event.key) - 1];
   const index = entries.findIndex((entry) => entry.key === selected);
   if (event.key === "ArrowUp") return entries[Math.max(index - 1, 0)];
   if (event.key === "ArrowDown") return entries[Math.min(index + 1, entries.length - 1)];
   return undefined;
+}
+
+export function isNewWorkspaceShortcut(event: KeyboardEvent): boolean {
+  return isPlainCmd(event) && event.key.toLowerCase() === "n";
 }
 
 /** Agent status as the backend reports it (docs/formats/agent-hooks.md). */

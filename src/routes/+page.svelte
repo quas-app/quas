@@ -2,25 +2,31 @@
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
+  import { homeDir } from "@tauri-apps/api/path";
+  import NewWorkspace from "$lib/NewWorkspace.svelte";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
-    HOME,
     STATUS_LABELS,
+    createWorkspace,
     entryForShortcut,
+    entryKey,
+    isNewWorkspaceShortcut,
     listEntries,
+    listRepos,
     type AgentStatus,
     type Entry,
+    type Repo,
   } from "$lib/workspaces";
 
-  let entries = $state<Entry[]>([HOME]);
-  let selected = $state(HOME.key);
+  let entries = $state<Entry[]>([]);
+  let selected = $state("");
   let error = $state<string | null>(null);
   let host: HTMLDivElement;
 
   // Terminals are created on first selection and kept while their entry exists.
   const terminals = new Map<string, { element: HTMLDivElement; handle: TerminalHandle }>();
 
-  const current = $derived(entries.find((entry) => entry.key === selected) ?? HOME);
+  const current = $derived(entries.find((entry) => entry.key === selected));
 
   // Agent status per entry, from the hooks of the agent in its terminal.
   let statuses = $state<Record<string, AgentStatus>>({});
@@ -28,18 +34,22 @@
   const shells = new Map<number, string>();
   let hooksInstalled = $state(true);
 
+  // The new workspace dialog, open when it has its repositories.
+  let creating = $state<{ repos: Repo[]; home: string } | null>(null);
+
   function onShell(key: string, id: number | null) {
     for (const [shell, owner] of shells) if (owner === key) shells.delete(shell);
     if (id === null) delete statuses[key];
     else shells.set(id, key);
   }
 
-  async function select(entry: Entry) {
-    selected = entry.key;
+  async function select(entry: Entry | undefined) {
+    selected = entry?.key ?? "";
     await tick();
     for (const [key, terminal] of terminals) {
-      terminal.element.hidden = key !== entry.key;
+      terminal.element.hidden = key !== selected;
     }
+    if (!entry) return;
     let terminal = terminals.get(entry.key);
     if (!terminal) {
       const element = document.createElement("div");
@@ -49,7 +59,7 @@
       terminal = { element, handle: mountTerminal(element, entry.cwd, (id) => onShell(key, id)) };
       terminals.set(entry.key, terminal);
     }
-    terminal.handle.focus();
+    if (!creating) terminal.handle.focus();
   }
 
   async function refresh() {
@@ -74,10 +84,40 @@
         onShell(key, null);
       }
     }
-    if (!keys.has(selected)) await select(HOME);
+    if (!keys.has(selected)) await select(entries[0]);
+  }
+
+  async function openNewWorkspace() {
+    if (creating) return;
+    try {
+      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
+      creating = { repos, home };
+    } catch (cause) {
+      error = String(cause);
+    }
+  }
+
+  async function create(name: string, repos: string[], branch: string) {
+    // Rejections reach the dialog, which shows them.
+    await createWorkspace(name, repos, branch);
+    creating = null;
+    await refresh();
+    await select(entries.find((entry) => entry.key === entryKey(name)));
+  }
+
+  function closeNewWorkspace() {
+    creating = null;
+    if (current) terminals.get(current.key)?.handle.focus();
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (creating) return;
+    if (isNewWorkspaceShortcut(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      openNewWorkspace();
+      return;
+    }
     const entry = entryForShortcut(event, entries, selected);
     if (!entry) return;
     event.preventDefault();
@@ -88,16 +128,16 @@
   // Clicking anywhere but a control or a terminal keeps keyboard focus where
   // it is, so a stray click never leaves the keyboard without a target.
   function onMousedown(event: MouseEvent) {
-    if (!(event.target as Element).closest("button, .pane")) event.preventDefault();
+    if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
   }
 
   async function onFocus() {
     await refresh();
-    terminals.get(selected)?.handle.focus();
+    if (!creating && current) terminals.get(current.key)?.handle.focus();
   }
 
   onMount(() => {
-    refresh().then(() => select(current));
+    refresh().then(() => select(entries[0]));
     const stopListening = listen<{ terminal: number; status: AgentStatus }>("agent-status", ({ payload }) => {
       const key = shells.get(payload.terminal);
       if (!key) return;
@@ -125,11 +165,12 @@
             {#if statuses[entry.key]}
               <span class="visually-hidden">{STATUS_LABELS[statuses[entry.key] as keyof typeof STATUS_LABELS]}</span>
             {/if}
-            {#if index <= 9}<kbd>⌘{index}</kbd>{/if}
+            {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
           </button>
         </li>
       {/each}
     </ul>
+    <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
     {#if error}<p class="error">{error}</p>{/if}
     {#if !hooksInstalled}
       <p class="hint">Agent status is off. Run <code>quas hook install</code> to turn it on.</p>
@@ -137,26 +178,35 @@
   </nav>
 
   <main>
-    <header>
-      <h1>
-        {current.name}
-        {#if statuses[current.key]}
-          <span class="label {statuses[current.key]}">
-            {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
-          </span>
-        {/if}
-      </h1>
-      {#if current.workspace}
+    {#if current}
+      <header>
+        <h1>
+          {current.name}
+          {#if statuses[current.key]}
+            <span class="label {statuses[current.key]}">
+              {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
+            </span>
+          {/if}
+        </h1>
         <p class="repos">
           {#each current.workspace.repos as repo (repo.name)}
             <span>{repo.name} <span class="branch">({repo.branch})</span></span>
           {/each}
         </p>
-      {/if}
-    </header>
-    <div class="terminals" bind:this={host}></div>
+      </header>
+    {:else}
+      <div class="empty">
+        <p>No workspaces yet.</p>
+        <p>Press <kbd>⌘N</kbd> to create one from your repositories.</p>
+      </div>
+    {/if}
+    <div class="terminals" hidden={!current} bind:this={host}></div>
   </main>
 </div>
+
+{#if creating}
+  <NewWorkspace repos={creating.repos} home={creating.home} onCreate={create} onCancel={closeNewWorkspace} />
+{/if}
 
 <style>
   :global(html),
@@ -290,6 +340,24 @@
   .hint code {
     font-family: Menlo, monospace;
     color: #e6e6e6;
+  }
+
+  .new {
+    color: #8c8c8c;
+  }
+
+  .empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    color: #8c8c8c;
+    line-height: 1.6;
+  }
+
+  .empty p {
+    margin: 0;
   }
 
   .error {

@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 use agent::HookSocket;
 use pty::PtySession;
+use quas_core::repos::{self, Repo};
 use quas_core::hooks;
 use quas_core::{Workspace, Workspaces};
 
@@ -105,6 +106,24 @@ fn workspaces_list() -> Result<Vec<Workspace>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// The repositories a workspace can be made from, as `quas repos` lists them.
+#[tauri::command]
+fn repos_list() -> Result<Vec<Repo>, String> {
+    let workspaces = Workspaces::from_env().map_err(|error| error.to_string())?;
+    let roots = repos::roots_from_env().map_err(|error| error.to_string())?;
+    Ok(repos::discover(&roots, Some(workspaces.root())))
+}
+
+/// Creates a workspace like `quas new`.
+#[tauri::command]
+fn workspace_create(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, String> {
+    let repos: Vec<std::path::PathBuf> = repos.into_iter().map(Into::into).collect();
+    let branch = branch.filter(|branch| !branch.trim().is_empty());
+    Workspaces::from_env()
+        .and_then(|workspaces| workspaces.create(&name, &repos, branch.as_deref()))
+        .map_err(|error| error.to_string())
+}
+
 /// Whether the agent status hooks are in Claude Code's user settings.
 #[tauri::command]
 fn agent_hooks_installed() -> Result<bool, String> {
@@ -157,6 +176,8 @@ pub fn run() {
             terminal_ack,
             terminal_close,
             workspaces_list,
+            repos_list,
+            workspace_create,
             agent_hooks_installed
         ])
         .build(tauri::generate_context!())

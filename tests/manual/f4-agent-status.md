@@ -13,18 +13,18 @@ CLAUDE_CONFIG_DIR=$HOOKS target/debug/quas hook install
 npm run tauri dev
 ```
 
-In the steps below, `claude --settings $HOOKS/settings.json` stands for `claude` with these hooks. Use a directory Claude Code already trusts, or answer its trust question yourself.
+Create a workspace from any repository to have a terminal (`⌘N`). In the steps below, `claude --settings $HOOKS/settings.json` stands for `claude` with these hooks. Use a directory Claude Code already trusts, or answer its trust question yourself.
 
 ## F4-5 Terminal environment and socket
 
-1. In Home, run `env | grep QUAS_`.
+1. In a workspace's terminal, run `env | grep QUAS_`.
 2. Run `ls -l "$QUAS_HOOK_SOCKET"`.
 
 Expected: `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` are set, and the socket's mode is `srw-------`.
 
 ## F4-6 Status from simulated events
 
-In Home, send each event by hand and look at the sidebar and the header after each:
+In a workspace's terminal, send each event by hand and look at the sidebar and the header after each:
 
 ```sh
 echo '{"hook_event_name":"UserPromptSubmit"}' | /path/to/repo/target/debug/quas hook
@@ -37,7 +37,7 @@ Expected, in order: blue dot and "Working", amber dot and "Needs input", hollow 
 
 ## F4-6 Status from Claude Code
 
-1. In Home, run `claude --settings $HOOKS/settings.json -p 'Reply with exactly the word OK.'` and watch the header.
+1. In a workspace's terminal, run `claude --settings $HOOKS/settings.json -p 'Reply with exactly the word OK.'` and watch the header.
 2. Run `claude --settings $HOOKS/settings.json` and ask it to run `ls` with the Bash tool. Answer the permission question, then end the session with `/exit`.
 3. Start it again and run `exit` in the shell after `/exit`.
 
