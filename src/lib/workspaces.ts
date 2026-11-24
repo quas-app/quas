@@ -33,17 +33,45 @@ export function listRepos(): Promise<Repo[]> {
   return invoke<Repo[]>("repos_list");
 }
 
-/** Why creating a workspace failed, and which input it is about. */
-export type CreateError = { kind: "name" | "branch" | "repository" | "other"; message: string };
+/** Why a workspace action failed, and which input it is about. */
+export type ActionError = {
+  kind: "name" | "branch" | "repository" | "uncommitted" | "other";
+  message: string;
+};
 
-/** Creates a workspace like `quas new`; rejects with a {@link CreateError}. */
-export async function createWorkspace(name: string, repos: string[], branch: string): Promise<Workspace> {
+/** Invokes a workspace command; rejects with an {@link ActionError}. */
+async function act<T>(command: string, args: Record<string, unknown>): Promise<T> {
   try {
-    return await invoke<Workspace>("workspace_create", { name, repos, branch: branch || null });
+    return await invoke<T>(command, args);
   } catch (cause) {
-    const error = cause as Partial<CreateError>;
-    throw (error?.kind && error.message ? error : { kind: "other", message: String(cause) }) as CreateError;
+    const error = cause as Partial<ActionError>;
+    throw (error?.kind && error.message ? error : { kind: "other", message: String(cause) }) as ActionError;
   }
+}
+
+/** Creates a workspace like `quas new`. */
+export function createWorkspace(name: string, repos: string[], branch: string): Promise<Workspace> {
+  return act("workspace_create", { name, repos, branch: branch || null });
+}
+
+/** Adds repositories to a workspace like `quas add`. */
+export function addRepositories(name: string, repos: string[], branch: string): Promise<Workspace> {
+  return act("workspace_add", { name, repos, branch: branch || null });
+}
+
+/** Names of the workspace's repositories with uncommitted changes. */
+export function uncommittedRepos(name: string): Promise<string[]> {
+  return act("workspace_uncommitted", { name });
+}
+
+/** Removes some repositories from a workspace like `quas rm <name> <repo>...`. */
+export function removeRepositories(name: string, repos: string[], force: boolean): Promise<Workspace> {
+  return act("workspace_remove_repos", { name, repos, force });
+}
+
+/** Removes a workspace like `quas rm`; `force` discards uncommitted changes. */
+export function removeWorkspace(name: string, force: boolean): Promise<void> {
+  return act("workspace_remove", { name, force });
 }
 
 /** Why `name` cannot name a new workspace, or null when it can. */
@@ -69,6 +97,21 @@ export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selecte
 
 export function isNewWorkspaceShortcut(event: KeyboardEvent): boolean {
   return isPlainCmd(event) && event.key.toLowerCase() === "n";
+}
+
+/** ⌘⇧A: add repositories to the selected workspace. */
+export function isAddRepositoriesShortcut(event: KeyboardEvent): boolean {
+  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === "a";
+}
+
+/** ⌘⇧⌫: remove repositories from the selected workspace. */
+export function isRemoveRepositoriesShortcut(event: KeyboardEvent): boolean {
+  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.key === "Backspace";
+}
+
+/** ⌘⌫: remove the selected workspace. */
+export function isRemoveWorkspaceShortcut(event: KeyboardEvent): boolean {
+  return isPlainCmd(event) && event.key === "Backspace";
 }
 
 /** Agent status as the backend reports it (docs/formats/agent-hooks.md). */

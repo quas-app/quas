@@ -27,6 +27,8 @@ pub enum ErrorKind {
     Branch,
     /// One of the given repositories cannot be used.
     Repository,
+    /// Removing would lose uncommitted changes.
+    Uncommitted,
     Other,
 }
 
@@ -190,32 +192,82 @@ impl Workspaces {
                     others.join(", ")
                 )));
             }
-            // A worktree whose status cannot be read counts as changed.
-            let dirty: Vec<&str> = workspace
-                .repos
-                .iter()
-                .filter(|repo| !git::run(&repo.path, ["status", "--porcelain"]).is_ok_and(|out| out.is_empty()))
-                .map(|repo| repo.name.as_str())
-                .collect();
-            if !dirty.is_empty() {
-                return Err(Error::new(format!(
-                    "uncommitted changes in {}; commit them or use --force",
-                    dirty.join(", ")
-                )));
-            }
         }
-        for repo in &workspace.repos {
-            let mut args = vec!["worktree", "remove"];
-            if force {
-                args.push("--force");
-            }
-            let path = repo.path.to_string_lossy();
-            args.push(&path);
-            git::run(&repo.source, args)?;
-        }
+        let all: Vec<&RepoWorktree> = workspace.repos.iter().collect();
+        remove_worktrees(&all, force)?;
         // Without `force`, only `.DS_Store` can be left by now.
         fs::remove_dir_all(&workspace.path).map_err(|error| io_error(&workspace.path, error))
     }
+
+    /// Removes the worktrees of the named repositories from a workspace and
+    /// keeps the rest. Branches are kept. Removing every repository is
+    /// refused: that is removing the workspace. Without `force`, refuses when
+    /// any of the named worktrees has uncommitted changes. Nothing changes
+    /// when a name is not one of the workspace's repositories.
+    pub fn remove_repos(&self, name: &str, repos: &[String], force: bool) -> Result<Workspace> {
+        let workspace = self.get(name)?;
+        if repos.is_empty() {
+            return Err(Error::of(ErrorKind::Repository, "no repositories given"));
+        }
+        let mut chosen: Vec<&RepoWorktree> = Vec::new();
+        for repo in repos {
+            let found = workspace
+                .repos
+                .iter()
+                .find(|own| &own.name == repo)
+                .ok_or_else(|| Error::of(ErrorKind::Repository, format!("{name} has no repository named {repo}")))?;
+            if !chosen.iter().any(|picked| picked.name == found.name) {
+                chosen.push(found);
+            }
+        }
+        if chosen.len() == workspace.repos.len() {
+            return Err(Error::of(
+                ErrorKind::Repository,
+                format!("that would leave {name} without repositories; remove the workspace instead"),
+            ));
+        }
+        remove_worktrees(&chosen, force)?;
+        self.get(name)
+    }
+}
+
+/// Removes worktrees after checking, unless `force`, that none of them has
+/// uncommitted changes.
+fn remove_worktrees(repos: &[&RepoWorktree], force: bool) -> Result<()> {
+    if !force {
+        let dirty: Vec<&str> = repos
+            .iter()
+            .filter(|repo| has_changes(repo))
+            .map(|repo| repo.name.as_str())
+            .collect();
+        if !dirty.is_empty() {
+            return Err(Error::of(
+                ErrorKind::Uncommitted,
+                format!("uncommitted changes in {}; commit them or use --force", dirty.join(", ")),
+            ));
+        }
+    }
+    for repo in repos {
+        let mut args = vec!["worktree", "remove"];
+        if force {
+            args.push("--force");
+        }
+        let path = repo.path.to_string_lossy();
+        args.push(&path);
+        git::run(&repo.source, args)?;
+    }
+    Ok(())
+}
+
+/// A worktree whose status cannot be read counts as changed.
+fn has_changes(repo: &RepoWorktree) -> bool {
+    !git::run(&repo.path, ["status", "--porcelain"]).is_ok_and(|out| out.is_empty())
+}
+
+/// Names of the workspace's repositories whose worktrees have uncommitted
+/// changes, including untracked files.
+pub fn uncommitted(workspace: &Workspace) -> Vec<String> {
+    workspace.repos.iter().filter(|repo| has_changes(repo)).map(|repo| repo.name.clone()).collect()
 }
 
 /// Names of the entries in a workspace directory that are neither its

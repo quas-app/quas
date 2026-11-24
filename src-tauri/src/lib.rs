@@ -133,25 +133,58 @@ async fn repos_list() -> Result<Vec<Repo>, String> {
 
 /// A failure the page can show next to the input it is about.
 #[derive(Serialize)]
-struct CreateError {
+struct ActionError {
     kind: ErrorKind,
     message: String,
 }
 
+impl From<quas_core::Error> for ActionError {
+    fn from(error: quas_core::Error) -> Self {
+        Self {
+            kind: error.kind(),
+            message: error.to_string(),
+        }
+    }
+}
+
 /// Creates a workspace like `quas new`.
 #[tauri::command]
-async fn workspace_create(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, CreateError> {
+async fn workspace_create(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, ActionError> {
     blocking(move || {
         let repos: Vec<std::path::PathBuf> = repos.into_iter().map(Into::into).collect();
         let branch = branch.filter(|branch| !branch.trim().is_empty());
-        Workspaces::from_env()
-            .and_then(|workspaces| workspaces.create(&name, &repos, branch.as_deref()))
-            .map_err(|error| CreateError {
-                kind: error.kind(),
-                message: error.to_string(),
-            })
+        Ok(Workspaces::from_env()?.create(&name, &repos, branch.as_deref())?)
     })
     .await
+}
+
+/// Adds repositories to a workspace like `quas add`.
+#[tauri::command]
+async fn workspace_add(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, ActionError> {
+    blocking(move || {
+        let repos: Vec<std::path::PathBuf> = repos.into_iter().map(Into::into).collect();
+        let branch = branch.filter(|branch| !branch.trim().is_empty());
+        Ok(Workspaces::from_env()?.add(&name, &repos, branch.as_deref())?)
+    })
+    .await
+}
+
+/// Names of the workspace's repositories with uncommitted changes.
+#[tauri::command]
+async fn workspace_uncommitted(name: String) -> Result<Vec<String>, ActionError> {
+    blocking(move || Ok(quas_core::uncommitted(&Workspaces::from_env()?.get(&name)?))).await
+}
+
+/// Removes some repositories from a workspace like `quas rm <name> <repo>...`.
+#[tauri::command]
+async fn workspace_remove_repos(name: String, repos: Vec<String>, force: bool) -> Result<Workspace, ActionError> {
+    blocking(move || Ok(Workspaces::from_env()?.remove_repos(&name, &repos, force)?)).await
+}
+
+/// Removes a workspace like `quas rm`, with `--force` when `force` is set.
+#[tauri::command]
+async fn workspace_remove(name: String, force: bool) -> Result<(), ActionError> {
+    blocking(move || Ok(Workspaces::from_env()?.remove(&name, force)?)).await
 }
 
 /// Why `name` cannot name a new workspace, or nothing when it can.
@@ -222,6 +255,10 @@ pub fn run() {
             workspaces_list,
             repos_list,
             workspace_create,
+            workspace_add,
+            workspace_uncommitted,
+            workspace_remove,
+            workspace_remove_repos,
             workspace_name_problem,
             agent_hooks_installed
         ])

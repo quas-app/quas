@@ -18,6 +18,8 @@ commands:
   list [--json]           list workspaces and their repositories
   path <name>             print a workspace's directory
   rm [--force] <name>     remove a workspace's worktrees (branches are kept)
+  rm [--force] <name> <repo>...
+                          remove only these repositories from a workspace
   repos [--json]          list the repositories a workspace can be made from
   hook install            add agent status hooks to Claude Code's user settings
   hook uninstall          remove them again
@@ -116,12 +118,17 @@ fn run(args: &[String]) -> Result<(), Failure> {
             _ => Err(Failure::Usage("path needs a workspace name".into())),
         },
         "rm" => {
-            let (force, name) = match rest {
-                [name] if name != "--force" => (false, name),
-                [flag, name] | [name, flag] if flag == "--force" => (true, name),
-                _ => return Err(Failure::Usage("rm needs a workspace name".into())),
+            let force = rest.iter().any(|arg| arg == "--force");
+            let names: Vec<&String> = rest.iter().filter(|arg| *arg != "--force").collect();
+            let Some((name, repos)) = names.split_first() else {
+                return Err(Failure::Usage("rm needs a workspace name".into()));
             };
-            workspaces.remove(name, force).map_err(error)
+            if repos.is_empty() {
+                workspaces.remove(name, force).map_err(error)
+            } else {
+                let repos: Vec<String> = repos.iter().map(|repo| repo.to_string()).collect();
+                workspaces.remove_repos(name, &repos, force).map(|_| ()).map_err(error)
+            }
         }
         "help" | "-h" | "--help" => {
             println!("{USAGE}");

@@ -3,19 +3,30 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
+  import AddRepositories from "$lib/AddRepositories.svelte";
   import NewWorkspace from "$lib/NewWorkspace.svelte";
+  import RemoveRepositories from "$lib/RemoveRepositories.svelte";
+  import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
+    addRepositories,
     createWorkspace,
     entryForShortcut,
     entryKey,
+    isAddRepositoriesShortcut,
     isNewWorkspaceShortcut,
+    isRemoveRepositoriesShortcut,
+    isRemoveWorkspaceShortcut,
     listEntries,
     listRepos,
+    removeRepositories,
+    removeWorkspace,
+    uncommittedRepos,
     type AgentStatus,
     type Entry,
     type Repo,
+    type Workspace,
   } from "$lib/workspaces";
 
   let entries = $state<Entry[]>([]);
@@ -34,8 +45,13 @@
   const shells = new Map<number, string>();
   let hooksInstalled = $state(true);
 
-  // The new workspace dialog, open when it has its repositories.
-  let creating = $state<{ repos: Repo[]; home: string } | null>(null);
+  // The open dialog, if any, with what it needs to show.
+  type OpenDialog =
+    | { kind: "new"; repos: Repo[]; home: string }
+    | { kind: "add"; workspace: Workspace; repos: Repo[]; home: string }
+    | { kind: "remove-repos"; workspace: Workspace; uncommitted: string[] }
+    | { kind: "remove"; workspace: Workspace; uncommitted: string[] };
+  let dialog = $state<OpenDialog | null>(null);
 
   function onShell(key: string, id: number | null) {
     for (const [shell, owner] of shells) if (owner === key) shells.delete(shell);
@@ -59,7 +75,7 @@
       terminal = { element, handle: mountTerminal(element, entry.cwd, (id) => onShell(key, id)) };
       terminals.set(entry.key, terminal);
     }
-    if (!creating) terminal.handle.focus();
+    if (!dialog) terminal.handle.focus();
   }
 
   async function refresh() {
@@ -87,35 +103,92 @@
     if (!keys.has(selected)) await select(entries[0]);
   }
 
-  async function openNewWorkspace() {
-    if (creating) return;
+  /** Opens a dialog once what it needs has loaded. */
+  async function open(load: () => Promise<OpenDialog>) {
+    if (dialog) return;
     try {
-      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
-      creating = { repos, home };
+      dialog = await load();
     } catch (cause) {
-      error = String(cause);
+      error = String(cause && typeof cause === "object" && "message" in cause ? cause.message : cause);
     }
   }
 
+  function openNewWorkspace() {
+    open(async () => {
+      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
+      return { kind: "new", repos, home };
+    });
+  }
+
+  function openAddRepositories() {
+    const workspace = current?.workspace;
+    if (!workspace) return;
+    open(async () => {
+      const [repos, home] = await Promise.all([listRepos(), homeDir()]);
+      return { kind: "add", workspace, repos, home };
+    });
+  }
+
+  function openRemoveRepositories() {
+    const workspace = current?.workspace;
+    if (!workspace) return;
+    open(async () => ({ kind: "remove-repos", workspace, uncommitted: await uncommittedRepos(workspace.name) }));
+  }
+
+  function openRemoveWorkspace() {
+    const workspace = current?.workspace;
+    if (!workspace) return;
+    open(async () => ({ kind: "remove", workspace, uncommitted: await uncommittedRepos(workspace.name) }));
+  }
+
+  // Each action rejects with the reason, which its dialog shows.
   async function create(name: string, repos: string[], branch: string) {
-    // Rejections reach the dialog, which shows them.
     await createWorkspace(name, repos, branch);
-    creating = null;
+    dialog = null;
     await refresh();
     await select(entries.find((entry) => entry.key === entryKey(name)));
   }
 
-  function closeNewWorkspace() {
-    creating = null;
+  async function add(workspace: Workspace, repos: string[], branch: string) {
+    await addRepositories(workspace.name, repos, branch);
+    closeDialog();
+    await refresh();
+  }
+
+  async function removeRepos(workspace: Workspace, repos: string[], force: boolean) {
+    await removeRepositories(workspace.name, repos, force);
+    closeDialog();
+    await refresh();
+  }
+
+  async function remove(workspace: Workspace, force: boolean) {
+    await removeWorkspace(workspace.name, force);
+    dialog = null;
+    // Refreshing closes the removed workspace's terminal and selects another.
+    await refresh();
+    if (current) terminals.get(current.key)?.handle.focus();
+  }
+
+  function closeDialog() {
+    dialog = null;
     if (current) terminals.get(current.key)?.handle.focus();
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (creating) return;
-    if (isNewWorkspaceShortcut(event)) {
+    if (dialog) return;
+    const action = isNewWorkspaceShortcut(event)
+      ? openNewWorkspace
+      : isAddRepositoriesShortcut(event)
+        ? openAddRepositories
+        : isRemoveRepositoriesShortcut(event)
+          ? openRemoveRepositories
+          : isRemoveWorkspaceShortcut(event)
+            ? openRemoveWorkspace
+            : null;
+    if (action) {
       event.preventDefault();
       event.stopPropagation();
-      openNewWorkspace();
+      action();
       return;
     }
     const entry = entryForShortcut(event, entries, selected);
@@ -133,7 +206,7 @@
 
   async function onFocus() {
     await refresh();
-    if (!creating && current) terminals.get(current.key)?.handle.focus();
+    if (!dialog && current) terminals.get(current.key)?.handle.focus();
   }
 
   onMount(() => {
@@ -180,19 +253,26 @@
   <main>
     {#if current}
       <header>
-        <h1>
-          {current.name}
-          {#if statuses[current.key]}
-            <span class="label {statuses[current.key]}">
-              {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
-            </span>
-          {/if}
-        </h1>
-        <p class="repos">
-          {#each current.workspace.repos as repo (repo.name)}
-            <span>{repo.name} <span class="branch">({repo.branch})</span></span>
-          {/each}
-        </p>
+        <div class="summary">
+          <h1>
+            {current.name}
+            {#if statuses[current.key]}
+              <span class="label {statuses[current.key]}">
+                {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
+              </span>
+            {/if}
+          </h1>
+          <p class="repos">
+            {#each current.workspace.repos as repo (repo.name)}
+              <span>{repo.name} <span class="branch">({repo.branch})</span></span>
+            {/each}
+          </p>
+        </div>
+        <div class="tools">
+          <button onclick={openAddRepositories}>Add repositories <kbd>⌘⇧A</kbd></button>
+          <button onclick={openRemoveRepositories}>Remove repositories <kbd>⌘⇧⌫</kbd></button>
+          <button onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
+        </div>
       </header>
     {:else}
       <div class="empty">
@@ -204,8 +284,33 @@
   </main>
 </div>
 
-{#if creating}
-  <NewWorkspace repos={creating.repos} home={creating.home} onCreate={create} onCancel={closeNewWorkspace} />
+{#if dialog?.kind === "new"}
+  <NewWorkspace repos={dialog.repos} home={dialog.home} onCreate={create} onCancel={closeDialog} />
+{:else if dialog?.kind === "add"}
+  {@const workspace = dialog.workspace}
+  <AddRepositories
+    {workspace}
+    repos={dialog.repos}
+    home={dialog.home}
+    onAdd={(repos, branch) => add(workspace, repos, branch)}
+    onCancel={closeDialog}
+  />
+{:else if dialog?.kind === "remove-repos"}
+  {@const workspace = dialog.workspace}
+  <RemoveRepositories
+    {workspace}
+    uncommitted={dialog.uncommitted}
+    onRemove={(repos, force) => removeRepos(workspace, repos, force)}
+    onCancel={closeDialog}
+  />
+{:else if dialog?.kind === "remove"}
+  {@const workspace = dialog.workspace}
+  <RemoveWorkspace
+    {workspace}
+    uncommitted={dialog.uncommitted}
+    onRemove={(force) => remove(workspace, force)}
+    onCancel={closeDialog}
+  />
 {/if}
 
 <style>
@@ -375,8 +480,30 @@
   }
 
   header {
-    padding: 14px 20px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 12px 12px 20px;
     border-bottom: 1px solid #222222;
+  }
+
+  .summary {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .tools {
+    display: flex;
+    gap: 4px;
+    margin-top: -4px;
+  }
+
+  .tools button {
+    width: auto;
+    gap: 6px;
+    padding: 4px 8px;
+    color: #8c8c8c;
+    font-size: 12px;
   }
 
   h1 {

@@ -231,6 +231,40 @@ test_add_needs_branch_when_worktrees_differ() {
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/mixed/local" rev-parse --abbrev-ref HEAD)" "mixed"
 }
 
+# F6-6
+test_rm_with_repositories_removes_only_those() {
+  quas new retry "$TMP/repos/api" "$TMP/repos/web" "$TMP/repos/local" >/dev/null || fail "quas new failed"
+  quas rm retry web local || fail "quas rm retry web local failed"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/api"
+  assert_missing "$QUAS_WORKSPACES_DIR/retry/web"
+  assert_missing "$QUAS_WORKSPACES_DIR/retry/local"
+  assert_eq "$(quas list)" "$(printf 'retry\tapi')"
+  # The branch stays in the repository, and its worktree is gone.
+  assert_eq "$(git -C "$TMP/repos/web" branch --list retry | tr -d ' *')" "retry"
+  assert_eq "$(git -C "$TMP/repos/web" worktree list | wc -l | tr -d ' ')" "1"
+}
+
+# F6-6
+test_rm_with_repositories_refuses_uncommitted_changes_unless_forced() {
+  quas new retry "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
+  echo change > "$QUAS_WORKSPACES_DIR/retry/web/file.txt"
+  quas rm retry web 2>/dev/null && fail "removed a repository with uncommitted changes"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/web"
+  quas rm --force retry web || fail "quas rm --force retry web failed"
+  assert_missing "$QUAS_WORKSPACES_DIR/retry/web"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/api"
+}
+
+# F6-6
+test_rm_with_repositories_refuses_unknown_names_and_emptying() {
+  quas new retry "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
+  quas rm retry web nope 2>/dev/null; assert_eq "$?" "1" "unknown repository"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/web"
+  quas rm retry api web 2>/dev/null; assert_eq "$?" "1" "every repository"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/api"
+  assert_dir "$QUAS_WORKSPACES_DIR/retry/web"
+}
+
 # F2-9
 test_errors_exit_1_and_usage_errors_exit_2() {
   quas rm missing 2>/dev/null; assert_eq "$?" "1" "error" || return 1
