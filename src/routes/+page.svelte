@@ -638,14 +638,17 @@
               </button>
             </div>
           {/each}
-          <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
-            + Terminal <kbd>⌘T</kbd>
-          </button>
-          {#each agents as agent, index (agent.id)}
-            <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
-              + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
+          <!-- Buttons, not tabs: set apart after a divider and drawn as buttons. -->
+          <span class="new-tabs">
+            <button class="new-tab" title="New terminal" onclick={() => current && openTab(current)}>
+              + Terminal <kbd>⌘T</kbd>
             </button>
-          {/each}
+            {#each agents as agent, index (agent.id)}
+              <button class="new-tab" title="New {agent.name} tab" onclick={() => current && openTab(current, agent)}>
+                + {agent.name}{#if index === 0}&nbsp;<kbd>⌘⇧T</kbd>{/if}
+              </button>
+            {/each}
+          </span>
         </div>
         <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
         {#if (currentTabs?.tabs.length ?? 0) > 1}
@@ -936,8 +939,7 @@
     box-shadow: inset 0 -1px 0 #e6e6e6;
   }
 
-  .tab button,
-  .new-tab {
+  .tab button {
     width: auto;
     padding: 7px 8px;
     border-radius: 0;
@@ -945,12 +947,39 @@
     white-space: nowrap;
   }
 
+  .new-tabs {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    padding-left: 12px;
+    border-left: 1px solid #2a2a2a;
+    align-self: center;
+  }
+
+  .new-tab {
+    width: auto;
+    gap: 6px;
+    padding: 2px 8px;
+    border: 1px solid #2f2f2f;
+    border-radius: 5px;
+    color: #8c8c8c;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .new-tab:hover {
+    border-color: #4a4a4a;
+    background: #1c1c1c;
+    color: #e6e6e6;
+  }
+
   .tab.active button {
     color: #e6e6e6;
   }
 
-  .tab button:hover,
-  .new-tab:hover {
+  .tab button:hover {
     background: transparent;
     color: #e6e6e6;
   }
