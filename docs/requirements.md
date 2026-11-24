@@ -635,6 +635,7 @@ Move to the tab beside the current one with keys that sit comfortably under the 
 | F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end, exactly as `⌘⇧]` and `⌘⇧[` do (F7): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
 | F15-2 | The keys work with any input source and are never sent to the terminal. |
 | F15-3 | With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
+| F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌘⇧[` `⌘⇧]`, `⌃Tab`, or opening a new tab). |
 
 ### Out of scope
 

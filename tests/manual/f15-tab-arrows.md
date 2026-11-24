@@ -26,3 +26,12 @@ Expected: each tab gets its own input source back, as with `⌘⇧[` `⌘⇧]`.
 1. With Korean selected in a terminal, press `⌘⌥→` and `⌘⌥←`.
 
 Expected: the tabs change as with English, and nothing is typed into any terminal.
+
+## F15-4 Selected tab in view
+
+1. Make the window narrow and open tabs with `⌘T` until the tab bar scrolls.
+2. Press `⌘⌥→` until the selection wraps to the first tab, then `⌘⌥←` once.
+3. Press `⌃Tab` once.
+4. Click a tab that is fully in view next to the selected one.
+
+Expected: each time, the selected tab is fully visible: each new tab in step 1, the first tab when it wraps, the last one on `⌘⌥←`, and back on `⌃Tab` (`⌘⇧[` `⌘⇧]` behave like `⌘⌥←` `⌘⌥→`). In step 4 the bar does not scroll.
