@@ -1,7 +1,7 @@
 {
   "name": "quas",
   "version": "0.1.0",
-  "description": "Multi-repo feature workspaces for coding agents",
+  "description": "Multi-repo workspaces for coding agents",
   "private": true,
   "type": "module",
   "scripts": {

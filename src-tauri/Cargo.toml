@@ -1,7 +1,7 @@
 [package]
 name = "quas-app"
 version = "0.1.0"
-description = "Multi-repo feature workspaces for coding agents"
+description = "Multi-repo workspaces for coding agents"
 edition = "2024"
 license = "MIT"
 

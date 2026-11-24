@@ -1,0 +1,9 @@
+[package]
+name = "quas-core"
+version = "0.1.0"
+description = "Workspaces spanning several git repositories"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

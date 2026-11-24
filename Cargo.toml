@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri"]
+members = ["crates/quas-core", "crates/quas-cli", "src-tauri"]
 resolver = "3"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
