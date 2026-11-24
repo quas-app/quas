@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { arrowStep, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import {
+  entryForShortcut,
+  isAddRepositoriesShortcut,
+  isNewWorkspaceShortcut,
+  isRemoveRepositoriesShortcut,
+  isRemoveWorkspaceShortcut,
+  type Entry,
+} from "$lib/workspaces";
+
+/** A key press: physical `code`, the produced `key`, and modifiers. */
+function press(code: string, init: Partial<KeyboardEvent> = {}): KeyboardEvent {
+  return {
+    code,
+    key: "",
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    ...init,
+  } as KeyboardEvent;
+}
+
+const cmd = { metaKey: true };
+
+describe("tab shortcuts (F7, F15, F16)", () => {
+  it("maps ⌘T, ⌘W and the next and previous keys", () => {
+    expect(tabShortcut(press("KeyT", cmd))).toBe("new");
+    expect(tabShortcut(press("KeyW", cmd))).toBe("close");
+    expect(tabShortcut(press("BracketRight", { ...cmd, shiftKey: true }))).toBe("next");
+    expect(tabShortcut(press("BracketLeft", { ...cmd, shiftKey: true }))).toBe("previous");
+    expect(tabShortcut(press("ArrowRight", { ...cmd, altKey: true }))).toBe("next");
+    expect(tabShortcut(press("ArrowLeft", { ...cmd, altKey: true }))).toBe("previous");
+  });
+
+  it("matches the physical key, whatever the input source produces", () => {
+    expect(tabShortcut(press("KeyT", { ...cmd, key: "ㅅ" }))).toBe("new");
+  });
+
+  it("ignores ⌘⇧T, keys without ⌘, and ⌃ combinations", () => {
+    expect(tabShortcut(press("KeyT", { ...cmd, shiftKey: true }))).toBeNull();
+    expect(tabShortcut(press("KeyT"))).toBeNull();
+    expect(tabShortcut(press("KeyT", { ...cmd, ctrlKey: true }))).toBeNull();
+    expect(tabShortcut(press("ArrowRight", { ...cmd, altKey: true, shiftKey: true }))).toBeNull();
+  });
+
+  it("takes ⌃Tab and ⌃⇧Tab for recent tabs only", () => {
+    expect(recentTabStep(press("Tab", { ctrlKey: true }))).toBe(1);
+    expect(recentTabStep(press("Tab", { ctrlKey: true, shiftKey: true }))).toBe(-1);
+    expect(recentTabStep(press("Tab"))).toBe(0);
+    expect(recentTabStep(press("Tab", { ctrlKey: true, metaKey: true }))).toBe(0);
+  });
+});
+
+describe("tab group shortcuts (F17)", () => {
+  it("maps ⌘⇧← and ⌘⇧→ to the groups", () => {
+    expect(moveToGroupShortcut(press("ArrowLeft", { ...cmd, shiftKey: true }))).toBe(0);
+    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, shiftKey: true }))).toBe(1);
+    expect(moveToGroupShortcut(press("ArrowRight", cmd))).toBeNull();
+    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, shiftKey: true, altKey: true }))).toBeNull();
+  });
+});
+
+describe("workspace shortcuts (F3, F5, F6)", () => {
+  const entries = ["a", "b", "c"].map((name) => ({ key: `workspace:${name}`, name }) as Entry);
+
+  it("selects by number and by ⌘↑ ⌘↓, stopping at the ends", () => {
+    expect(entryForShortcut(press("Digit2", cmd), entries, "workspace:a")?.name).toBe("b");
+    expect(entryForShortcut(press("Digit9", cmd), entries, "workspace:a")).toBeUndefined();
+    expect(entryForShortcut(press("ArrowDown", { ...cmd, key: "ArrowDown" }), entries, "workspace:c")?.name).toBe("c");
+    expect(entryForShortcut(press("ArrowUp", { ...cmd, key: "ArrowUp" }), entries, "workspace:b")?.name).toBe("a");
+    expect(entryForShortcut(press("Digit2", { ...cmd, shiftKey: true }), entries, "workspace:a")).toBeUndefined();
+  });
+
+  it("maps the dialog shortcuts", () => {
+    expect(isNewWorkspaceShortcut(press("KeyN", cmd))).toBe(true);
+    expect(isAddRepositoriesShortcut(press("KeyA", { ...cmd, shiftKey: true }))).toBe(true);
+    expect(isRemoveRepositoriesShortcut(press("Backspace", { ...cmd, shiftKey: true }))).toBe(true);
+    expect(isRemoveWorkspaceShortcut(press("Backspace", cmd))).toBe(true);
+    expect(isRemoveWorkspaceShortcut(press("Backspace", { ...cmd, shiftKey: true }))).toBe(false);
+  });
+});
+
+describe("list arrows", () => {
+  it("steps with ↑ ↓, but not while composing or with ⌘", () => {
+    expect(arrowStep(press("ArrowDown", { key: "ArrowDown" }))).toBe(1);
+    expect(arrowStep(press("ArrowUp", { key: "ArrowUp" }))).toBe(-1);
+    expect(arrowStep(press("ArrowDown", { key: "ArrowDown", isComposing: true }))).toBe(0);
+    expect(arrowStep(press("ArrowDown", { key: "ArrowDown", metaKey: true }))).toBe(0);
+  });
+});

@@ -36,6 +36,7 @@ They only act inside Quas terminals.
 
 ```sh
 cargo test --workspace
+npm test                   # front-end rules, such as tabs and shortcuts
 cargo build -p quas-cli
 tests/acceptance/workspaces.sh
 tests/acceptance/hooks.sh

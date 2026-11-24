@@ -22,7 +22,6 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 ## Quality
 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
-- **Unit tests for front-end logic** such as path completion and shortcut matching.
 - **Replace the default Tauri icons** before a public release.
 
 ## Later

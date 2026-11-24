@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import {
+  activate,
+  addTab,
+  cycleTarget,
+  emptyTabs,
+  focusedGroup,
+  mostUrgent,
+  moveActiveToGroup,
+  removeTab,
+  tabTitle,
+  type Tabs,
+} from "$lib/tabs";
+
+/** A workspace with tabs 1, 2, 3 in the left group, 3 active. */
+function three(): Tabs {
+  const state = emptyTabs();
+  addTab(state, 1, "Claude Code");
+  addTab(state, 2, "Terminal");
+  addTab(state, 3, "Terminal");
+  return state;
+}
+
+/** Each group's tab ids, in order. */
+function groups(state: Tabs): [number[], number[]] {
+  return [
+    state.tabs.filter((tab) => tab.group === 0).map((tab) => tab.id),
+    state.tabs.filter((tab) => tab.group === 1).map((tab) => tab.id),
+  ];
+}
+
+describe("titles (F8)", () => {
+  it("numbers tabs with the same name, reusing freed numbers", () => {
+    const state = three();
+    expect(state.tabs.map((tab) => tab.title)).toEqual(["Claude Code", "Terminal", "Terminal 2"]);
+    removeTab(state, 2);
+    expect(tabTitle("Terminal", state.tabs)).toBe("Terminal");
+    expect(tabTitle("Terminal 2", state.tabs)).toBe("Terminal 2 2");
+  });
+});
+
+describe("adding and activating (F7)", () => {
+  it("makes a new tab active and shown, and most recent", () => {
+    const state = three();
+    expect(state.active).toBe(3);
+    expect(state.shown).toEqual([3, null]);
+    expect(state.recent).toEqual([3, 2, 1]);
+  });
+
+  it("can activate without changing the recent order, for ⌃Tab", () => {
+    const state = three();
+    activate(state, 1, false);
+    expect(state.active).toBe(1);
+    expect(state.recent).toEqual([3, 2, 1]);
+    activate(state, 1);
+    expect(state.recent).toEqual([1, 3, 2]);
+  });
+
+  it("ignores tabs that do not exist", () => {
+    const state = three();
+    expect(activate(state, 9)).toBe(false);
+    expect(removeTab(state, 9)).toBe(false);
+    expect(state.active).toBe(3);
+  });
+});
+
+describe("removing (F7-2)", () => {
+  it("activates the next tab, or the previous at the end", () => {
+    const state = three();
+    activate(state, 2);
+    removeTab(state, 2);
+    expect(state.active).toBe(3);
+    removeTab(state, 3);
+    expect(state.active).toBe(1);
+    removeTab(state, 1);
+    expect(state.active).toBeNull();
+    expect(state.shown).toEqual([null, null]);
+  });
+
+  it("keeps the active tab when another one closes", () => {
+    const state = three();
+    removeTab(state, 1);
+    expect(state.active).toBe(3);
+    expect(state.recent).toEqual([3, 2]);
+  });
+});
+
+describe("cycling (F7, F15)", () => {
+  it("wraps around in both directions", () => {
+    const state = three();
+    expect(cycleTarget(state, 1)).toBe(1);
+    expect(cycleTarget(state, -1)).toBe(2);
+    expect(cycleTarget(emptyTabs(), 1)).toBeNull();
+  });
+
+  it("goes through the left group, then the right one", () => {
+    const state = three();
+    activate(state, 1);
+    moveActiveToGroup(state, 1);
+    // Left: 2, 3. Right: 1.
+    activate(state, 3);
+    expect(cycleTarget(state, 1)).toBe(1);
+    activate(state, 1);
+    expect(cycleTarget(state, 1)).toBe(2);
+  });
+});
+
+describe("tab groups (F17)", () => {
+  it("moves the active tab to a new right group", () => {
+    const state = three();
+    activate(state, 2);
+    expect(moveActiveToGroup(state, 1)).toBe(true);
+    expect(groups(state)).toEqual([[1, 3], [2]]);
+    expect(state.active).toBe(2);
+    expect(focusedGroup(state)).toBe(1);
+    // The left group shows its most recently used other tab.
+    expect(state.shown).toEqual([3, 2]);
+  });
+
+  it("does nothing when the tab is already in that group", () => {
+    const state = three();
+    expect(moveActiveToGroup(state, 0)).toBe(false);
+    expect(groups(state)).toEqual([[1, 2, 3], []]);
+  });
+
+  it("drops the right group when its last tab moves back", () => {
+    const state = three();
+    moveActiveToGroup(state, 1);
+    moveActiveToGroup(state, 0);
+    expect(groups(state)).toEqual([[1, 2, 3], []]);
+    expect(state.shown).toEqual([3, null]);
+  });
+
+  it("makes the right group the left one when the left empties", () => {
+    const state = emptyTabs();
+    addTab(state, 1, "Terminal");
+    addTab(state, 2, "Terminal");
+    moveActiveToGroup(state, 1);
+    activate(state, 1);
+    moveActiveToGroup(state, 1);
+    // 1 went first in the right group, then became the left group with 2.
+    expect(groups(state)).toEqual([[1, 2], []]);
+    expect(state.shown).toEqual([1, null]);
+    expect(state.active).toBe(1);
+  });
+
+  it("keeps a single tab where it is, as one group", () => {
+    const state = emptyTabs();
+    addTab(state, 1, "Terminal");
+    moveActiveToGroup(state, 1);
+    expect(groups(state)).toEqual([[1], []]);
+    expect(state.shown).toEqual([1, null]);
+  });
+
+  it("opens tabs in the focused group, or the one asked for if it exists", () => {
+    const state = three();
+    moveActiveToGroup(state, 1);
+    expect(addTab(state, 4, "Terminal")).toBe(1);
+    expect(addTab(state, 5, "Terminal", 0)).toBe(0);
+    expect(groups(state)).toEqual([[1, 2, 5], [3, 4]]);
+    const single = emptyTabs();
+    addTab(single, 1, "Terminal");
+    expect(addTab(single, 2, "Terminal", 1)).toBe(0);
+  });
+
+  it("falls back to the other group when a group's last tab closes", () => {
+    const state = three();
+    moveActiveToGroup(state, 1);
+    removeTab(state, 3);
+    expect(groups(state)).toEqual([[1, 2], []]);
+    expect(state.active).toBe(2);
+    expect(state.shown).toEqual([2, null]);
+  });
+
+  it("keeps the other group's shown tab when the left empties", () => {
+    const state = emptyTabs();
+    addTab(state, 1, "Terminal");
+    addTab(state, 2, "Terminal");
+    addTab(state, 3, "Terminal");
+    moveActiveToGroup(state, 1);
+    activate(state, 2);
+    moveActiveToGroup(state, 1);
+    // Left: 1. Right: 2, 3 showing 2.
+    activate(state, 1);
+    removeTab(state, 1);
+    expect(groups(state)).toEqual([[2, 3], []]);
+    expect(state.shown).toEqual([2, null]);
+    expect(state.active).toBe(2);
+  });
+});
+
+describe("statuses (F4)", () => {
+  it("shows the most urgent", () => {
+    expect(mostUrgent(["done", undefined, "working"])).toBe("working");
+    expect(mostUrgent(["working", "needs-input"])).toBe("needs-input");
+    expect(mostUrgent([undefined])).toBeUndefined();
+  });
+});

@@ -8,6 +8,20 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import { moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+  import {
+    activate,
+    addTab,
+    cycleTarget,
+    emptyTabs,
+    focusedGroup as groupWithFocus,
+    mostUrgent,
+    moveActiveToGroup,
+    remember,
+    removeTab,
+    URGENCY,
+    type Group,
+    type Tabs,
+  } from "$lib/tabs";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
@@ -42,11 +56,8 @@
 
   // Each workspace has tabs, each a terminal. A workspace's first tab opens
   // when it is first selected; a tab closes when its program exits.
-  // `group` is the tab group it is in (F17): 0 the left one, 1 the right one.
-  type Tab = { id: number; title: string; group: 0 | 1; status?: AgentStatus };
-  // `active` is the tab with the keyboard focus, `shown` the tab each group
-  // shows, and `recent` the tab ids, most recently used first, for ⌃Tab.
-  type Tabs = { tabs: Tab[]; active: number | null; shown: [number | null, number | null]; recent: number[] };
+  // The rules for a workspace's tabs live in $lib/tabs; the page keeps the
+  // state reactive and shows the terminals.
   let tabsByEntry = $state<Record<string, Tabs>>({});
   // The terminal behind each tab, kept out of reactive state.
   const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
@@ -59,11 +70,8 @@
 
   const currentTabs = $derived(current ? tabsByEntry[current.key] : undefined);
   /** The group with the keyboard focus: the active tab's. */
-  const focusedGroup = $derived(currentTabs?.tabs.find((tab) => tab.id === currentTabs.active)?.group ?? 0);
+  const focusedGroup = $derived(currentTabs ? groupWithFocus(currentTabs) : 0);
 
-  // The order statuses are shown in when a workspace's tabs differ: the one
-  // that needs the user most wins.
-  const URGENCY: AgentStatus[] = ["needs-input", "working", "done"];
 
   // Whether the sidebar is hidden (F14): a preference of the window, kept in
   // the browser's storage, which may be unavailable.
@@ -164,12 +172,12 @@
 
   // The new tab menu (F16): what a tab can run, numbered, below the "New
   // tab" button. While it is open it takes every key.
-  let tabMenu = $state<{ highlighted: number; left: number; top: number; group: 0 | 1 } | null>(null);
+  let tabMenu = $state<{ highlighted: number; left: number; top: number; group: Group } | null>(null);
   const newTabButtons: HTMLButtonElement[] = $state([]);
   const tabKinds = $derived([{ name: "Terminal", agent: undefined as Agent | undefined }, ...agents.map((agent) => ({ name: agent.name, agent }))]);
 
   /** Opens the menu below a group's + button: the focused group's for ⌘T. */
-  function openTabMenu(group: 0 | 1 = focusedGroup) {
+  function openTabMenu(group: Group = focusedGroup) {
     // The same group's button closes its menu; the other group's moves it.
     if (tabMenu?.group === group) return closeTabMenu();
     const button = newTabButtons[group];
@@ -210,8 +218,7 @@
 
   /** The status a workspace shows: the most urgent among its tabs. */
   function entryStatus(key: string): AgentStatus | undefined {
-    const tabs = tabsByEntry[key]?.tabs ?? [];
-    return URGENCY.find((status) => tabs.some((tab) => tab.status === status));
+    return mostUrgent((tabsByEntry[key]?.tabs ?? []).map((tab) => tab.status));
   }
 
   // The open dialog, if any, with what it needs to show.
@@ -315,18 +322,11 @@
    * Opens a tab in the workspace and makes it active: a terminal, or `agent`
    * running in one, in `group`, or the focused group.
    */
-  async function openTab(entry: Entry, agent?: Agent, group?: 0 | 1) {
-    tabsByEntry[entry.key] ??= { tabs: [], active: null, shown: [null, null], recent: [] };
+  async function openTab(entry: Entry, agent?: Agent, group?: Group) {
+    tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    const focused = state.tabs.find((tab) => tab.id === state.active)?.group ?? 0;
-    const into = group ?? focused;
-    // A right group only exists while it has tabs.
-    const target = into === 1 && !state.tabs.some((tab) => tab.group === 1) ? focused : into;
-    state.tabs.push({ id, title: tabTitle(agent?.name ?? "Terminal", state.tabs), group: target });
-    state.active = id;
-    state.shown[target] = id;
-    remember(state, id);
+    const target = addTab(state, id, agent?.name ?? "Terminal", group);
     // A terminal takes its size from its area when it starts, and the area is
     // hidden while the workspace has no tabs. Let the page show it first, or
     // the program starts at a default 80x24 and draws that small.
@@ -349,20 +349,6 @@
     show();
   }
 
-  /**
-   * `base` when no open tab has that title, else `base` with the smallest
-   * number no open tab uses: "Terminal", "Terminal 2", ... Closed tabs free
-   * their numbers.
-   */
-  function tabTitle(base: string, tabs: Tab[]): string {
-    const used = new Set(
-      tabs.map((tab) => (tab.title === base ? 1 : tab.title.startsWith(`${base} `) ? Number(tab.title.slice(base.length + 1)) : 0)),
-    );
-    let number = 1;
-    while (used.has(number)) number++;
-    return number === 1 ? base : `${base} ${number}`;
-  }
-
   /** Ends the tab's program and removes the tab; a neighbor becomes active. */
   function closeTab(id: number) {
     const pane = panes.get(id);
@@ -375,69 +361,23 @@
     inputSources.delete(id);
     for (const [shell, tab] of shells) if (tab === id) shells.delete(shell);
     const state = tabsByEntry[pane.entry];
-    if (!state) return;
-    const tab = state.tabs.find((candidate) => candidate.id === id);
-    if (!tab) return;
-    const group = tab.group;
-    const siblings = state.tabs.filter((candidate) => candidate.group === group);
-    const index = siblings.indexOf(tab);
-    state.tabs.splice(state.tabs.indexOf(tab), 1);
-    state.recent = state.recent.filter((other) => other !== id);
-    if (state.shown[group] === id) {
-      const rest = siblings.filter((candidate) => candidate.id !== id);
-      state.shown[group] = rest[Math.min(index, rest.length - 1)]?.id ?? null;
-    }
-    mergeEmptyGroup(state);
-    if (state.active === id) {
-      state.active = state.shown[group] ?? state.shown[0] ?? state.shown[1];
-      if (state.active !== null) remember(state, state.active);
-    }
+    if (!state || !removeTab(state, id)) return;
     show();
   }
 
-  /** With the left group empty, the right group's tabs become the left group. */
-  function mergeEmptyGroup(state: Tabs) {
-    if (state.tabs.some((tab) => tab.group === 0)) return;
-    for (const tab of state.tabs) tab.group = 0;
-    state.shown = [state.shown[1], null];
-  }
-
-  /**
-   * Moves the active tab to the left (0) or right (1) group, making the right
-   * group if needed. Its old group shows its most recently used other tab.
-   */
-  async function moveToGroup(group: 0 | 1) {
+  /** Moves the active tab to the left (0) or right (1) group (F17). */
+  async function moveToGroup(group: Group) {
     const state = tabsByEntry[selected];
-    const tab = state?.tabs.find((candidate) => candidate.id === state.active);
-    if (!state || !tab || tab.group === group) return;
-    const old = tab.group;
-    tab.group = group;
-    // Put it where the groups meet: last of the left group, first of the right.
-    state.tabs.splice(state.tabs.indexOf(tab), 1);
-    const firstRight = state.tabs.findIndex((candidate) => candidate.group === 1);
-    state.tabs.splice(firstRight < 0 ? state.tabs.length : firstRight, 0, tab);
-    state.shown[group] = tab.id;
-    state.shown[old] = state.recent.find((id) => state.tabs.some((other) => other.id === id && other.group === old)) ?? null;
-    mergeEmptyGroup(state);
+    if (!state || !moveActiveToGroup(state, group)) return;
     // The right group's area appears with its first tab; show once it has.
     await tick();
     show();
   }
 
-  /** Marks the tab as the most recently used one. */
-  function remember(state: Tabs, id: number) {
-    state.recent = [id, ...state.recent.filter((tab) => tab !== id)];
-  }
-
   /** Shows the tab; `used` false leaves the recent order alone, for ⌃Tab. */
   function activateTab(id: number, used = true) {
     const state = tabsByEntry[selected];
-    const tab = state?.tabs.find((candidate) => candidate.id === id);
-    if (!state || !tab) return;
-    state.active = id;
-    state.shown[tab.group] = id;
-    if (used) remember(state, id);
-    show();
+    if (state && activate(state, id, used)) show();
   }
 
   // ⌃Tab walks the recent order while Ctrl is held, like ⌘Tab between apps:
@@ -465,10 +405,8 @@
   /** Moves to the next (1) or previous (-1) tab, left group first, wrapping around. */
   function cycleTab(step: number) {
     const state = tabsByEntry[selected];
-    if (!state || state.tabs.length === 0) return;
-    const order = [...state.tabs.filter((tab) => tab.group === 0), ...state.tabs.filter((tab) => tab.group === 1)];
-    const index = order.findIndex((tab) => tab.id === state.active);
-    activateTab(order[(index + step + order.length) % order.length].id);
+    const target = state ? cycleTarget(state, step) : null;
+    if (target !== null) activateTab(target);
   }
 
   async function select(entry: Entry | undefined) {
