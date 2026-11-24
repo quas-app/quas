@@ -19,6 +19,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 - **Desktop notifications** when an agent needs input.
 - **Install the hooks from the app**, instead of pointing to `quas hook install`.
 
+## Appearance
+
+- **No gap before the new tab button in an empty tab bar.** With every tab of a workspace closed, the divider and margin that set the `+ ⌘T` button apart from the tabs ([F16](requirements.md#f16-choosing-a-new-tab-from-a-menu)) still show, leaving empty space on its left.
+
 ## Quality
 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
