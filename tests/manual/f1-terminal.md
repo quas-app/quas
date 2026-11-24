@@ -1,6 +1,6 @@
-# Manual checks: T1 terminal in the app
+# Manual checks: F1 terminal in the app
 
-Steps to verify the acceptance criteria of [T1](../../docs/requirements.md#t1-terminal-in-the-app). Each check names the criterion it covers. Checks marked *regression* guard bugs that were found and fixed.
+Steps to verify the acceptance criteria of [F1](../../docs/requirements.md#f1-terminal-in-the-app). Each check names the criterion it covers. Checks marked *regression* guard bugs that were found and fixed.
 
 ## Setup
 
@@ -9,16 +9,16 @@ npm install
 npm run tauri dev
 ```
 
-The Korean 2-Set input source must be installed for T1-4.
+The Korean 2-Set input source must be installed for F1-4.
 
-## T1-1 Login shell
+## F1-1 Login shell
 
 1. Launch the app.
 2. Run `pwd; ps -o comm= -p $$`.
 
 Expected: the prompt appears in the home directory, `pwd` prints it, and the shell name starts with `-` (for example `-zsh`), which marks a login shell.
 
-## T1-2 Environment
+## F1-2 Environment
 
 1. Build and open the bundled app from Finder, not from a terminal:
    `npm run tauri build -- --debug --bundles app`, then open `target/debug/bundle/macos/Quas.app` in Finder.
@@ -26,14 +26,14 @@ Expected: the prompt appears in the home directory, `pwd` prints it, and the she
 
 Expected: `xterm-256color truecolor`, a UTF-8 `LANG`, and the same paths for `claude` and `brew` as in a regular terminal app.
 
-## T1-3 Agent rendering
+## F1-3 Agent rendering
 
 1. `cd` into a project you trust and run `claude`.
 2. Type a prompt, scroll through the output, and open a menu (for example `/`).
 
 Expected: colors, bold and underlined text, the cursor, input and redraws look the same as in a regular terminal app.
 
-## T1-4 Korean input
+## F1-4 Korean input
 
 With the Korean 2-Set input source:
 
@@ -51,28 +51,28 @@ Expected:
 
 Note: test this at a shell prompt, not in `cat`. `cat` relies on the terminal driver's line editing, which erases a byte, not a character, per Backspace, so Hangul looks broken there in any terminal.
 
-## T1-5 Resize
+## F1-5 Resize
 
 1. Run `stty size`, make the window smaller, run `stty size` again.
 2. Run `top`, resize the window, then quit with `q`.
 
 Expected: the rows and columns change with the window, and `top` redraws at the new size.
 
-## T1-6 Key ownership
+## F1-6 Key ownership
 
 1. Run `cat -v`.
 2. Press `Option-b`, then `Ctrl-a`, then `⌘K`, then `Esc`, then Enter. Finish with `Ctrl-d`.
 
 Expected: the line shows `^[b^A^[`. `Option` arrives as Meta (`^[`), `Ctrl` and `Esc` go to the terminal, and `⌘K` does not reach it.
 
-## T1-7 Copy and paste
+## F1-7 Copy and paste
 
 1. Run `echo copy-me`, double-click `copy-me` in the output, press `⌘C`, and paste it into another app.
 2. Copy `붙여넣기 test` in another app, then press `⌘V` at the prompt.
 
 Expected: the other app receives `copy-me`, and the prompt shows `붙여넣기 test`.
 
-## T1-8 Heavy output
+## F1-8 Heavy output
 
 1. Run `yes`, wait three seconds, press `Ctrl-c`.
 2. Type `echo after` and press Enter.
@@ -81,7 +81,7 @@ Expected: the output stops within about a second, and `echo after` runs right aw
 
 *Regression:* output used to queue without limit in the webview. After `Ctrl-c` the screen kept scrolling and typed commands did not run for more than ten seconds. Output now pauses once 256 KiB are unacknowledged (`MAX_UNACKED_BYTES` in `src-tauri/src/pty.rs`).
 
-## T1-9 Exit and restart
+## F1-9 Exit and restart
 
 1. Run `exit 7`.
 2. Press Enter.

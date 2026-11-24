@@ -19,4 +19,4 @@ Workspaces also need to work from scripts and from agents themselves, not only f
 - A rewrite in another language keeps the acceptance tests and must pass them.
 - The GUI stays a thin layer over `quas-core`. When the GUI technology is the part that fails, only the GUI is rebuilt.
 - The repository is a Cargo workspace: `crates/quas-core`, `crates/quas-cli` (binary `quas`) and `src-tauri` (package `quas-app`).
-- GUI-only behavior, such as the terminal in [T1](../requirements.md#t1-terminal-in-the-app), cannot be covered this way and keeps manual checklists.
+- GUI-only behavior, such as the terminal in [F1](../requirements.md#f1-terminal-in-the-app), cannot be covered this way and keeps manual checklists.

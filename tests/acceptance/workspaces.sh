@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acceptance tests for T2 (workspaces), run against the `quas` CLI.
+# Acceptance tests for F2 (workspaces), run against the `quas` CLI.
 # They use only bash and git so they survive a rewrite in another language.
 #
 #   QUAS_BIN=path/to/quas tests/acceptance/workspaces.sh
@@ -62,7 +62,7 @@ run_test() {
   rm -rf "$TMP"
 }
 
-# T2-1, T2-2
+# F2-1, F2-2
 test_new_creates_a_worktree_per_repo_on_one_branch() {
   local latest
   latest=$(advance_remote api)
@@ -75,25 +75,25 @@ test_new_creates_a_worktree_per_repo_on_one_branch() {
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/retry/api" rev-parse HEAD)" "$latest" "api base"
 }
 
-# T2-1
+# F2-1
 test_new_without_origin_starts_from_head() {
   quas new solo "$TMP/repos/local" >/dev/null || fail "quas new failed"
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/solo/local" rev-parse HEAD)" "$(git -C "$TMP/repos/local" rev-parse HEAD)"
 }
 
-# T2-1
+# F2-1
 test_new_reuses_an_existing_branch() {
   git -C "$TMP/repos/api" branch retry
   quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/retry/api" rev-parse --abbrev-ref HEAD)" "retry"
 }
 
-# T2-1: output is the workspace directory
+# F2-1: output is the workspace directory
 test_new_prints_the_workspace_directory() {
   assert_eq "$(quas new retry "$TMP/repos/api")" "$QUAS_WORKSPACES_DIR/retry"
 }
 
-# T2-3
+# F2-3
 test_new_rejects_invalid_and_existing_names() {
   quas new "Bad Name" "$TMP/repos/api" 2>/dev/null && fail "accepted an invalid name"
   assert_missing "$QUAS_WORKSPACES_DIR/Bad Name" || return 1
@@ -102,7 +102,7 @@ test_new_rejects_invalid_and_existing_names() {
   assert_missing "$QUAS_WORKSPACES_DIR/retry/web"
 }
 
-# T2-4
+# F2-4
 test_new_rejects_bad_repositories_before_changing_anything() {
   mkdir -p "$TMP/other/api" "$TMP/plain"
   git init --quiet -b main "$TMP/other/api"
@@ -114,7 +114,7 @@ test_new_rejects_bad_repositories_before_changing_anything() {
   assert_eq "$(git -C "$TMP/repos/api" branch --list 'retry')" ""
 }
 
-# T2-5
+# F2-5
 test_new_rolls_back_when_a_worktree_fails() {
   # web's branch is already checked out elsewhere, so its worktree fails.
   git -C "$TMP/repos/web" worktree add --quiet -b retry "$TMP/elsewhere"
@@ -124,7 +124,7 @@ test_new_rolls_back_when_a_worktree_fails() {
   assert_eq "$(git -C "$TMP/repos/api" worktree list | wc -l | tr -d ' ')" "1" "api worktree left behind"
 }
 
-# T2-6
+# F2-6
 test_add_puts_more_repositories_in_a_workspace() {
   quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   quas add retry "$TMP/repos/web" >/dev/null || fail "quas add failed"
@@ -134,7 +134,7 @@ test_add_puts_more_repositories_in_a_workspace() {
   return 0
 }
 
-# T2-7
+# F2-7
 test_list_shows_workspaces_and_their_repositories() {
   quas new retry "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
   quas new solo "$TMP/repos/local" >/dev/null || fail "quas new failed"
@@ -147,13 +147,13 @@ test_list_shows_workspaces_and_their_repositories() {
   esac
 }
 
-# T2-7
+# F2-7
 test_list_is_empty_without_workspaces() {
   assert_eq "$(quas list)" "" || return 1
   assert_eq "$(quas list --json)" "[]"
 }
 
-# T2-8
+# F2-8
 test_rm_refuses_uncommitted_changes_unless_forced() {
   quas new retry "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
   echo change > "$QUAS_WORKSPACES_DIR/retry/web/file.txt"
@@ -166,7 +166,7 @@ test_rm_refuses_uncommitted_changes_unless_forced() {
   assert_eq "$(git -C "$TMP/repos/web" branch --list retry | tr -d ' *')" "retry"
 }
 
-# T2-8
+# F2-8
 test_rm_removes_a_clean_workspace() {
   quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   assert_dir "$QUAS_WORKSPACES_DIR/retry/api"
@@ -175,7 +175,7 @@ test_rm_removes_a_clean_workspace() {
   assert_eq "$(git -C "$TMP/repos/api" worktree list | wc -l | tr -d ' ')" "1"
 }
 
-# T2-8
+# F2-8
 test_rm_refuses_other_entries_unless_forced() {
   quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   echo note > "$QUAS_WORKSPACES_DIR/retry/notes.txt"
@@ -185,7 +185,7 @@ test_rm_refuses_other_entries_unless_forced() {
   assert_missing "$QUAS_WORKSPACES_DIR/retry"
 }
 
-# T2-8
+# F2-8
 test_rm_removes_ds_store() {
   quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   touch "$QUAS_WORKSPACES_DIR/retry/.DS_Store"
@@ -193,14 +193,14 @@ test_rm_removes_ds_store() {
   assert_missing "$QUAS_WORKSPACES_DIR/retry"
 }
 
-# T2-2
+# F2-2
 test_relative_workspaces_dir_is_taken_from_the_current_directory() {
   QUAS_WORKSPACES_DIR=rel quas new retry "$TMP/repos/api" >/dev/null || fail "quas new failed"
   assert_dir "$TMP/rel/retry/api" || return 1
   assert_missing "$TMP/repos/api/rel"
 }
 
-# T2-1
+# F2-1
 test_new_uses_the_branch_given_with_branch() {
   quas new login --branch fix/login "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
   for repo in api web; do
@@ -208,20 +208,20 @@ test_new_uses_the_branch_given_with_branch() {
   done
 }
 
-# T2-4
+# F2-4
 test_new_rejects_an_invalid_branch_before_changing_anything() {
   quas new login --branch "bad..branch" "$TMP/repos/api" 2>/dev/null && fail "accepted an invalid branch"
   assert_missing "$QUAS_WORKSPACES_DIR/login"
 }
 
-# T2-6
+# F2-6
 test_add_uses_the_branch_the_workspace_shares() {
   quas new login --branch fix/login "$TMP/repos/api" >/dev/null || fail "quas new failed"
   quas add login "$TMP/repos/web" >/dev/null || fail "quas add failed"
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/login/web" rev-parse --abbrev-ref HEAD)" "fix/login"
 }
 
-# T2-6
+# F2-6
 test_add_needs_branch_when_worktrees_differ() {
   quas new mixed "$TMP/repos/api" "$TMP/repos/web" >/dev/null || fail "quas new failed"
   git -C "$QUAS_WORKSPACES_DIR/mixed/web" switch --quiet -c other
@@ -231,7 +231,7 @@ test_add_needs_branch_when_worktrees_differ() {
   assert_eq "$(git -C "$QUAS_WORKSPACES_DIR/mixed/local" rev-parse --abbrev-ref HEAD)" "mixed"
 }
 
-# T2-9
+# F2-9
 test_errors_exit_1_and_usage_errors_exit_2() {
   quas rm missing 2>/dev/null; assert_eq "$?" "1" "error" || return 1
   quas new 2>/dev/null; assert_eq "$?" "2" "usage" || return 1

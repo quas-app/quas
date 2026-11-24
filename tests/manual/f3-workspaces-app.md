@@ -1,6 +1,6 @@
-# Manual checks: T3 workspaces in the app
+# Manual checks: F3 workspaces in the app
 
-Steps to verify the acceptance criteria of [T3](../../docs/requirements.md#t3-workspaces-in-the-app). Checks marked *regression* guard bugs that were found and fixed.
+Steps to verify the acceptance criteria of [F3](../../docs/requirements.md#f3-workspaces-in-the-app). Checks marked *regression* guard bugs that were found and fixed.
 
 ## Setup
 
@@ -18,17 +18,17 @@ target/debug/quas new login --branch fix/login "$R/shared-schema"
 npm run tauri dev
 ```
 
-Keep a second shell with the same `QUAS_WORKSPACES_DIR` and `R` for T3-6.
+Keep a second shell with the same `QUAS_WORKSPACES_DIR` and `R` for F3-6.
 
-## T3-1 Layout
+## F3-1 Layout
 
 Expected: the window matches the layout diagram in the requirements: a sidebar on the left, and the selected entry's header above its terminal on the right.
 
-## T3-2 Sidebar
+## F3-2 Sidebar
 
 Expected: the sidebar lists `Home ⌘0`, `login ⌘1`, `webhook-retry ⌘2`, in that order.
 
-## T3-3 Terminal directory and header
+## F3-3 Terminal directory and header
 
 1. Press `⌘2` and run `pwd`.
 2. Press `⌘0` and run `pwd`.
@@ -38,14 +38,14 @@ Expected:
 - In `webhook-retry`, `pwd` prints `$QUAS_WORKSPACES_DIR/webhook-retry`, and the header shows `admin-web (webhook-retry)` and `api-server (webhook-retry)`.
 - In Home, `pwd` prints the home directory, and the header shows only `Home`.
 
-## T3-4 Terminals keep running
+## F3-4 Terminals keep running
 
 1. In Home, run `echo marker`.
 2. Press `⌘2`, then `⌘0`.
 
 Expected: Home still shows `echo marker` and its output.
 
-## T3-5 Shortcuts and focus
+## F3-5 Shortcuts and focus
 
 1. From Home, press `⌘↓` and run `pwd`. Then press `⌘↑` and run `pwd`.
 2. Switch to another app, then click Quas's title bar and type `echo back` without clicking the terminal.
@@ -57,9 +57,9 @@ Expected:
 - `⌘↓` selects `login` and `⌘↑` returns to Home. Each `pwd` matches the selected entry.
 - In steps 2 to 4 the typed text goes straight into the selected terminal.
 
-*Regression:* clicking an empty part of the sidebar used to take focus from the terminal, so typing went nowhere. Before T1's fix, a terminal also stayed unfocused when the app started in the background.
+*Regression:* clicking an empty part of the sidebar used to take focus from the terminal, so typing went nowhere. Before F1's fix, a terminal also stayed unfocused when the app started in the background.
 
-## T3-6 Changes made with the CLI
+## F3-6 Changes made with the CLI
 
 1. Select `webhook-retry` and note the number of shells: `pgrep -P $(pgrep -f target/debug/quas-app) | wc -l`.
 2. In the second shell, run `target/debug/quas rm webhook-retry` and `target/debug/quas new search-reindex "$R/api-server"`.

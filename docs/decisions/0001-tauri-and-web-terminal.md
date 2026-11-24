@@ -33,4 +33,4 @@ We need a desktop tool that runs coding agents per workspace, where a workspace 
 
 ## Revisit when
 
-Revisit this decision if WKWebView cannot meet the acceptance criteria of [T1](../requirements.md#t1-terminal-in-the-app), especially T1-3 (agent rendering), T1-4 (Korean input) and T1-8 (heavy output). Record the failed criteria and their causes in a new ADR.
+Revisit this decision if WKWebView cannot meet the acceptance criteria of [F1](../requirements.md#f1-terminal-in-the-app), especially F1-3 (agent rendering), F1-4 (Korean input) and F1-8 (heavy output). Record the failed criteria and their causes in a new ADR.

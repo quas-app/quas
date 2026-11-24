@@ -2,7 +2,9 @@
 
 Each feature has acceptance criteria. They describe only what must hold, independent of the implementation technology, so they serve as the checklist if the app is ever rebuilt on a different stack.
 
-## T1. Terminal in the app
+Features are numbered `F1`, `F2`, ... in the order they were built. `Fn-m` is acceptance criterion `m` of feature `Fn`. Tests, manual checks and commit messages refer to these IDs. Early commit messages wrote `T1` to `T3` for `F1` to `F3`.
+
+## F1. Terminal in the app
 
 ### Goal
 
@@ -12,15 +14,15 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 
 | ID | Criterion |
 |---|---|
-| T1-1 | Launching the app shows a terminal running the user's login shell (`$SHELL -l`) in the home directory. |
-| T1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set. |
-| T1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
-| T1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
-| T1-5 | Resizing the window changes the terminal's rows and columns, and the running program redraws at the new size. |
-| T1-6 | `Ctrl`, `Option` and `Esc` combinations all go to the terminal. `Cmd` combinations go to the app. Key ownership follows [ADR 0002](decisions/0002-keyboard-ownership.md). |
-| T1-7 | `⌘C` copies the selected text, and `⌘V` pastes the clipboard into the terminal. |
-| T1-8 | Heavy output such as `yes \| head -n 1000000` does not freeze the app, and `Ctrl-C` stops it immediately. |
-| T1-9 | When the shell exits, the terminal shows its exit code, and pressing `Enter` starts a new shell. |
+| F1-1 | Launching the app shows a terminal running the user's login shell (`$SHELL -l`) in the home directory. |
+| F1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set. |
+| F1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
+| F1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
+| F1-5 | Resizing the window changes the terminal's rows and columns, and the running program redraws at the new size. |
+| F1-6 | `Ctrl`, `Option` and `Esc` combinations all go to the terminal. `Cmd` combinations go to the app. Key ownership follows [ADR 0002](decisions/0002-keyboard-ownership.md). |
+| F1-7 | `⌘C` copies the selected text, and `⌘V` pastes the clipboard into the terminal. |
+| F1-8 | Heavy output such as `yes \| head -n 1000000` does not freeze the app, and `Ctrl-C` stops it immediately. |
+| F1-9 | When the shell exits, the terminal shows its exit code, and pressing `Enter` starts a new shell. |
 
 ### Out of scope
 
@@ -28,9 +30,9 @@ Tabs, split panes, scrollback search, keeping sessions across app restarts, them
 
 ### Verification
 
-This is GUI behavior, so it is not covered by CLI acceptance tests. [tests/manual/t1-terminal.md](../tests/manual/t1-terminal.md) has the steps to check each criterion by hand. Parts that can be checked outside the GUI, such as spawning, writing to, reading from and resizing a PTY, get automated tests.
+This is GUI behavior, so it is not covered by CLI acceptance tests. [tests/manual/f1-terminal.md](../tests/manual/f1-terminal.md) has the steps to check each criterion by hand. Parts that can be checked outside the GUI, such as spawning, writing to, reading from and resizing a PTY, get automated tests.
 
-## T2. Workspaces
+## F2. Workspaces
 
 ### Goal
 
@@ -42,15 +44,15 @@ The behavior lives in the `quas` CLI so it can be scripted and tested without th
 
 | ID | Criterion |
 |---|---|
-| T2-1 | `quas new <name> [--branch <branch>] <repo>...` creates `<workspaces>/<name>/<repo>/` for each repository: a git worktree on `<branch>`, or on a branch named after the workspace when `--branch` is omitted. A new branch starts from the repository's default branch on `origin` after fetching it, or from `HEAD` when there is no `origin` or its default branch cannot be found. A failed fetch is an error. If the branch already exists in a repository, the worktree checks it out instead. The command prints the workspace directory. |
-| T2-2 | `<workspaces>` is `$QUAS_WORKSPACES_DIR`, or `~/quas/workspaces` when it is unset or empty. |
-| T2-3 | A workspace name uses lowercase letters, digits, `-`, `_` and `.`, and starts with a letter or digit. Any other name, or the name of an existing workspace, is rejected without changing anything. |
-| T2-4 | A path outside a git repository, two repositories whose directories have the same name, or a branch name git does not accept, is rejected before anything is changed. |
-| T2-5 | If creating any worktree fails, the worktrees and branches the command created are removed, and the workspace directory does not remain. |
-| T2-6 | `quas add <name> [--branch <branch>] <repo>...` adds repositories to an existing workspace the same way, on `<branch>` or else on the branch its worktrees share (the workspace name when it has none). If they are on different branches, `--branch` is required. Agents already running in the workspace see the new repositories, because they appear inside its directory. |
-| T2-7 | `quas list` prints one line per workspace with its repositories, sorted by name. `quas list --json` prints them in the JSON shape in [formats/workspace-layout.md](formats/workspace-layout.md). |
-| T2-8 | `quas rm <name>` removes the workspace's worktrees and directory and keeps the branches. If any worktree has uncommitted changes, or the workspace holds entries other than its worktrees (`.DS_Store` aside), it refuses and changes nothing, unless `--force` is given. |
-| T2-9 | Errors print a message on stderr and exit with status 1. Usage errors also print the usage and exit with status 2. |
+| F2-1 | `quas new <name> [--branch <branch>] <repo>...` creates `<workspaces>/<name>/<repo>/` for each repository: a git worktree on `<branch>`, or on a branch named after the workspace when `--branch` is omitted. A new branch starts from the repository's default branch on `origin` after fetching it, or from `HEAD` when there is no `origin` or its default branch cannot be found. A failed fetch is an error. If the branch already exists in a repository, the worktree checks it out instead. The command prints the workspace directory. |
+| F2-2 | `<workspaces>` is `$QUAS_WORKSPACES_DIR`, or `~/quas/workspaces` when it is unset or empty. |
+| F2-3 | A workspace name uses lowercase letters, digits, `-`, `_` and `.`, and starts with a letter or digit. Any other name, or the name of an existing workspace, is rejected without changing anything. |
+| F2-4 | A path outside a git repository, two repositories whose directories have the same name, or a branch name git does not accept, is rejected before anything is changed. |
+| F2-5 | If creating any worktree fails, the worktrees and branches the command created are removed, and the workspace directory does not remain. |
+| F2-6 | `quas add <name> [--branch <branch>] <repo>...` adds repositories to an existing workspace the same way, on `<branch>` or else on the branch its worktrees share (the workspace name when it has none). If they are on different branches, `--branch` is required. Agents already running in the workspace see the new repositories, because they appear inside its directory. |
+| F2-7 | `quas list` prints one line per workspace with its repositories, sorted by name. `quas list --json` prints them in the JSON shape in [formats/workspace-layout.md](formats/workspace-layout.md). |
+| F2-8 | `quas rm <name>` removes the workspace's worktrees and directory and keeps the branches. If any worktree has uncommitted changes, or the workspace holds entries other than its worktrees (`.DS_Store` aside), it refuses and changes nothing, unless `--force` is given. |
+| F2-9 | Errors print a message on stderr and exit with status 1. Usage errors also print the usage and exit with status 2. |
 
 ### Out of scope
 
@@ -58,13 +60,13 @@ Choosing repositories in the GUI, opening a workspace's terminal from the GUI, P
 
 ### Verification
 
-`tests/acceptance/workspaces.sh` checks the criteria against the `quas` binary, using only bash and git. Not covered automatically: the `~/quas/workspaces` default in T2-2, and running agents seeing added repositories in T2-6.
+`tests/acceptance/workspaces.sh` checks the criteria against the `quas` binary, using only bash and git. Not covered automatically: the `~/quas/workspaces` default in F2-2, and running agents seeing added repositories in F2-6.
 
-## T3. Workspaces in the app
+## F3. Workspaces in the app
 
 ### Goal
 
-See the workspaces from [T2](#t2-workspaces) in the app and work in any of them with the keyboard alone. Each workspace gets its own terminal, started in the workspace directory, so an agent run there sees all of its repositories.
+See the workspaces from [F2](#f2-workspaces) in the app and work in any of them with the keyboard alone. Each workspace gets its own terminal, started in the workspace directory, so an agent run there sees all of its repositories.
 
 ### Layout
 
@@ -88,12 +90,12 @@ See the workspaces from [T2](#t2-workspaces) in the app and work in any of them 
 
 | ID | Criterion |
 |---|---|
-| T3-1 | The window shows a sidebar and, beside it, the selected entry's header and terminal, as in the layout above. |
-| T3-2 | The sidebar lists Home first, then the workspaces in the order of `quas list`. Home and the first nine workspaces show their shortcuts. |
-| T3-3 | Selecting an entry shows its terminal, started on first selection: Home's in the home directory, a workspace's in the workspace directory. The header shows the entry's name and, for a workspace, each repository with its branch. |
-| T3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
-| T3-5 | `⌘0` selects Home, `⌘1`–`⌘9` the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
-| T3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, Home is selected instead. |
+| F3-1 | The window shows a sidebar and, beside it, the selected entry's header and terminal, as in the layout above. |
+| F3-2 | The sidebar lists Home first, then the workspaces in the order of `quas list`. Home and the first nine workspaces show their shortcuts. |
+| F3-3 | Selecting an entry shows its terminal, started on first selection: Home's in the home directory, a workspace's in the workspace directory. The header shows the entry's name and, for a workspace, each repository with its branch. |
+| F3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
+| F3-5 | `⌘0` selects Home, `⌘1`–`⌘9` the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
+| F3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, Home is selected instead. |
 
 ### Out of scope
 
@@ -101,4 +103,4 @@ Creating, adding to or removing workspaces in the app, agent status, several ter
 
 ### Verification
 
-GUI behavior, checked by hand with the steps in [tests/manual/t3-workspaces-app.md](../tests/manual/t3-workspaces-app.md). Listing reuses `quas-core`, which T2's acceptance tests cover.
+GUI behavior, checked by hand with the steps in [tests/manual/f3-workspaces-app.md](../tests/manual/f3-workspaces-app.md). Listing reuses `quas-core`, which F2's acceptance tests cover.
