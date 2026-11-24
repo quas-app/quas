@@ -1,0 +1,89 @@
+# Manual checks: T1 terminal in the app
+
+Steps to verify the acceptance criteria of [T1](../../docs/requirements.md#t1-terminal-in-the-app). Each check names the criterion it covers. Checks marked *regression* guard bugs that were found and fixed.
+
+## Setup
+
+```sh
+npm install
+npm run tauri dev
+```
+
+The Korean 2-Set input source must be installed for T1-4.
+
+## T1-1 Login shell
+
+1. Launch the app.
+2. Run `pwd; ps -o comm= -p $$`.
+
+Expected: the prompt appears in the home directory, `pwd` prints it, and the shell name starts with `-` (for example `-zsh`), which marks a login shell.
+
+## T1-2 Environment
+
+1. Build and open the bundled app from Finder, not from a terminal:
+   `npm run tauri build -- --debug --bundles app`, then open `target/debug/bundle/macos/Quas.app` in Finder.
+2. Run `echo $TERM $COLORTERM $LANG; command -v claude brew`.
+
+Expected: `xterm-256color truecolor`, a UTF-8 `LANG`, and the same paths for `claude` and `brew` as in a regular terminal app.
+
+## T1-3 Agent rendering
+
+1. `cd` into a project you trust and run `claude`.
+2. Type a prompt, scroll through the output, and open a menu (for example `/`).
+
+Expected: colors, bold and underlined text, the cursor, input and redraws look the same as in a regular terminal app.
+
+## T1-4 Korean input
+
+With the Korean 2-Set input source:
+
+1. At the prompt, type `echo ` in English, switch to Korean and type `dkssud gktpdy` ("안녕 하세요").
+2. Type `rkr` ("각"), press Backspace once ("가"), then switch back to English and press Enter.
+3. Repeat step 1 typing as fast as you can.
+
+Expected:
+
+- While typing, the syllable being composed appears at the cursor, not elsewhere.
+- The output is exactly `안녕 하세요 가`. No jamo is lost or doubled, and no space disappears.
+- Each syllable takes two columns: the cursor sits right after the last one, with no gap and no overlap.
+
+*Regression:* macOS WebKit sends no composition events for Korean. It inserts the first jamo and rewrites it with `insertReplacementText`, sometimes before the key's own keydown (`forwardImeInput` in `src/lib/terminal.ts`). Before the fix, "안녕" arrived as `ㅇㄴ`, and fast typing dropped the first jamo of a syllable.
+
+Note: test this at a shell prompt, not in `cat`. `cat` relies on the terminal driver's line editing, which erases a byte, not a character, per Backspace, so Hangul looks broken there in any terminal.
+
+## T1-5 Resize
+
+1. Run `stty size`, make the window smaller, run `stty size` again.
+2. Run `top`, resize the window, then quit with `q`.
+
+Expected: the rows and columns change with the window, and `top` redraws at the new size.
+
+## T1-6 Key ownership
+
+1. Run `cat -v`.
+2. Press `Option-b`, then `Ctrl-a`, then `⌘K`, then `Esc`, then Enter. Finish with `Ctrl-d`.
+
+Expected: the line shows `^[b^A^[`. `Option` arrives as Meta (`^[`), `Ctrl` and `Esc` go to the terminal, and `⌘K` does not reach it.
+
+## T1-7 Copy and paste
+
+1. Run `echo copy-me`, double-click `copy-me` in the output, press `⌘C`, and paste it into another app.
+2. Copy `붙여넣기 test` in another app, then press `⌘V` at the prompt.
+
+Expected: the other app receives `copy-me`, and the prompt shows `붙여넣기 test`.
+
+## T1-8 Heavy output
+
+1. Run `yes`, wait three seconds, press `Ctrl-c`.
+2. Type `echo after` and press Enter.
+
+Expected: the output stops within about a second, and `echo after` runs right away.
+
+*Regression:* output used to queue without limit in the webview. After `Ctrl-c` the screen kept scrolling and typed commands did not run for more than ten seconds. Output now pauses once 256 KiB are unacknowledged (`MAX_UNACKED_BYTES` in `src-tauri/src/pty.rs`).
+
+## T1-9 Exit and restart
+
+1. Run `exit 7`.
+2. Press Enter.
+
+Expected: the terminal shows `[exited with code 7; press Enter to restart]`, and Enter starts a new shell with a prompt.

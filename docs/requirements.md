@@ -28,7 +28,7 @@ Tabs, split panes, scrollback search, keeping sessions across app restarts, them
 
 ### Verification
 
-This is GUI behavior, so it is not covered by CLI acceptance tests. The table above is the manual checklist. Parts that can be checked outside the GUI, such as spawning, writing to, reading from and resizing a PTY, get automated tests.
+This is GUI behavior, so it is not covered by CLI acceptance tests. [tests/manual/t1-terminal.md](../tests/manual/t1-terminal.md) has the steps to check each criterion by hand. Parts that can be checked outside the GUI, such as spawning, writing to, reading from and resizing a PTY, get automated tests.
 
 ## T2. Workspaces
 
@@ -101,4 +101,4 @@ Creating, adding to or removing workspaces in the app, agent status, several ter
 
 ### Verification
 
-GUI behavior, checked manually against the table above. Listing reuses `quas-core`, which T2's acceptance tests cover.
+GUI behavior, checked by hand with the steps in [tests/manual/t3-workspaces-app.md](../tests/manual/t3-workspaces-app.md). Listing reuses `quas-core`, which T2's acceptance tests cover.
