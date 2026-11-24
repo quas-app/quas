@@ -359,3 +359,40 @@ Choosing what a workspace starts with, agents added in settings, status for agen
 ### Verification
 
 `quas-core` unit tests check the agent list and the script that runs an agent. [tests/manual/f8-agent-tabs.md](../tests/manual/f8-agent-tabs.md) has the steps for the app.
+
+## F9. Input source per tab
+
+### Goal
+
+Type in each tab in its own language without switching input sources by hand: for example Korean to an agent and English in a shell.
+
+### Behavior
+
+macOS shares one input source across apps (or keeps one per window when set to), and the app is a single window, so the app switches the source itself when the shown tab changes:
+
+```
+  tab shown         input source         what the app does
+  ------------      ------------------   ----------------------------------------------
+  Claude Code       ABC                  first shown: selects English
+  ⌘T  Terminal      ABC                  first shown: selects English
+  user picks 2-Set  2-Set Korean
+  ⌃Tab Claude Code  ABC                  remembers 2-Set for Terminal, selects ABC
+  ⌃Tab Terminal     2-Set Korean         remembers ABC for Claude Code, selects 2-Set
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F9-1 | When the shown tab changes, by any of the ways in F3, F7 and F8, the input source in use is remembered for the tab left, and the source remembered for the tab shown is selected. |
+| F9-2 | A tab shown for the first time starts in English: the ASCII-capable input source macOS reports, such as ABC or U.S., and remembers it. |
+| F9-3 | Typing in a tab follows its source, including Korean composition as in F1-4. |
+| F9-4 | Another app changing the input source does not change what a tab remembers: when the window is left, the shown tab remembers the source in use, and when the window becomes active again, that source is selected. Memory lasts while the app runs; a closed tab forgets its source. |
+
+### Out of scope
+
+Remembering sources across app restarts, a default source per agent.
+
+### Verification
+
+[tests/manual/f9-input-source.md](../tests/manual/f9-input-source.md) has the steps.
