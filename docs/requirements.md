@@ -193,8 +193,83 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 
 ### Out of scope
 
-The command palette, adding repositories to or removing workspaces in the app, remembering recently used repositories, configuring the search directories in the app.
+The command palette, remembering recently used repositories, configuring the search directories in the app. Adding repositories and removing workspaces in the app are in F6.
 
 ### Verification
 
 `tests/acceptance/repos.sh` checks F5-1 against the `quas` binary, using only bash and git. [tests/manual/f5-new-workspace.md](../tests/manual/f5-new-workspace.md) has the steps for F5-2 to F5-5.
+
+## F6. Managing workspaces in the app
+
+### Goal
+
+Change and finish workspaces without leaving the app: add the repositories a task turned out to need, take out the ones it no longer needs, and remove a workspace when the work is done, without losing changes by accident.
+
+### Layout
+
+```
+ header of the selected workspace
++-------------------------------------------------------------------------+
+| retry        Add repositories ⌘⇧A   Remove repositories ⌘⇧⌫   Remove    |
+| api-server (retry)                                         workspace ⌘⌫ |
++-------------------------------------------------------------------------+
+
+ ⌘⇧⌫
++-------------------------------------+
+| Remove repositories from          x |
+| retry                               |
++-------------------------------------+
+| Their worktrees are removed. Each   |
+| branch stays, the workspace keeps   |
+| the rest.                           |
+|                                     |
+| [x] admin-web  retry  uncommitted   |
+| [ ] api-server retry                |
+| [x] docs-site  retry                |
+|                                     |
+| Uncommitted changes in admin-web    |
+| will be lost. Removing discards     |
+| them.                               |
++-------------------------------------+
+| ↑↓ space  [Cancel] [Remove and ...] |
++-------------------------------------+
+
+ ⌘⇧A                                        ⌘⌫
++-------------------------------------+     +-------------------------------------+
+| Add repositories to               x |     | Remove workspace                  x |
+| retry                               |     | retry                               |
++-------------------------------------+     +-------------------------------------+
+| Repositories                        |     | Its worktrees and directory are     |
+| [admin-web x] doc_                  |     | removed and its terminal is closed. |
++-------------------------------------+     | Each branch stays in its repository.|
+| > docs-site     ~/repos/docs-site   |     |                                     |
+|   (api-server is already in it)     |     | admin-web   retry  uncommitted ...  |
++-------------------------------------+     | api-server  retry                   |
+| Branch                              |     |                                     |
+| retry            <- shared branch   |     | Uncommitted changes in admin-web    |
++-------------------------------------+     | will be lost. Removing discards     |
+| ↑↓ ↵ ⌫          [Cancel] [Add]      |     | them.                               |
++-------------------------------------+     +-------------------------------------+
+                                            |  [Cancel] [Remove and discard ...]  |
+                                            +-------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F6-1 | The header of the selected workspace has "Add repositories" (`⌘⇧A`), "Remove repositories" (`⌘⇧⌫`) and "Remove workspace" (`⌘⌫`) buttons. |
+| F6-2 | `⌘⇧A` opens a dialog that picks repositories as in F5-3, without the ones already in the workspace. The branch defaults to the one the workspace's worktrees share; if they are on different branches, it must be given. Adding works as `quas add` and keeps the workspace's terminal running; the header shows the new repositories. Errors show as in F5-4. |
+| F6-3 | `⌘⌫` opens a confirmation that lists the workspace's repositories with their branches and says that each branch stays. Confirming removes the workspace as `quas rm` would, closes its terminal and selects another workspace as in F5-5. |
+| F6-4 | When repositories have uncommitted changes, including untracked files, the confirmation marks them, warns that the changes will be lost, and the button reads "Remove and discard changes". Changes made after the dialog opened are never discarded unseen: the first attempt finds them, the dialog shows them, and only a second confirmation discards them. |
+| F6-5 | The dialogs of F5 and F6 share their keys: `esc`, the Cancel button or the close button closes without changing anything, `⌘↵` or the primary button confirms, Tab stays inside the dialog, and nothing can be edited while the action runs, which shows progress without freezing the window. |
+| F6-6 | `quas rm <name> <repo>...` removes only the named repositories' worktrees from the workspace and keeps its other repositories and every branch. It refuses, changing nothing, when one of them has uncommitted changes unless `--force` is given, when a name is not one of the workspace's repositories, and when it would remove every repository. |
+| F6-7 | `⌘⇧⌫` opens a dialog listing the workspace's repositories with their branches. `↑` `↓` and Space, or clicks, choose the ones to remove. Chosen repositories with uncommitted changes are warned about as in F6-4, including changes made after the dialog opened, and choosing every repository is refused with a pointer to `⌘⌫`. Confirming works as F6-6 and keeps the workspace's terminal running; the header shows the remaining repositories. |
+
+### Out of scope
+
+The command palette, deleting branches, recovering removed workspaces.
+
+### Verification
+
+Adding and removing reuse `quas-core`, which F2's acceptance tests cover. `tests/acceptance/workspaces.sh` also checks F6-6. [tests/manual/f6-manage-workspaces.md](../tests/manual/f6-manage-workspaces.md) has the steps for the app.
