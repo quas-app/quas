@@ -1167,6 +1167,13 @@
     align-self: center;
   }
 
+  /* Without tabs before them, nothing needs setting apart. */
+  .new-tabs:first-child {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+
   .new-tab {
     width: auto;
     gap: 6px;
