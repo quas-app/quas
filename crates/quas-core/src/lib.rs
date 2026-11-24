@@ -17,18 +17,42 @@ use serde::Serialize;
 /// Environment variable that overrides the directory holding all workspaces.
 pub const WORKSPACES_DIR_ENV: &str = "QUAS_WORKSPACES_DIR";
 
+/// What an error is about, so a caller can point at the input to fix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ErrorKind {
+    /// The workspace name breaks the naming rule or is taken.
+    Name,
+    /// Git does not accept the branch name.
+    Branch,
+    /// One of the given repositories cannot be used.
+    Repository,
+    Other,
+}
+
 #[derive(Debug)]
-pub struct Error(String);
+pub struct Error {
+    kind: ErrorKind,
+    message: String,
+}
 
 impl Error {
     pub(crate) fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self::of(ErrorKind::Other, message)
+    }
+
+    pub(crate) fn of(kind: ErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+
+    pub fn kind(&self) -> ErrorKind {
+        self.kind
     }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
@@ -82,11 +106,8 @@ impl Workspaces {
     /// Creates a workspace with a worktree of each repository on `branch`,
     /// which defaults to the workspace name. On failure nothing is left behind.
     pub fn create(&self, name: &str, repos: &[PathBuf], branch: Option<&str>) -> Result<Workspace> {
-        validate_name(name)?;
+        self.check_new_name(name)?;
         let dir = self.root.join(name);
-        if dir.exists() {
-            return Err(Error::new(format!("workspace {name} already exists at {}", dir.display())));
-        }
         let repos = resolve_repos(repos, &[])?;
         let branch = branch.unwrap_or(name);
         validate_branch(&repos[0].path, branch)?;
@@ -96,6 +117,20 @@ impl Workspaces {
             return Err(error);
         }
         self.get(name)
+    }
+
+    /// Checks that `name` can name a new workspace: it follows the naming
+    /// rule and no workspace has it yet.
+    pub fn check_new_name(&self, name: &str) -> Result<()> {
+        validate_name(name)?;
+        let dir = self.root.join(name);
+        if dir.exists() {
+            return Err(Error::of(
+                ErrorKind::Name,
+                format!("workspace {name} already exists at {}", dir.display()),
+            ));
+        }
+        Ok(())
     }
 
     /// Adds worktrees of more repositories to an existing workspace, on
@@ -207,7 +242,7 @@ pub fn validate_name(name: &str) -> Result<()> {
     if valid {
         Ok(())
     } else {
-        Err(Error::new(format!(
+        Err(Error::of(ErrorKind::Name, format!(
             "invalid workspace name {name:?}: use lowercase letters, digits, '-', '_' and '.', starting with a letter or digit"
         )))
     }
@@ -218,7 +253,7 @@ fn validate_branch(repo: &Path, branch: &str) -> Result<()> {
     if git::succeeds(repo, ["check-ref-format", "--branch", branch]) {
         Ok(())
     } else {
-        Err(Error::new(format!("invalid branch name {branch:?}")))
+        Err(Error::of(ErrorKind::Branch, format!("invalid branch name {branch:?}")))
     }
 }
 
@@ -247,22 +282,25 @@ struct SourceRepo {
 /// worktree directory names are unique, before anything is changed.
 fn resolve_repos(paths: &[PathBuf], taken: &[&str]) -> Result<Vec<SourceRepo>> {
     if paths.is_empty() {
-        return Err(Error::new("no repositories given"));
+        return Err(Error::of(ErrorKind::Repository, "no repositories given"));
     }
     let mut repos: Vec<SourceRepo> = Vec::new();
     for path in paths {
         if !path.is_dir() {
-            return Err(Error::new(format!("{} is not a directory", path.display())));
+            return Err(Error::of(ErrorKind::Repository, format!("{} is not a directory", path.display())));
         }
         let top = git::run(path, ["rev-parse", "--show-toplevel"])
-            .map_err(|_| Error::new(format!("{} is not inside a git repository", path.display())))?;
+            .map_err(|_| Error::of(ErrorKind::Repository, format!("{} is not inside a git repository", path.display())))?;
         let top = PathBuf::from(top);
         let name = top
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
-            .ok_or_else(|| Error::new(format!("cannot name a worktree for {}", top.display())))?;
+            .ok_or_else(|| Error::of(ErrorKind::Repository, format!("cannot name a worktree for {}", top.display())))?;
         if taken.contains(&name.as_str()) || repos.iter().any(|repo| repo.name == name) {
-            return Err(Error::new(format!("a repository named {name} is already in the workspace")));
+            return Err(Error::of(
+                ErrorKind::Repository,
+                format!("a repository named {name} is already in the workspace"),
+            ));
         }
         repos.push(SourceRepo { name, path: top });
     }
@@ -371,6 +409,20 @@ mod tests {
         for name in ["webhook-retry", "v2", "a.b_c-d", "0day"] {
             assert!(validate_name(name).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn name_errors_say_they_are_about_the_name() {
+        assert_eq!(validate_name("Bad Name").unwrap_err().kind(), ErrorKind::Name);
+    }
+
+    #[test]
+    fn an_existing_workspace_is_a_name_error() {
+        let root = std::env::temp_dir().join(format!("quas-name-test-{}", std::process::id()));
+        fs::create_dir_all(root.join("taken")).unwrap();
+        let kind = Workspaces::new(&root).check_new_name("taken").unwrap_err().kind();
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(kind, ErrorKind::Name);
     }
 
     #[test]

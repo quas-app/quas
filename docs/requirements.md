@@ -161,7 +161,7 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 ```
 +---------------------+---------------------------------------------------+
 | Quas                |   +-------------------------------------------+   |
-|                     |   | New workspace                             |   |  <- name
+|                     |   | New workspace                           x |   |  <- name, close
 |   webhook-retry  1  |   | login-fix                                 |   |
 |                     |   +-------------------------------------------+   |
 | New workspace  ⌘N   |   | Branch                                    |   |  <- empty: the name
@@ -173,7 +173,8 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 |                     |   | > shared-schema      ~/repos/acme/shared- |   |  <- fuzzy matches,
 |                     |   |   schema-docs        ~/repos/acme/schema- |   |     matched letters
 |                     |   +-------------------------------------------+   |     highlighted
-|                     |   | ↑↓ move  ↵ add  ⌫ remove last  esc  ⌘↵    |   |
+|                     |   | ↑↓ move  ↵ add  ⌫     [Cancel] [Create]   |   |  <- buttons show
+|                     |   |                       esc      ⌘↵         |   |     their keys
 |                     |   +-------------------------------------------+   |
 +---------------------+---------------------------------------------------+
 
@@ -185,9 +186,9 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 | ID | Criterion |
 |---|---|
 | F5-1 | `quas repos` lists every git repository up to three directory levels below each directory in `$QUAS_REPO_ROOTS` (separated by `:`), or below `~/repos` when it is unset, sorted by name ignoring case. It does not look inside repositories, hidden directories or dependency directories such as `node_modules`, leaves out linked worktrees and anything inside the workspaces directory, and ignores missing directories. `--json` prints the shape in [formats/repositories.md](formats/repositories.md). |
-| F5-2 | `⌘N` or the sidebar's "New workspace" opens a dialog with the name, the branch and the repository search, with the name focused. The branch defaults to the name. |
-| F5-3 | Typing in the search lists the repositories from F5-1 whose names contain the typed letters in order, best matches first, with the matched letters highlighted. `↑` and `↓` move through them, `↵` adds the highlighted one, and Backspace in an empty search removes the last one added. Added repositories show as chips that remove themselves when clicked. |
-| F5-4 | `⌘↵` creates the workspace as `quas new` would, selects it and focuses its terminal. If creating fails, the dialog stays open and shows the reason. `esc` closes it without creating anything and returns focus to the selected terminal, if any. |
+| F5-2 | `⌘N` or the sidebar's "New workspace" opens a dialog with the name, the branch and the repository search, with the name focused. The branch defaults to the name. The name is checked as it is typed, against the naming rule and the existing workspaces, and a problem shows under it. |
+| F5-3 | Typing in the search lists the repositories from F5-1 whose names contain the typed letters in order, best matches first, with the matched letters highlighted. `↑` and `↓` move through them, `↵` adds the highlighted one, and Backspace in an empty search removes the last one added. Added repositories show as chips that remove themselves when clicked. The arrow keys move through the list wherever focus is in the dialog, the list scrolls to keep the highlighted repository visible, and Tab cycles through the name, the branch and the search without leaving the dialog. |
+| F5-4 | `⌘↵` or the Create button creates the workspace as `quas new` would, selects it and focuses its terminal. While it works, which can take seconds because each repository is fetched, the window stays responsive and the dialog shows progress and accepts no edits. If creating fails, the dialog stays open, shows the reason under the input it is about (the name, the branch or the repositories) and moves focus there. `esc`, the Cancel button or the close button closes it without creating anything and returns focus to the selected terminal, if any. |
 | F5-5 | Without workspaces the window shows a message pointing to `⌘N`. When the selected workspace disappears, the first remaining one is selected, or the message is shown. |
 
 ### Out of scope

@@ -25,9 +25,13 @@ Expected: the main area reads "No workspaces yet. Press ⌘N to create one from 
 
 Expected: the dialog shows the name, the branch and the repositories, with the cursor in the name. The branch's placeholder reads "same as the name", and the list shows all three repositories.
 
+2. Type `Retry`, then replace it with `retry`.
+
+Expected: while the name is `Retry`, the invalid name message shows under it; it disappears once the name is `retry`. With a workspace named `retry` already present, the message says it already exists instead.
+
 ## F5-3 Choosing repositories
 
-1. Type `retry`, press Tab twice to reach the search.
+1. With the name `retry`, press Tab twice to reach the search.
 2. Type `adm`.
 3. Press `↵`, type `srv`, press `↵`.
 4. Type `s`, then press Backspace twice.
@@ -39,6 +43,16 @@ Expected:
 - After step 4, the first Backspace clears `s` and the second removes the `api-server` chip.
 - Clicking a chip removes it.
 
+Then, with all three repositories in the list (remove the chips first):
+
+5. Click a repository, then press `↑` and `↓`.
+6. Press Tab several times, then Shift-Tab.
+
+Expected:
+
+- In step 5 the highlight moves and the cursor returns to the search; the list does not just scroll. With more repositories than fit, the list scrolls to keep the highlight visible.
+- In step 6 focus cycles name, branch, repositories, name, and back with Shift-Tab, never leaving the dialog.
+
 ## F5-4 Creating and cancelling
 
 1. With `retry` and at least one repository chosen, press `⌘↵`.
@@ -48,9 +62,10 @@ Expected:
 
 Expected:
 
-- After step 1, `retry ⌘1` is selected in the sidebar and its terminal has focus. Step 2 prints the workspace directory, the chosen repositories, and the branch `retry`.
-- After step 3 the dialog stays open and shows that the name is invalid. No workspace is created.
-- After step 4 the dialog is closed and `echo back` goes into `retry`'s terminal.
+- During step 1 the Create button reads "Creating…", a spinner says the worktrees are being created, and the sidebar still responds to the mouse. Then `retry ⌘1` is selected in the sidebar and its terminal has focus. Step 2 prints the workspace directory, the chosen repositories, and the branch `retry`.
+- After step 3 the dialog stays open, the message that the name is invalid appears under the name, and the cursor is in the name. No workspace is created.
+- Pressing `⌘↵` with a valid name and no repositories shows "Choose at least one repository." under the repositories and puts the cursor in the search.
+- After step 4 the dialog is closed and `echo back` goes into `retry`'s terminal. The Cancel button and the × in the corner close it the same way.
 
 ## F5-5 When the selected workspace disappears
 

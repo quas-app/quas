@@ -15,7 +15,7 @@ use agent::HookSocket;
 use pty::PtySession;
 use quas_core::repos::{self, Repo};
 use quas_core::hooks;
-use quas_core::{Workspace, Workspaces};
+use quas_core::{ErrorKind, Workspace, Workspaces};
 
 #[derive(Default)]
 struct Terminals {
@@ -98,38 +98,82 @@ fn terminal_ack(terminals: State<Terminals>, id: u32, bytes: usize) {
     }
 }
 
+// Commands that touch git or the file system are `async` and run their work
+// on a blocking thread. Tauri runs other commands on the main thread, where
+// slow work such as `git fetch` would freeze the window.
+
+/// Runs `work` off the main thread.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .expect("blocking command panicked")
+}
+
 /// All workspaces, as `quas list` shows them.
 #[tauri::command]
-fn workspaces_list() -> Result<Vec<Workspace>, String> {
-    Workspaces::from_env()
-        .and_then(|workspaces| workspaces.list())
-        .map_err(|error| error.to_string())
+async fn workspaces_list() -> Result<Vec<Workspace>, String> {
+    blocking(|| {
+        Workspaces::from_env()
+            .and_then(|workspaces| workspaces.list())
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// The repositories a workspace can be made from, as `quas repos` lists them.
 #[tauri::command]
-fn repos_list() -> Result<Vec<Repo>, String> {
-    let workspaces = Workspaces::from_env().map_err(|error| error.to_string())?;
-    let roots = repos::roots_from_env().map_err(|error| error.to_string())?;
-    Ok(repos::discover(&roots, Some(workspaces.root())))
+async fn repos_list() -> Result<Vec<Repo>, String> {
+    blocking(|| {
+        let workspaces = Workspaces::from_env().map_err(|error| error.to_string())?;
+        let roots = repos::roots_from_env().map_err(|error| error.to_string())?;
+        Ok(repos::discover(&roots, Some(workspaces.root())))
+    })
+    .await
+}
+
+/// A failure the page can show next to the input it is about.
+#[derive(Serialize)]
+struct CreateError {
+    kind: ErrorKind,
+    message: String,
 }
 
 /// Creates a workspace like `quas new`.
 #[tauri::command]
-fn workspace_create(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, String> {
-    let repos: Vec<std::path::PathBuf> = repos.into_iter().map(Into::into).collect();
-    let branch = branch.filter(|branch| !branch.trim().is_empty());
-    Workspaces::from_env()
-        .and_then(|workspaces| workspaces.create(&name, &repos, branch.as_deref()))
-        .map_err(|error| error.to_string())
+async fn workspace_create(name: String, repos: Vec<String>, branch: Option<String>) -> Result<Workspace, CreateError> {
+    blocking(move || {
+        let repos: Vec<std::path::PathBuf> = repos.into_iter().map(Into::into).collect();
+        let branch = branch.filter(|branch| !branch.trim().is_empty());
+        Workspaces::from_env()
+            .and_then(|workspaces| workspaces.create(&name, &repos, branch.as_deref()))
+            .map_err(|error| CreateError {
+                kind: error.kind(),
+                message: error.to_string(),
+            })
+    })
+    .await
+}
+
+/// Why `name` cannot name a new workspace, or nothing when it can.
+#[tauri::command]
+async fn workspace_name_problem(name: String) -> Option<String> {
+    blocking(move || {
+        // A setup error is no problem with the name; creating reports it.
+        let workspaces = Workspaces::from_env().ok()?;
+        workspaces.check_new_name(&name).err().map(|error| error.to_string())
+    })
+    .await
 }
 
 /// Whether the agent status hooks are in Claude Code's user settings.
 #[tauri::command]
-fn agent_hooks_installed() -> Result<bool, String> {
-    hooks::settings_path()
-        .and_then(|settings| hooks::is_installed(&settings))
-        .map_err(|error| error.to_string())
+async fn agent_hooks_installed() -> Result<bool, String> {
+    blocking(|| {
+        hooks::settings_path()
+            .and_then(|settings| hooks::is_installed(&settings))
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 fn login_shell(cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> CommandBuilder {
@@ -178,6 +222,7 @@ pub fn run() {
             workspaces_list,
             repos_list,
             workspace_create,
+            workspace_name_problem,
             agent_hooks_installed
         ])
         .build(tauri::generate_context!())

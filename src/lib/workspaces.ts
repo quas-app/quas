@@ -33,9 +33,22 @@ export function listRepos(): Promise<Repo[]> {
   return invoke<Repo[]>("repos_list");
 }
 
-/** Creates a workspace like `quas new`; rejects with the reason on failure. */
-export function createWorkspace(name: string, repos: string[], branch: string): Promise<Workspace> {
-  return invoke<Workspace>("workspace_create", { name, repos, branch: branch || null });
+/** Why creating a workspace failed, and which input it is about. */
+export type CreateError = { kind: "name" | "branch" | "repository" | "other"; message: string };
+
+/** Creates a workspace like `quas new`; rejects with a {@link CreateError}. */
+export async function createWorkspace(name: string, repos: string[], branch: string): Promise<Workspace> {
+  try {
+    return await invoke<Workspace>("workspace_create", { name, repos, branch: branch || null });
+  } catch (cause) {
+    const error = cause as Partial<CreateError>;
+    throw (error?.kind && error.message ? error : { kind: "other", message: String(cause) }) as CreateError;
+  }
+}
+
+/** Why `name` cannot name a new workspace, or null when it can. */
+export function workspaceNameProblem(name: string): Promise<string | null> {
+  return invoke<string | null>("workspace_name_problem", { name });
 }
 
 export function entryKey(name: string): string {
