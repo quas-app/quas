@@ -1,0 +1,35 @@
+# Backlog
+
+Work that has been asked for or deferred, roughly in the order it may be picked up. Each item becomes a feature in [requirements](requirements.md) when it is built.
+
+## Starting workspaces
+
+- **Choose what a workspace starts with.** Workspaces will first always start with a Claude Code tab. Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
+- **Agents beyond the built-in ones.** Let users add agents with a name and a command in a settings file.
+
+## Keyboard
+
+- **Command palette (`⌘K`).** Find and run every action by name: new workspace, add or remove repositories, remove the workspace, go to a workspace or tab.
+- **Jump to the next workspace that needs input.**
+
+## Agent status
+
+- **Desktop notifications** when an agent needs input.
+- **Install the hooks from the app**, instead of pointing to `quas hook install`.
+
+## Settings
+
+- **Repository search directories in the app.** An app started from Finder or the Dock does not see `QUAS_REPO_ROOTS`.
+
+## Quality
+
+- **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
+- **Unit tests for front-end logic** such as fuzzy matching and shortcut matching.
+- **Replace the default Tauri icons** before a public release.
+
+## Later
+
+- Diff view per repository.
+- PR status and tracking issues per workspace.
+- Keeping tabs and their programs across app restarts.
+- Split panes.

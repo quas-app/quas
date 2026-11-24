@@ -19,10 +19,10 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 | F1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
 | F1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
 | F1-5 | Resizing the window changes the terminal's rows and columns, and the running program redraws at the new size. |
-| F1-6 | `Ctrl`, `Option` and `Esc` combinations all go to the terminal. `Cmd` combinations go to the app. Key ownership follows [ADR 0002](decisions/0002-keyboard-ownership.md). |
+| F1-6 | `Ctrl`, `Option` and `Esc` combinations all go to the terminal, except `⌃Tab` and `⌃⇧Tab` since [F7](#f7-tabs). `Cmd` combinations go to the app. Key ownership follows [ADR 0002](decisions/0002-keyboard-ownership.md). |
 | F1-7 | `⌘C` copies the selected text, and `⌘V` pastes the clipboard into the terminal. |
 | F1-8 | Heavy output such as `yes \| head -n 1000000` does not freeze the app, and `Ctrl-C` stops it immediately. |
-| F1-9 | When the shell exits, the terminal shows its exit code, and pressing `Enter` starts a new shell. |
+| F1-9 | When the shell exits, its terminal closes. (Until [F7](#f7-tabs) it showed the exit code and restarted the shell on `Enter`; with tabs, the tab closes.) |
 
 ### Out of scope
 
@@ -139,7 +139,7 @@ See at a glance which workspace's agent is working, which one waits for you, and
 | F4-3 | Outside a Quas terminal the installed hooks do nothing: they start no `quas` process and print nothing. |
 | F4-4 | `quas hook` reads a hook event on stdin and, inside a Quas terminal, sends one message to the app's socket in the shape in [formats/agent-hooks.md](formats/agent-hooks.md). It sends nothing for input that is not a hook event, and always exits with status 0, also when the app is gone. |
 | F4-5 | Every Quas terminal has `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` set. Only the user can open the socket. |
-| F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. |
+| F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. With tabs, status is per tab ([F7-6](#f7-tabs)). |
 | F4-7 | While the hooks are not installed, the sidebar shows a hint to run `quas hook install`. |
 
 ### Out of scope
@@ -273,3 +273,48 @@ The command palette, deleting branches, recovering removed workspaces.
 ### Verification
 
 Adding and removing reuse `quas-core`, which F2's acceptance tests cover. `tests/acceptance/workspaces.sh` also checks F6-6. [tests/manual/f6-manage-workspaces.md](../tests/manual/f6-manage-workspaces.md) has the steps for the app.
+
+## F7. Tabs
+
+### Goal
+
+Keep several programs at hand in one workspace, such as an agent, a shell for git and a dev server, and move between them without the mouse. Moving back and forth between the two tabs in use is a single key press.
+
+### Layout
+
+```
++-------------------------------------------------------------------------+
+| retry                Add repositories ⌘⇧A   Remove repositories ⌘⇧⌫ ... |
+| api-server (retry)                                                      |
++-------------------------------------------------------------------------+
+|  * Terminal x   Terminal 2 x  [Terminal 3 x]   + ⌘T                     |  <- tab bar: status dot,
++-------------------------------------------------------------------------+     title, close; the
+| ~/quas/workspaces/retry %                                               |     active tab underlined
+|                                                                         |
++-------------------------------------------------------------------------+
+
+ ⌃Tab, most recently used first:      recent: [Terminal 3, Terminal 2, Terminal]
+   one press, release ⌃            -> Terminal 2   recent: [Terminal 2, Terminal 3, Terminal]
+   one press again, release ⌃      -> Terminal 3   (the last two alternate)
+   two presses holding ⌃           -> Terminal     (further back)
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F7-1 | Each workspace has tabs, each a terminal in the workspace directory, shown in a tab bar under the header with the active tab marked. Selecting a workspace for the first time opens one tab. |
+| F7-2 | `⌘T` opens a terminal tab and makes it active. `⌘W`, or the tab's close button, closes the active tab and ends its program, and a neighboring tab becomes active. `⌘W` never closes the window. |
+| F7-3 | When a tab's program exits, the tab closes. With no tabs left, the workspace shows a message pointing to `⌘T`. |
+| F7-4 | `⌘⇧]` and `⌘⇧[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. |
+| F7-5 | `⌃Tab` moves through the tabs in the order they were last used, most recent first, while `⌃` is held: one press goes to the previously used tab, each further press goes one further back, and releasing `⌃` makes the tab reached the most recently used. So single presses alternate between the last two tabs. `⌃⇧Tab` goes the other way. Neither key reaches the terminal. |
+| F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. |
+| F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
+
+### Out of scope
+
+Renaming or reordering tabs, split panes, keeping tabs across app restarts, choosing what a tab starts with (see the [backlog](backlog.md)).
+
+### Verification
+
+GUI behavior, checked by hand with the steps in [tests/manual/f7-tabs.md](../tests/manual/f7-tabs.md).
