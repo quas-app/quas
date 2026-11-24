@@ -106,3 +106,48 @@ Home is temporary. It gives the app a terminal when there are no workspaces and 
 ### Verification
 
 GUI behavior, checked by hand with the steps in [tests/manual/f3-workspaces-app.md](../tests/manual/f3-workspaces-app.md). Listing reuses `quas-core`, which F2's acceptance tests cover.
+
+## F4. Agent status
+
+### Goal
+
+See at a glance which workspace's agent is working, which one waits for you, and which one has finished, without switching to each terminal. Status comes from Claude Code hooks ([ADR 0006](decisions/0006-hooks-in-user-settings.md)); the names and messages involved are in [formats/agent-hooks.md](formats/agent-hooks.md).
+
+### Layout
+
+```
++---------------------+---------------------------------------------------+
+| Quas                | webhook-retry  Needs input                        |  <- status label
+|                     | api-server (webhook-retry)  admin-web (webhook-   |     beside the name
+|     Home         0  | retry)                                            |
+|   * webhook-retry 1 +---------------------------------------------------+
+|   * billing-export 2| ...                                               |
+|   o search-reindex 3|                                                   |
+|                     |    * blue: working     * amber: needs input       |
+|                     |    o hollow: done      (none): no agent session   |
+| Agent status is off.|                                                   |
+| Run quas hook       |  <- hint, only while the hooks are not installed  |
+| install to turn it  |                                                   |
+| on.                 |                                                   |
++---------------------+---------------------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F4-1 | `quas hook install` adds one hook for each event in [formats/agent-hooks.md](formats/agent-hooks.md) to Claude Code's user settings, `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`, keeping every other setting and hook. Running it again from the same binary changes nothing; from another path it replaces Quas's hooks instead of adding more. If the file is not valid JSON, it fails and leaves the file untouched. |
+| F4-2 | `quas hook uninstall` removes only the hooks Quas added. `quas hook status` tells whether they are installed. |
+| F4-3 | Outside a Quas terminal the installed hooks do nothing: they start no `quas` process and print nothing. |
+| F4-4 | `quas hook` reads a hook event on stdin and, inside a Quas terminal, sends one message to the app's socket in the shape in [formats/agent-hooks.md](formats/agent-hooks.md). It sends nothing for input that is not a hook event, and always exits with status 0, also when the app is gone. |
+| F4-5 | Every Quas terminal has `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` set. Only the user can open the socket. |
+| F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. |
+| F4-7 | While the hooks are not installed, the sidebar shows a hint to run `quas hook install`. |
+
+### Out of scope
+
+Desktop notifications, a shortcut to jump to the next entry that needs input, agents other than Claude Code, several agents per terminal.
+
+### Verification
+
+`tests/acceptance/hooks.sh` checks F4-1 to F4-4 against the `quas` binary, using only bash, grep, sed and nc. [tests/manual/f4-agent-status.md](../tests/manual/f4-agent-status.md) has the steps for F4-5 to F4-7.
