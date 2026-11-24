@@ -40,3 +40,12 @@ export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selecte
   if (event.key === "ArrowDown") return entries[Math.min(index + 1, entries.length - 1)];
   return undefined;
 }
+
+/** Agent status as the backend reports it (docs/formats/agent-hooks.md). */
+export type AgentStatus = "working" | "needs-input" | "done" | "none";
+
+export const STATUS_LABELS: Record<Exclude<AgentStatus, "none">, string> = {
+  working: "Working",
+  "needs-input": "Needs input",
+  done: "Done",
+};

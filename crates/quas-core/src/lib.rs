@@ -4,6 +4,7 @@
 //! There is no state file. The directory layout is the state, described in
 //! `docs/formats/workspace-layout.md`.
 
+pub mod hooks;
 mod git;
 
 use std::fmt;
@@ -19,7 +20,7 @@ pub const WORKSPACES_DIR_ENV: &str = "QUAS_WORKSPACES_DIR";
 pub struct Error(String);
 
 impl Error {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }
 }

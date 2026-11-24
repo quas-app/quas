@@ -1,7 +1,16 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import { mountTerminal, type TerminalHandle } from "$lib/terminal";
-  import { HOME, entryForShortcut, listEntries, type Entry } from "$lib/workspaces";
+  import {
+    HOME,
+    STATUS_LABELS,
+    entryForShortcut,
+    listEntries,
+    type AgentStatus,
+    type Entry,
+  } from "$lib/workspaces";
 
   let entries = $state<Entry[]>([HOME]);
   let selected = $state(HOME.key);
@@ -12,6 +21,18 @@
   const terminals = new Map<string, { element: HTMLDivElement; handle: TerminalHandle }>();
 
   const current = $derived(entries.find((entry) => entry.key === selected) ?? HOME);
+
+  // Agent status per entry, from the hooks of the agent in its terminal.
+  let statuses = $state<Record<string, AgentStatus>>({});
+  // Which entry each running shell belongs to, by backend terminal id.
+  const shells = new Map<number, string>();
+  let hooksInstalled = $state(true);
+
+  function onShell(key: string, id: number | null) {
+    for (const [shell, owner] of shells) if (owner === key) shells.delete(shell);
+    if (id === null) delete statuses[key];
+    else shells.set(id, key);
+  }
 
   async function select(entry: Entry) {
     selected = entry.key;
@@ -24,13 +45,19 @@
       const element = document.createElement("div");
       element.className = "pane";
       host.append(element);
-      terminal = { element, handle: mountTerminal(element, entry.cwd) };
+      const key = entry.key;
+      terminal = { element, handle: mountTerminal(element, entry.cwd, (id) => onShell(key, id)) };
       terminals.set(entry.key, terminal);
     }
     terminal.handle.focus();
   }
 
   async function refresh() {
+    try {
+      hooksInstalled = await invoke<boolean>("agent_hooks_installed");
+    } catch {
+      hooksInstalled = false;
+    }
     try {
       entries = await listEntries();
       error = null;
@@ -44,6 +71,7 @@
         terminal.handle.dispose();
         terminal.element.remove();
         terminals.delete(key);
+        onShell(key, null);
       }
     }
     if (!keys.has(selected)) await select(HOME);
@@ -70,7 +98,14 @@
 
   onMount(() => {
     refresh().then(() => select(current));
+    const stopListening = listen<{ terminal: number; status: AgentStatus }>("agent-status", ({ payload }) => {
+      const key = shells.get(payload.terminal);
+      if (!key) return;
+      if (payload.status === "none") delete statuses[key];
+      else statuses[key] = payload.status;
+    });
     return () => {
+      stopListening.then((stop) => stop());
       for (const terminal of terminals.values()) terminal.handle.dispose();
     };
   });
@@ -85,18 +120,32 @@
       {#each entries as entry, index (entry.key)}
         <li>
           <button class:selected={entry.key === selected} onclick={() => select(entry)}>
+            <span class="status {statuses[entry.key] ?? 'none'}" aria-hidden="true"></span>
             <span class="name">{entry.name}</span>
+            {#if statuses[entry.key]}
+              <span class="visually-hidden">{STATUS_LABELS[statuses[entry.key] as keyof typeof STATUS_LABELS]}</span>
+            {/if}
             {#if index <= 9}<kbd>⌘{index}</kbd>{/if}
           </button>
         </li>
       {/each}
     </ul>
     {#if error}<p class="error">{error}</p>{/if}
+    {#if !hooksInstalled}
+      <p class="hint">Agent status is off. Run <code>quas hook install</code> to turn it on.</p>
+    {/if}
   </nav>
 
   <main>
     <header>
-      <h1>{current.name}</h1>
+      <h1>
+        {current.name}
+        {#if statuses[current.key]}
+          <span class="label {statuses[current.key]}">
+            {STATUS_LABELS[statuses[current.key] as keyof typeof STATUS_LABELS]}
+          </span>
+        {/if}
+      </h1>
       {#if current.workspace}
         <p class="repos">
           {#each current.workspace.repos as repo (repo.name)}
@@ -186,6 +235,61 @@
     font-family: Menlo, monospace;
     font-size: 11px;
     color: #8c8c8c;
+  }
+
+  .status {
+    flex: 0 0 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .status.working {
+    background: #8ab4f8;
+  }
+
+  .status.needs-input {
+    background: #e3b341;
+  }
+
+  .status.done {
+    border: 1px solid #8c8c8c;
+    box-sizing: border-box;
+  }
+
+  .label {
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 400;
+    color: #8c8c8c;
+  }
+
+  .label.working {
+    color: #8ab4f8;
+  }
+
+  .label.needs-input {
+    color: #e3b341;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hint {
+    margin: auto 0 0;
+    padding: 0 8px;
+    color: #8c8c8c;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .hint code {
+    font-family: Menlo, monospace;
+    color: #e6e6e6;
   }
 
   .error {

@@ -76,9 +76,14 @@ export type TerminalHandle = {
 
 /**
  * Shows a terminal running the user's login shell inside `container`,
- * started in `cwd` or else the home directory.
+ * started in `cwd` or else the home directory. `onShell` receives the
+ * backend's terminal id when a shell starts, and null when it exits.
  */
-export function mountTerminal(container: HTMLElement, cwd?: string): TerminalHandle {
+export function mountTerminal(
+  container: HTMLElement,
+  cwd?: string,
+  onShell?: (id: number | null) => void,
+): TerminalHandle {
   const term = new Terminal({
     allowProposedApi: true,
     cursorBlink: true,
@@ -133,6 +138,7 @@ export function mountTerminal(container: HTMLElement, cwd?: string): TerminalHan
       } else {
         id = null;
         exited = true;
+        onShell?.(null);
         const code = message.exitCode ?? "unknown";
         term.write(`\r\n\x1b[2m[exited with code ${code}; press Enter to restart]\x1b[0m\r\n`);
       }
@@ -144,7 +150,11 @@ export function mountTerminal(container: HTMLElement, cwd?: string): TerminalHan
       channel,
     });
     // Disposed of while opening: no one else will close it.
-    if (disposed) invoke("terminal_close", { id });
+    if (disposed) {
+      invoke("terminal_close", { id });
+      return;
+    }
+    onShell?.(id);
   }
 
   term.onData((data) => {

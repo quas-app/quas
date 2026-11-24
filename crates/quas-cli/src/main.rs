@@ -1,6 +1,8 @@
-use std::path::PathBuf;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use quas_core::hooks;
 use quas_core::{Workspace, Workspaces};
 
 const USAGE: &str = "\
@@ -16,8 +18,13 @@ commands:
   list [--json]           list workspaces and their repositories
   path <name>             print a workspace's directory
   rm [--force] <name>     remove a workspace's worktrees (branches are kept)
+  hook install            add agent status hooks to Claude Code's user settings
+  hook uninstall          remove them again
+  hook status             tell whether they are installed
 
-Workspaces live in $QUAS_WORKSPACES_DIR, or ~/quas/workspaces when it is unset.";
+Workspaces live in $QUAS_WORKSPACES_DIR, or ~/quas/workspaces when it is unset.
+Claude Code's settings are $CLAUDE_CONFIG_DIR/settings.json, or
+~/.claude/settings.json.";
 
 enum Failure {
     Usage(String),
@@ -44,6 +51,9 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> Result<(), Failure> {
     let (command, rest) = args.split_first().ok_or_else(|| Failure::Usage(String::new()))?;
+    if command == "hook" {
+        return hook(rest);
+    }
     let workspaces = Workspaces::from_env().map_err(error)?;
     match command.as_str() {
         "new" | "add" => {
@@ -99,6 +109,42 @@ fn run(args: &[String]) -> Result<(), Failure> {
             Ok(())
         }
         other => Err(Failure::Usage(format!("unknown command {other}"))),
+    }
+}
+
+/// `quas hook` alone is what the installed hooks run: it forwards the event on
+/// stdin to the app and always succeeds, so it can never disturb the agent.
+fn hook(args: &[String]) -> Result<(), Failure> {
+    let Some(action) = args.first() else {
+        let mut input = String::new();
+        let _ = std::io::stdin().take(1 << 20).read_to_string(&mut input);
+        let socket = std::env::var_os(hooks::SOCKET_ENV).filter(|value| !value.is_empty());
+        let terminal = std::env::var(hooks::TERMINAL_ENV).ok().filter(|value| !value.is_empty());
+        let _ = hooks::forward(&input, socket.as_deref().map(Path::new), terminal.as_deref());
+        return Ok(());
+    };
+    if args.len() > 1 {
+        return Err(Failure::Usage(format!("hook {action} takes no arguments")));
+    }
+    let settings = hooks::settings_path().map_err(error)?;
+    match action.as_str() {
+        "install" => {
+            let quas = std::env::current_exe().map_err(error)?;
+            let changed = hooks::install(&settings, &quas).map_err(error)?;
+            println!("{} {}", if changed { "installed in" } else { "already installed in" }, settings.display());
+            Ok(())
+        }
+        "uninstall" => {
+            let changed = hooks::uninstall(&settings).map_err(error)?;
+            println!("{} {}", if changed { "removed from" } else { "not installed in" }, settings.display());
+            Ok(())
+        }
+        "status" => {
+            let installed = hooks::is_installed(&settings).map_err(error)?;
+            println!("{} {}", if installed { "installed in" } else { "not installed in" }, settings.display());
+            Ok(())
+        }
+        other => Err(Failure::Usage(format!("unknown hook action {other}"))),
     }
 }
 

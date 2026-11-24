@@ -1,3 +1,4 @@
+mod agent;
 mod pty;
 
 use std::collections::HashMap;
@@ -10,7 +11,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, State};
 
+use agent::HookSocket;
 use pty::PtySession;
+use quas_core::hooks;
 use quas_core::{Workspace, Workspaces};
 
 #[derive(Default)]
@@ -34,6 +37,7 @@ struct ExitMessage {
 fn terminal_open(
     app: AppHandle,
     terminals: State<Terminals>,
+    socket: State<HookSocket>,
     cols: u16,
     rows: u16,
     cwd: Option<String>,
@@ -46,7 +50,7 @@ fn terminal_open(
     // `on_exit` remove it before it is inserted, or it would stay for good.
     let mut sessions = terminals.sessions.lock().unwrap();
     let session = PtySession::spawn(
-        login_shell(cwd),
+        login_shell(cwd, id, &socket.0),
         pty::size(cols, rows),
         move |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
@@ -101,7 +105,15 @@ fn workspaces_list() -> Result<Vec<Workspace>, String> {
         .map_err(|error| error.to_string())
 }
 
-fn login_shell(cwd: Option<String>) -> CommandBuilder {
+/// Whether the agent status hooks are in Claude Code's user settings.
+#[tauri::command]
+fn agent_hooks_installed() -> Result<bool, String> {
+    hooks::settings_path()
+        .and_then(|settings| hooks::is_installed(&settings))
+        .map_err(|error| error.to_string())
+}
+
+fn login_shell(cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> CommandBuilder {
     // The default program is the user's shell, started as a login shell so it
     // loads the same PATH as a regular terminal app even when Quas is launched
     // from Finder or the Dock.
@@ -109,6 +121,9 @@ fn login_shell(cwd: Option<String>) -> CommandBuilder {
     if let Some(dir) = cwd.map(Into::into).or_else(|| std::env::var_os("HOME")) {
         command.cwd(dir);
     }
+    // Agent hooks running in this terminal report here (agent.rs).
+    command.env(hooks::TERMINAL_ENV, terminal.to_string());
+    command.env(hooks::SOCKET_ENV, socket);
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
     if std::env::var_os("LANG").is_none() {
@@ -123,6 +138,11 @@ fn login_shell(cwd: Option<String>) -> CommandBuilder {
 pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
+        .setup(|app| {
+            let socket = agent::listen(app.handle().clone())?;
+            app.manage(HookSocket(socket));
+            Ok(())
+        })
         // A page that (re)loads starts its own terminals, so end the ones the
         // previous page left behind instead of leaking their shells.
         .on_page_load(|webview, payload| {
@@ -136,8 +156,14 @@ pub fn run() {
             terminal_resize,
             terminal_ack,
             terminal_close,
-            workspaces_list
+            workspaces_list,
+            agent_hooks_installed
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                agent::remove(&app.state::<HookSocket>().0);
+            }
+        });
 }
