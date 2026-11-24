@@ -2592,6 +2592,7 @@ dependencies = [
 name = "quas-app"
 version = "0.1.0"
 dependencies = [
+ "core-foundation",
  "portable-pty",
  "quas-core",
  "serde",

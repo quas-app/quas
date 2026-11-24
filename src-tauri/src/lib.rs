@@ -1,4 +1,5 @@
 mod agent;
+mod input_source;
 mod menu;
 mod pty;
 
@@ -284,6 +285,9 @@ pub fn run() {
             terminal_close,
             workspaces_list,
             agents_list,
+            input_source::input_source_current,
+            input_source::input_source_english,
+            input_source::input_source_select,
             repos_list,
             workspace_create,
             workspace_add,

@@ -78,7 +78,70 @@
   function show() {
     const active = tabsByEntry[selected]?.active;
     for (const [id, pane] of panes) pane.element.hidden = pane.entry !== selected || id !== active;
+    switchInputSource(active != null && panes.has(active) ? active : null);
     focusActive();
+  }
+
+  // Each tab keeps its keyboard input source (F9). macOS shares one across
+  // apps, not one per tab, so when the shown tab changes, the source in use is remembered
+  // for the tab being left and the one remembered for the new tab is
+  // selected. A tab shown for the first time starts in English.
+  const inputSources = new Map<number, string>();
+  let shownTab: number | null = null;
+  let sourceSwitch = Promise.resolve();
+
+  function switchInputSource(next: number | null) {
+    if (next === shownTab) return;
+    const left = shownTab;
+    shownTab = next;
+    // In the background the source belongs to the app in front. Leaving the
+    // window remembered the tab's, and coming back selects the shown one's.
+    if (!document.hasFocus()) return;
+    // Run switches in order, so fast tab changes cannot interleave them.
+    sourceSwitch = sourceSwitch.then(async () => {
+      try {
+        const current = await invoke<string | null>("input_source_current");
+        if (left !== null && panes.has(left) && current) inputSources.set(left, current);
+        if (next !== null) await selectSourceFor(next, current);
+      } catch {
+        // Without input source access, tabs simply share the source.
+      }
+    });
+  }
+
+  /** Selects the source remembered for `tab`, or English for a tab not shown before. */
+  async function selectSourceFor(tab: number, current: string | null) {
+    let wanted = inputSources.get(tab);
+    if (!wanted) {
+      wanted = (await invoke<string | null>("input_source_english")) ?? current ?? undefined;
+      if (!wanted) return;
+      inputSources.set(tab, wanted);
+    }
+    if (wanted !== current) await invoke("input_source_select", { id: wanted });
+  }
+
+  // Another app may change the input source while Quas is in the
+  // background. Remember the shown tab's source when the window is left, and
+  // select it again when the window comes back.
+  function rememberInputSourceOnLeave() {
+    const tab = shownTab;
+    if (tab === null) return;
+    sourceSwitch = sourceSwitch.then(async () => {
+      const current = await invoke<string | null>("input_source_current").catch(() => null);
+      if (current && panes.has(tab)) inputSources.set(tab, current);
+    });
+  }
+
+  function restoreInputSourceOnReturn() {
+    const tab = shownTab;
+    if (tab === null) return;
+    sourceSwitch = sourceSwitch.then(async () => {
+      try {
+        await selectSourceFor(tab, await invoke<string | null>("input_source_current"));
+      } catch {
+        // Without input source access, tabs simply share the source.
+      }
+    });
   }
 
   // Waits for the page to update first: a terminal cannot take focus while
@@ -142,6 +205,7 @@
     pane.handle.dispose();
     pane.element.remove();
     panes.delete(id);
+    inputSources.delete(id);
     for (const [shell, tab] of shells) if (tab === id) shells.delete(shell);
     const state = tabsByEntry[pane.entry];
     if (!state) return;
@@ -355,8 +419,14 @@
   }
 
   async function onFocus() {
+    restoreInputSourceOnReturn();
     await refresh();
     focusActive();
+  }
+
+  function onBlur() {
+    finishSwitch();
+    rememberInputSourceOnLeave();
   }
 
   onMount(() => {
@@ -387,7 +457,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={finishSwitch} />
+<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} />
 
 <div class="app" role="presentation" onmousedown={onMousedown}>
   <nav aria-label="Workspaces">
