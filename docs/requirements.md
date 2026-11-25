@@ -635,7 +635,7 @@ Move to the tab beside the current one with keys that sit comfortably under the 
 |---|---|
 | F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end, exactly as `⌘⇧]` and `⌘⇧[` do (F7): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
 | F15-2 | The keys work with any input source and are never sent to the terminal. |
-| F15-3 | With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
+| F15-3 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
 | F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌘⇧[` `⌘⇧]`, `⌃Tab`, or opening a new tab). |
 
 ### Out of scope
@@ -711,7 +711,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
 | F17-4 | `⌘⌥←` `⌘⌥→` `⌘⇧[` `⌘⇧]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
 | F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before, for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
-| F17-6 | With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
+| F17-6 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
 
 ### Out of scope
 
@@ -752,3 +752,42 @@ Keeping names across restarts, naming workspaces or panes, setting a title from 
 ### Verification
 
 `src/lib/tabs.test.ts` checks the naming rules. [tests/manual/f18-rename-tabs.md](../tests/manual/f18-rename-tabs.md) has the steps for the app.
+
+## F19. Key bar
+
+### Goal
+
+One place to look for the tab keys, instead of hints at the ends of the tab bars. A bar along the bottom of the workspace lists what the tab keys do right now, as lazygit or nano do, and hides once they are known. The sidebar keeps its own keys, so each area shows the keys that act on it.
+
+### Layout
+
+```
++-----------------------+-----------------------------------------------------+
+| Quas  width ⌘[ ⌘] ⌘\  | retry                              Add repositories |
+|       hide ⌘B         +-----------------------------------------------------+
+| * retry           ⌘1  | Claude Code x | Terminal x | + ⌘T                   |
+|   login           ⌘2  | ...                                                 |
+| move ⌘↑ ⌘↓            |                                                     |
+|                       +-----------------------------------------------------+
+| New workspace ⌘N      | ⌘T new tab  ⇧⌘R rename  ⌘W close  ⌥⌘←→ tabs  ...   |
++-----------------------+-----------------------------------------------------+
+   the sidebar's keys      the key bar: the tab keys, keys bright and what
+   stay in the sidebar     they do dim, one line; what does not fit is cut
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⌥⌘←→` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; hiding the bar `⌘/`. |
+| F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit are cut at the end. |
+| F19-3 | `⌘/`, or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
+| F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
+
+### Out of scope
+
+Keys of dialogs and menus, which show their own; choosing which entries the bar lists.
+
+### Verification
+
+[tests/manual/f19-key-bar.md](../tests/manual/f19-key-bar.md) has the steps.

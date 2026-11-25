@@ -12,7 +12,7 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Clau
 2. Press `⌘⌥←` twice.
 3. Press `⌃Tab` once.
 
-Expected: the end of the tab bar shows `⌘⌥←` `⌘⌥→` `⌃Tab`; with a single tab it shows nothing. Step 1 wraps around to `Claude Code`. Step 2 goes to `Terminal 2`, then `Terminal`, with the cursor in it each time. Step 3 returns to `Terminal 2`, the tab used before.
+Expected: step 1 wraps around to `Claude Code`. Step 2 goes to `Terminal 2`, then `Terminal`, with the cursor in it each time. Step 3 returns to `Terminal 2`, the tab used before.
 
 ## F15-1 Input sources follow
 

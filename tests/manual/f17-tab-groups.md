@@ -35,14 +35,6 @@ Expected: step 1 opens a terminal in the right group, step 2 in the left group. 
 
 Expected: step 2 visits the left group's tabs, then the right group's, then wraps to the left group's first, each time focusing the tab's group. Step 3 returns to the tab used before, in whichever group. In step 4 the clicked group gets the focus and `pwd` runs there.
 
-## F17-6 The keys on screen
-
-1. With a single group of two or more tabs, look at the end of the tab bar.
-2. Press `⌘⇧→`, then select a tab of the left group with `⌘⌥←`.
-3. Close tabs until one is left.
-
-Expected: step 1 shows `to right ⌘⇧→` before `tabs ⌘⌥← ⌘⌥→ ⌃Tab`. In step 2 the right group's bar shows `to left ⌘⇧←` while it is focused, and the left group's bar `to right ⌘⇧→` once it is; only the focused group shows one. With one tab left, neither shows.
-
 ## F17-5 Input sources and status
 
 1. Switch to Korean in a tab of the left group and keep English in the right group's tab. Move between them with `⌘⌥←` `⌘⌥→`, typing a letter each time.
