@@ -81,11 +81,7 @@
   let sidebarHidden = $state(readSidebarHidden());
 
   function readSidebarHidden(): boolean {
-    try {
-      return localStorage.getItem(SIDEBAR_KEY) === "true";
-    } catch {
-      return false;
-    }
+    return readFlag(SIDEBAR_KEY);
   }
 
   function toggleSidebar() {
@@ -145,13 +141,49 @@
     handle.addEventListener("pointercancel", end);
   }
 
-  /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's keys. */
+  // Whether the key bar is hidden (F19), remembered like the sidebar.
+  const KEYBAR_KEY = "quas.keyBarHidden";
+  let keyBarHidden = $state(readFlag(KEYBAR_KEY));
+
+  function readFlag(key: string): boolean {
+    try {
+      return localStorage.getItem(key) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleKeyBar() {
+    keyBarHidden = !keyBarHidden;
+    try {
+      localStorage.setItem(KEYBAR_KEY, String(keyBarHidden));
+    } catch {
+      // Still toggles; it is only not remembered.
+    }
+    focusActive();
+  }
+
+  /** What the key bar lists (F19-1): the tab keys that do something right now. */
+  const keyHints = $derived.by(() => {
+    const tabs = currentTabs?.tabs.length ?? 0;
+    const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "new tab" }];
+    if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "rename" }, { keys: "⌘W", label: "close" });
+    if (tabs > 1) {
+      hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
+      hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "to right" } : { keys: "⇧⌘←", label: "to left" });
+    }
+    hints.push({ keys: "⌘/", label: "hide" });
+    return hints;
+  });
+
+  /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
     // The new tab menu sits where its button was; the layout may move it.
     tabMenu = null;
     const step = SIDEBAR_WIDTH.step;
-    if (id === "toggle-sidebar") toggleSidebar();
+    if (id === "toggle-keybar") toggleKeyBar();
+    else if (id === "toggle-sidebar") toggleSidebar();
     else if (sidebarHidden) return;
     else if (id === "sidebar-narrower") saveSidebarWidth(sidebarWidth - step);
     else if (id === "sidebar-wider") saveSidebarWidth(sidebarWidth + step);
@@ -747,7 +779,6 @@
     <div class="groups" hidden={!current}>
       {#each GROUPS as group (group)}
         {@const tabs = currentTabs?.tabs.filter((tab) => tab.group === group) ?? []}
-        {@const last = currentTabs?.tabs.some((tab) => tab.group === 1) ? 1 : 0}
         <section class="group" class:focused={group === focusedGroup} hidden={group === 1 && tabs.length === 0}>
           <div class="tabrow">
             <div class="tabbar" role="tablist" aria-label="Tabs{group === 1 ? ' on the right' : ''}">
@@ -801,18 +832,6 @@
                 </button>
               </span>
             </div>
-            <!-- Outside the scrolling tabs, so the keys stay in view however many tabs there are. -->
-            {#if group === focusedGroup && (currentTabs?.tabs.length ?? 0) > 1}
-              <!-- Only the way the active tab can go from this group (F17). -->
-              <span class="key-hint group-keys" title="Move the active tab to the {group === 0 ? 'right' : 'left'} group">
-                {#if group === 0}to right <kbd>⌘⇧→</kbd>{:else}to left <kbd>⌘⇧←</kbd>{/if}
-              </span>
-            {/if}
-            {#if group === last && (currentTabs?.tabs.length ?? 0) > 1}
-              <span class="key-hint tab-keys" title="Previous and next tab; ⌃Tab for the tab used before">
-                tabs <kbd>⌘⌥←</kbd><kbd>⌘⌥→</kbd><kbd>⌃Tab</kbd>
-              </span>
-            {/if}
           </div>
           {#if group === 0 && currentTabs && currentTabs.tabs.length === 0}
             <div class="empty">
@@ -824,6 +843,14 @@
         </section>
       {/each}
     </div>
+    {#if current && !keyBarHidden}
+      <!-- The tab keys that do something right now (F19), from keyHints. -->
+      <footer class="keybar" aria-label="Tab keys">
+        {#each keyHints as hint (hint.label)}
+          <span class="hint"><kbd>{hint.keys}</kbd> {hint.label}</span>
+        {/each}
+      </footer>
+    {/if}
   </main>
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
@@ -887,6 +914,28 @@
     position: fixed;
     inset: 0;
     display: flex;
+  }
+
+  /* One line of keys along the bottom (F19): keys bright, what they do dim. */
+  .keybar {
+    flex-shrink: 0;
+    display: flex;
+    gap: 16px;
+    padding: 5px 20px;
+    border-top: 1px solid #222222;
+    font-size: 11px;
+    line-height: 16px;
+    color: #6e6e6e;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .keybar .hint {
+    flex-shrink: 0;
+  }
+
+  .keybar kbd {
+    color: #b4b4b4;
   }
 
   nav {
@@ -1103,23 +1152,6 @@
   .nav-keys {
     margin: -12px 0 0;
     padding-left: 8px;
-  }
-
-  .tab-keys {
-    flex-shrink: 0;
-    align-self: center;
-    padding: 2px 16px 2px 12px;
-  }
-
-  .group-keys {
-    flex-shrink: 0;
-    align-self: center;
-    padding: 2px 4px 2px 12px;
-  }
-
-  /* With nothing after it in its group, it keeps the edge's padding. */
-  .group-keys:last-child {
-    padding-right: 16px;
   }
 
   .tabbar {

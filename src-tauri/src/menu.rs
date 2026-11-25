@@ -5,9 +5,9 @@
 //! without that item. The Edit menu stays: its items are what make ⌘C, ⌘V and
 //! the other editing shortcuts work in the webview.
 //!
-//! The View menu carries the sidebar's shortcuts (F14), so they show where
-//! macOS users look for them. Choosing an item, or pressing its key, sends
-//! the item's id to the page as a `menu` event.
+//! The View menu carries the sidebar's and the key bar's shortcuts (F14,
+//! F19), so they show where macOS users look for them. Choosing an item, or
+//! pressing its key, sends the item's id to the page as a `menu` event.
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
@@ -53,6 +53,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &MenuItem::with_id(app, "sidebar-narrower", "Narrower Sidebar", true, Some("Cmd+BracketLeft"))?,
             &MenuItem::with_id(app, "sidebar-wider", "Wider Sidebar", true, Some("Cmd+BracketRight"))?,
             &MenuItem::with_id(app, "sidebar-default", "Default Sidebar Width", true, Some("Cmd+Backslash"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "toggle-keybar", "Toggle Key Bar", true, Some("Cmd+Slash"))?,
         ],
     )?;
     let window = Submenu::with_items(
