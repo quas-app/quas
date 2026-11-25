@@ -29,6 +29,8 @@ describe("tab shortcuts (F7, F15, F16)", () => {
   it("maps ⌘T, ⌘W and the next and previous keys", () => {
     expect(tabShortcut(press("KeyT", cmd))).toBe("new");
     expect(tabShortcut(press("KeyW", cmd))).toBe("close");
+    expect(tabShortcut(press("KeyR", { ...cmd, shiftKey: true }))).toBe("rename");
+    expect(tabShortcut(press("KeyR", cmd))).toBeNull();
     expect(tabShortcut(press("BracketRight", { ...cmd, shiftKey: true }))).toBe("next");
     expect(tabShortcut(press("BracketLeft", { ...cmd, shiftKey: true }))).toBe("previous");
     expect(tabShortcut(press("ArrowRight", { ...cmd, altKey: true }))).toBe("next");

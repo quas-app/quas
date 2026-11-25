@@ -18,6 +18,8 @@
     moveActiveToGroup,
     remember,
     removeTab,
+    renameTab,
+    tabLabel,
     URGENCY,
     type Group,
     type Tabs,
@@ -211,6 +213,44 @@
     else if (digit && !event.metaKey && !event.ctrlKey && !event.altKey && Number(digit[1]) <= tabKinds.length) pickTab(Number(digit[1]) - 1);
   }
 
+  // Renaming a tab (F18): the input replacing its title, and what it holds.
+  // While it is open, keys go to it.
+  let renaming = $state<{ id: number; value: string } | null>(null);
+
+  /** Opens the rename input on the tab, making it active. */
+  function startRename(id: number) {
+    const tab = currentTabs?.tabs.find((candidate) => candidate.id === id);
+    if (!tab) return;
+    activateTab(id);
+    renaming = { id, value: tabLabel(tab) };
+  }
+
+  /** Sets the typed name, or with `keep` false the old one stays; focus returns to the terminal. */
+  function finishRename(keep: boolean) {
+    if (!renaming) return;
+    const { id, value } = renaming;
+    renaming = null;
+    if (keep && currentTabs) renameTab(currentTabs, id, value);
+    focusActive();
+  }
+
+  function onRenameKey(event: KeyboardEvent) {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finishRename(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      finishRename(false);
+    }
+  }
+
+  /** Focuses the input and selects its text, once it is on the page. */
+  function selectAll(input: HTMLInputElement) {
+    input.focus();
+    input.select();
+  }
+
   /** The most urgent status among the workspaces other than the selected one. */
   const othersStatus = $derived(
     URGENCY.find((status) => entries.some((entry) => entry.key !== selected && entryStatus(entry.key) === status)),
@@ -315,7 +355,8 @@
   async function focusActive() {
     await tick();
     const active = tabsByEntry[selected]?.active;
-    if (!dialog && active != null) panes.get(active)?.handle.focus();
+    // The rename input keeps the focus it took in the same update.
+    if (!dialog && !renaming && active != null) panes.get(active)?.handle.focus();
   }
 
   /**
@@ -355,6 +396,8 @@
     if (!pane) return;
     // Settle a ⌃Tab walk before the recent order changes under it.
     finishSwitch();
+    // A removed input sends no blur, so its rename would never finish.
+    if (renaming?.id === id) renaming = null;
     pane.handle.dispose();
     pane.element.remove();
     panes.delete(id);
@@ -509,7 +552,8 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (dialog) return;
+    // A dialog and the rename input handle their own keys.
+    if (dialog || renaming) return;
     if (tabMenu) return onTabMenuKey(event);
     const recentStep = recentTabStep(event);
     if (recentStep !== 0) {
@@ -538,6 +582,7 @@
       event.stopPropagation();
       if (!current) return;
       if (tabAction === "new") openTabMenu();
+      else if (tabAction === "rename" && currentTabs?.active != null) startRename(currentTabs.active);
       else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
       else if (tabAction === "next") cycleTab(1);
       else if (tabAction === "previous") cycleTab(-1);
@@ -712,11 +757,31 @@
                   class:shown={tab.id === currentTabs?.shown[group]}
                   class:active={tab.id === currentTabs?.active}
                 >
-                  <button role="tab" aria-selected={tab.id === currentTabs?.shown[group]} onclick={() => activateTab(tab.id)}>
-                    <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
-                    {tab.title}
-                  </button>
-                  <button class="close-tab" aria-label="Close {tab.title}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
+                  {#if renaming?.id === tab.id}
+                    <input
+                      class="rename"
+                      aria-label="Name of the tab"
+                      bind:value={renaming.value}
+                      use:selectAll
+                      onkeydown={onRenameKey}
+                      onblur={() => finishRename(true)}
+                      size={Math.max(renaming.value.length, 8)}
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  {:else}
+                    <button
+                      role="tab"
+                      aria-selected={tab.id === currentTabs?.shown[group]}
+                      title="Double-click to rename (⌘⇧R)"
+                      onclick={() => activateTab(tab.id)}
+                      ondblclick={() => startRename(tab.id)}
+                    >
+                      <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
+                      {tabLabel(tab)}
+                    </button>
+                  {/if}
+                  <button class="close-tab" aria-label="Close {tabLabel(tab)}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
                     ×
                   </button>
                 </div>
@@ -1169,6 +1234,17 @@
   .tab button:hover {
     background: transparent;
     color: #e6e6e6;
+  }
+
+  .rename {
+    margin: 4px 6px;
+    padding: 2px 6px;
+    border: 1px solid #3b4a63;
+    border-radius: 4px;
+    background: #181818;
+    color: #e6e6e6;
+    font: inherit;
+    outline: none;
   }
 
   .close-tab {

@@ -8,6 +8,8 @@ import {
   mostUrgent,
   moveActiveToGroup,
   removeTab,
+  renameTab,
+  tabLabel,
   tabTitle,
   type Tabs,
 } from "$lib/tabs";
@@ -36,6 +38,48 @@ describe("titles (F8)", () => {
     removeTab(state, 2);
     expect(tabTitle("Terminal", state.tabs)).toBe("Terminal");
     expect(tabTitle("Terminal 2", state.tabs)).toBe("Terminal 2 2");
+  });
+});
+
+describe("renaming (F18)", () => {
+  it("shows a trimmed name instead of the title", () => {
+    const state = three();
+    renameTab(state, 3, "  dev server ");
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal", "dev server"]);
+  });
+
+  it("frees the renamed tab's number for new tabs", () => {
+    const state = three();
+    renameTab(state, 3, "dev server");
+    addTab(state, 4, "Terminal");
+    expect(tabLabel(state.tabs[3])).toBe("Terminal 2");
+  });
+
+  it("brings back an automatic title, numbered again, for an empty name", () => {
+    const state = three();
+    renameTab(state, 3, "dev server");
+    addTab(state, 4, "Terminal");
+    renameTab(state, 3, "   ");
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal", "Terminal 3", "Terminal 2"]);
+  });
+
+  it("keeps the name when the tab moves between groups", () => {
+    const state = three();
+    renameTab(state, 3, "logs");
+    moveActiveToGroup(state, 1);
+    moveActiveToGroup(state, 0);
+    expect(tabLabel(state.tabs.find((tab) => tab.id === 3)!)).toBe("logs");
+  });
+
+  it("ignores an unknown tab", () => {
+    expect(renameTab(three(), 9, "x")).toBe(false);
+  });
+
+  it("keeps an automatic title confirmed unchanged automatic", () => {
+    const state = three();
+    renameTab(state, 3, "Terminal 2");
+    addTab(state, 4, "Terminal");
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal", "Terminal 2", "Terminal 3"]);
   });
 });
 
