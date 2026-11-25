@@ -720,3 +720,35 @@ More than two groups, groups one above the other, resizing the groups, dragging 
 ### Verification
 
 [tests/manual/f17-tab-groups.md](../tests/manual/f17-tab-groups.md) has the steps.
+
+## F18. Renaming tabs
+
+### Goal
+
+Tell tabs apart by what they are for, such as "dev server" or "review", instead of "Terminal 2" and "Terminal 3".
+
+### Layout
+
+```
+ ⌘⇧R, or double-click a tab:
+ Claude Code x | [dev server_____] | Terminal 3 x |  + ⌘T
+                  ^ the title, selected; ↵ keeps, esc cancels,
+                    empty brings back the automatic title
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F18-1 | `⌘⇧R`, or double-clicking a tab's title, puts an input in place of the active or clicked tab's title, holding its title selected. The tab becomes active. |
+| F18-2 | `↵`, or leaving the input, sets the typed name, trimmed, as the tab's title. `esc` keeps the title it had. An empty name brings back the automatic title of F8, numbered again among the other open tabs, so it may differ from the one it had. Either way the tab's terminal gets the keyboard focus again. |
+| F18-3 | While the input is open, keys go to it, not to the terminal or to other shortcuts. Korean composes in it as in any input. |
+| F18-4 | A renamed tab keeps its name when it moves between groups (F17) and when other tabs open or close. Automatic titles of other tabs do not count it when numbering. |
+
+### Out of scope
+
+Keeping names across restarts, naming workspaces or panes, setting a title from the program running in the tab.
+
+### Verification
+
+`src/lib/tabs.test.ts` checks the naming rules. [tests/manual/f18-rename-tabs.md](../tests/manual/f18-rename-tabs.md) has the steps for the app.
