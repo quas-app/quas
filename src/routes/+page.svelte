@@ -20,7 +20,9 @@
     arrangeKept,
     keepTabs,
     readKeptTabs,
+    changedFontSize,
     cycleTarget,
+    FONT_SIZE,
     emptyTabs,
     focusedGroup as groupWithFocus,
     moveActiveToGroup,
@@ -232,6 +234,9 @@
     focusActive();
   }
 
+  /** The active tab's font size keys, as the key bar lists them (F31-3). */
+  const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "font size" }];
+
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
@@ -245,7 +250,7 @@
       ];
       if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
       if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "workspaces" });
-      hints.push({ keys: "⌘/", label: "hide" }, { keys: "⇧⌘↵", label: "restore" });
+      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "hide" }, { keys: "⇧⌘↵", label: "restore" });
       return hints;
     }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "new tab" }];
@@ -255,7 +260,7 @@
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "to right" } : { keys: "⇧⌘←", label: "to left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "split" });
-    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "zoom" });
+    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "zoom" }, ...FONT_SIZE_HINTS);
     hints.push({ keys: "⌘/", label: "hide" });
     return hints;
   });
@@ -274,6 +279,9 @@
       return;
     }
     if (id === "zoom-tab") return void toggleZoom();
+    if (id === "text-bigger") return changeFontSize(currentTabs?.active, 1);
+    if (id === "text-smaller") return changeFontSize(currentTabs?.active, -1);
+    if (id === "text-actual") return changeFontSize(currentTabs?.active, 0);
     if (id === "toggle-keybar") toggleKeyBar();
     else if (id === "toggle-sidebar") toggleSidebar();
     else if (sidebarHidden) return;
@@ -438,6 +446,11 @@
       { text: "Select All", action: () => handle.selectAll() },
       "separator",
       { text: "Zoom Tab", accelerator: "Shift+Cmd+Enter", action: () => zoomTab(id) },
+      "separator",
+      { text: "Bigger Text", accelerator: "Cmd+Equal", action: () => changeFontSize(id, 1) },
+      { text: "Smaller Text", accelerator: "Cmd+Minus", action: () => changeFontSize(id, -1) },
+      { text: "Actual Size", accelerator: "Cmd+0", action: () => changeFontSize(id, 0) },
+      "separator",
       { text: "Close Tab", accelerator: "Cmd+W", action: () => closeTab(id) },
     ]);
   }
@@ -480,6 +493,18 @@
     activateTab(id);
     pane.handle.paste(droppedText(paths));
     pane.handle.focus();
+  }
+
+  /** Makes tab `id`'s text a point larger (1), smaller (-1) or the default (0) (F31). */
+  function changeFontSize(id: number | null | undefined, change: -1 | 0 | 1) {
+    if (id == null) return;
+    const tab = currentTabs?.tabs.find((candidate) => candidate.id === id);
+    const pane = panes.get(id);
+    if (!tab || !pane) return;
+    const size = changedFontSize(tab.fontSize, change);
+    if (size === undefined) delete tab.fontSize;
+    else tab.fontSize = size;
+    pane.handle.setFontSize(size ?? FONT_SIZE.default);
   }
 
   function showError(cause: unknown) {
@@ -650,7 +675,7 @@
    * running in one, in `group` or the focused group, with `session` if given
    * (F20), else a new one (F22). Returns its id.
    */
-  async function openTab(entry: Entry, agent?: Agent, group?: Group, session?: string): Promise<number> {
+  async function openTab(entry: Entry, agent?: Agent, group?: Group, session?: string, fontSize?: number): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
@@ -660,6 +685,7 @@
     // resume it before its hooks report one (F22-2), and a terminal tab's
     // screen is kept under it (F23).
     if (tab) tab.session = session ?? crypto.randomUUID();
+    if (tab && fontSize !== undefined) tab.fontSize = fontSize;
     // A terminal tab coming back shows what it showed and offers what it ran.
     const kept =
       session && !agent ? await invoke<KeptTerminal | null>("terminal_kept", { key: session }).catch(() => null) : null;
@@ -680,7 +706,7 @@
     });
     const handle = mountTerminal(
       element,
-      { cwd: kept?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined },
+      { cwd: kept?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined, fontSize },
       {
         onStart: (shell) => {
           shells.set(shell, id);
@@ -840,7 +866,7 @@
       const ids: number[] = [];
       for (const tab of kept.tabs) {
         const agent = agents.find((candidate) => candidate.id === tab.agent);
-        const id = await openTab(entry, agent, tab.group, tab.session);
+        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize);
         ids.push(id);
         // An agent no longer listed runs a terminal, but stays kept as it was.
         const opened = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);

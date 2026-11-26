@@ -3,6 +3,7 @@ import {
   activate,
   addTab,
   arrangeKept,
+  changedFontSize,
   keepTabs,
   readKeptTabs,
   cycleTarget,
@@ -235,6 +236,17 @@ describe("tab groups (F17)", () => {
   });
 });
 
+describe("font sizes (F31)", () => {
+  it("steps by a point within 8 to 32, and back to 13, which is not kept", () => {
+    expect(changedFontSize(undefined, 1)).toBe(14);
+    expect(changedFontSize(14, -1)).toBeUndefined();
+    expect(changedFontSize(undefined, -1)).toBe(12);
+    expect(changedFontSize(32, 1)).toBe(32);
+    expect(changedFontSize(8, -1)).toBe(8);
+    expect(changedFontSize(20, 0)).toBeUndefined();
+  });
+});
+
 describe("keeping tabs across restarts (F20)", () => {
   /** Left: Claude Code (session s1), Terminal. Right: "dev server". Terminal active. */
   function arranged(): Tabs {
@@ -279,6 +291,16 @@ describe("keeping tabs across restarts (F20)", () => {
     expect(state.active).toBe(11);
     expect(state.shown).toEqual([11, 12]);
     expect(state.tabs[0].agent).toBe("claude");
+  });
+
+  it("keeps a tab's font size and brings it back, dropping sizes it cannot use (F31-2)", () => {
+    const state = arranged();
+    state.tabs[1].fontSize = 16;
+    const kept = keepTabs(state);
+    expect(kept.tabs[1].fontSize).toBe(16);
+    expect(kept.tabs[0].fontSize).toBeUndefined();
+    expect(restore(kept).tabs[1].fontSize).toBe(16);
+    expect(readKeptTabs({ tabs: [{ base: "Terminal", group: 0, fontSize: 99 }] })?.tabs[0].fontSize).toBeUndefined();
   });
 
   it("survives storage: JSON round trips, and rejects what it cannot use", () => {

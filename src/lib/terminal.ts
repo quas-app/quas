@@ -82,6 +82,8 @@ export type TerminalHandle = {
   selectAll(): void;
   /** Pastes `text` as ⌘V does, bracketed when the program asks for it. */
   paste(text: string): void;
+  /** Sets the font size in points and fits the terminal to it (F31). */
+  setFontSize(size: number): void;
   /** Ends the shell and removes the terminal. */
   dispose(): void;
 };
@@ -117,6 +119,8 @@ export type TerminalStart = {
   session?: string;
   /** What to show above the program and the command to offer it (F23, F24). */
   kept?: KeptTerminal;
+  /** Font size in points; 13 when undefined (F31). */
+  fontSize?: number;
 };
 
 /** The terminal's background. */
@@ -132,7 +136,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     cursorBlink: true,
     scrollback: SCROLLBACK,
     fontFamily: "Menlo, monospace",
-    fontSize: 13,
+    fontSize: start.fontSize ?? 13,
     // Option acts as Meta for terminal programs; the app uses Cmd only
     // (docs/decisions/0002-keyboard-ownership.md).
     macOptionIsMeta: true,
@@ -287,6 +291,11 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     selection: () => term.getSelection(),
     selectAll: () => term.selectAll(),
     paste: (text) => term.paste(text),
+    setFontSize: (size) => {
+      term.options.fontSize = size;
+      // The area keeps its size, so no resize is observed; fit by hand.
+      fitAndDraw();
+    },
     dispose: () => {
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });

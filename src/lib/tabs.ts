@@ -26,6 +26,8 @@ export type Tab = {
    * tab the key its screen is kept under (F23).
    */
   session?: string;
+  /** Its terminal's font size in points, when not the default (F31). */
+  fontSize?: number;
 };
 
 export type Tabs = {
@@ -38,6 +40,19 @@ export type Tabs = {
   /** Tab ids, most recently used first. */
   recent: number[];
 };
+
+/** A terminal's font sizes in points (F31). */
+export const FONT_SIZE = { default: 13, min: 8, max: 32 };
+
+/**
+ * The font size after `change`: 1 a point larger, -1 a point smaller, 0
+ * back to the default, within FONT_SIZE. Undefined stands for the default,
+ * which is not kept.
+ */
+export function changedFontSize(size: number | undefined, change: -1 | 0 | 1): number | undefined {
+  const next = change === 0 ? FONT_SIZE.default : Math.min(Math.max((size ?? FONT_SIZE.default) + change, FONT_SIZE.min), FONT_SIZE.max);
+  return next === FONT_SIZE.default ? undefined : next;
+}
 
 export function emptyTabs(): Tabs {
   return { tabs: [], active: null, shown: [null, null], recent: [] };
@@ -195,7 +210,7 @@ export function renameTab(state: Tabs, id: number, name: string): boolean {
 }
 
 /** One tab as kept across restarts (F20): what it runs and how it was arranged. */
-export type KeptTab = { base: string; group: Group; agent?: string; name?: string; session?: string };
+export type KeptTab = { base: string; group: Group; agent?: string; name?: string; session?: string; fontSize?: number };
 
 /** A workspace's tabs as kept across restarts, the active and shown ones by position. */
 export type KeptTabs = { tabs: KeptTab[]; active: number | null; shown: [number | null, number | null] };
@@ -212,6 +227,7 @@ export function keepTabs(state: Tabs): KeptTabs {
       if (tab.agent !== undefined) kept.agent = tab.agent;
       if (tab.name !== undefined) kept.name = tab.name;
       if (tab.session !== undefined) kept.session = tab.session;
+      if (tab.fontSize !== undefined) kept.fontSize = tab.fontSize;
       return kept;
     }),
     active: position(state.active),
@@ -237,6 +253,10 @@ export function readKeptTabs(value: unknown): KeptTabs | null {
       const field = text(item[key]);
       if (field) tab[key] = field;
     }
+    const size = item.fontSize;
+    if (typeof size === "number" && Number.isInteger(size) && size >= FONT_SIZE.min && size <= FONT_SIZE.max && size !== FONT_SIZE.default) {
+      tab.fontSize = size;
+    }
     tabs.push(tab);
   }
   // The left group comes first and is never empty.
@@ -259,8 +279,9 @@ export function arrangeKept(state: Tabs, ids: number[], kept: KeptTabs) {
     const tab = byId.get(id);
     if (!tab) return;
     tab.group = kept.tabs[index].group;
-    const name = kept.tabs[index].name;
+    const { name, fontSize } = kept.tabs[index];
     if (name !== undefined) tab.name = name;
+    if (fontSize !== undefined) tab.fontSize = fontSize;
   });
   // Keep the order the tabs were kept in, left group first.
   state.tabs.sort((a, b) => a.group - b.group || ids.indexOf(a.id) - ids.indexOf(b.id));
