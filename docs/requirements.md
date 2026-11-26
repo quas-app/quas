@@ -825,3 +825,46 @@ What the terminals showed and the commands running in them ([backlog](backlog.md
 ### Verification
 
 `src/lib/tabs.test.ts` checks what is kept and restored. [tests/manual/f20-keep-tabs.md](../tests/manual/f20-keep-tabs.md) has the steps for the app.
+
+## F21. Recent tabs list
+
+### Goal
+
+See where `⌃Tab` is going before getting there. A quick `⌃Tab` keeps going straight to the previous tab (F7-5); holding `⌃` a moment longer, or pressing Tab a second time, shows the tabs in the order `⌃Tab` walks them, as `⌘Tab` between apps does on macOS.
+
+### Layout
+
+```
++-------------------------------------------------------------------------+
+| Claude Code x | Terminal x | Terminal 3 x | + ⌘T  || dev server x | + ⌘T |
++-------------------------------------------------------------------------+
+|                                                                         |
+|                  +-----------------------------------+                  |
+|                  |   Terminal 3                      |  <- where ⌃Tab   |
+|                  |   dev server               right  |     started      |
+|                  | > * Claude Code                   |  <- reached, and |
+|                  |   Terminal                        |     shown, after |
+|                  | ⌃Tab next   ⌃⇧Tab back             |     two presses  |
+|                  +-----------------------------------+                  |
+|                                                                         |
++-------------------------------------------------------------------------+
+  most recently used first, with each tab's status; releasing ⌃ keeps
+  the highlighted tab, which is already the one shown
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F21-1 | With two or more tabs, the list opens while `⌃` is held after `⌃Tab` or `⌃⇧Tab`: once `⌃` has been held 0.4 seconds since the first press, or at once on the second press. A `⌃Tab` released sooner shows no list, so going to the previous tab looks as before. |
+| F21-2 | The list, in the middle of the window, shows its tabs most recently used first, each with its status (F4) and name (F18), and `right` for a tab in the right group (F17). The tab `⌃Tab` has reached is highlighted. Under the tabs it shows its keys: `⌃Tab` next, `⌃⇧Tab` back. |
+| F21-3 | While the list is open, `⌃Tab` and `⌃⇧Tab` move as before (F7-5), showing each tab reached, and the highlight follows. Releasing `⌃` closes the list and keeps the tab reached, as before. |
+| F21-4 | The list also closes when the window loses focus, keeping the tab reached as releasing `⌃` does, and when a tab closes while it is open, which also keeps the tab reached; the next `⌃Tab` starts from the tab shown. |
+
+### Out of scope
+
+Choosing from the list with the mouse or arrow keys, `esc` to go back to where `⌃Tab` started, and tabs of other workspaces.
+
+### Verification
+
+`src/lib/switcher.test.ts` checks when the list opens and what it highlights. [tests/manual/f21-recent-tabs-list.md](../tests/manual/f21-recent-tabs-list.md) has the steps for the app.

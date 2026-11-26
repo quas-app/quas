@@ -13,7 +13,6 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Command palette (`⌘K`).** Find and run every action by name: new workspace, add or remove repositories, remove the workspace, go to a workspace or tab.
 - **Jump to the next workspace that needs input.**
-- **Show the recent tabs while ⌃Tab is held.** A quick ⌃Tab keeps going straight to the previous tab. Holding ⌃ a moment longer, or pressing Tab a second time while ⌃ is held, pops up the recent tabs in their order at once, with the one each further ⌃Tab reaches highlighted, as ⌘Tab between apps on macOS or Alt+Tab on Windows do; releasing ⌃ goes there. How ⌃Tab moves stays as it is ([F7](requirements.md#f7-tabs)); only the list is new.
 
 ## Agent status
 
