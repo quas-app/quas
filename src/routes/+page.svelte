@@ -2,6 +2,9 @@
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { Menu, MenuItem, PredefinedMenuItem, type MenuItemOptions } from "@tauri-apps/api/menu";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import type { PhysicalPosition } from "@tauri-apps/api/dpi";
+  import { droppedText } from "$lib/drop";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -448,6 +451,35 @@
     if (event.defaultPrevented) return;
     const field = (event.target as Element).closest("input, textarea:not(.xterm-helper-textarea)");
     if (!field) event.preventDefault();
+  }
+
+  // Files dropped on a terminal type their paths into it (F30). The system
+  // reports drags to the webview, not as DOM events, with positions in
+  // physical pixels.
+  let dropTarget: HTMLElement | null = null;
+
+  /** The tab whose terminal is at `position`, if any. */
+  function tabAt(position: PhysicalPosition): number | null {
+    const element = document.elementFromPoint(position.x / devicePixelRatio, position.y / devicePixelRatio)?.closest(".pane");
+    for (const [id, pane] of panes) if (pane.element === element) return id;
+    return null;
+  }
+
+  function outlineDropTarget(id: number | null) {
+    const element = id === null ? null : (panes.get(id)?.element ?? null);
+    if (element === dropTarget) return;
+    dropTarget?.classList.remove("drop-target");
+    element?.classList.add("drop-target");
+    dropTarget = element;
+  }
+
+  function onDrop(id: number | null, paths: string[]) {
+    outlineDropTarget(null);
+    const pane = id === null ? undefined : panes.get(id);
+    if (id === null || !pane || paths.length === 0) return;
+    activateTab(id);
+    pane.handle.paste(droppedText(paths));
+    pane.handle.focus();
   }
 
   function showError(cause: unknown) {
@@ -1125,6 +1157,11 @@
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     const stopQuit = listen("quit-requested", () => onQuitRequested());
+    const stopDrops = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "leave") outlineDropTarget(null);
+      else if (payload.type === "drop") onDrop(tabAt(payload.position), payload.paths);
+      else outlineDropTarget(tabAt(payload.position));
+    });
     return () => {
       keepAll();
       clearInterval(keeping);
@@ -1132,6 +1169,7 @@
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
       stopQuit.then((stop) => stop());
+      stopDrops.then((stop) => stop());
       for (const pane of panes.values()) pane.handle.dispose();
     };
   });
@@ -1917,6 +1955,12 @@
     position: absolute;
     inset: 0;
     padding: 8px 0 0 12px;
+  }
+
+  /* The terminal dropped files go to (F30-2). */
+  .terminals :global(.pane.drop-target) {
+    outline: 1px solid #8ab4f8;
+    outline-offset: -1px;
   }
 
   .terminals :global(.pane[hidden]) {
