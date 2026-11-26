@@ -170,6 +170,15 @@ impl PtySession {
 impl Drop for PtySession {
     fn drop(&mut self) {
         self.flow.close();
+        // A job an interactive shell runs, such as an agent, is in a process
+        // group of its own. The shell and the kernel hang it up when the
+        // shell goes; hang it up directly too, not relying on either.
+        let pid = self.pid.and_then(|pid| i32::try_from(pid).ok());
+        let job = self.master.process_group_leader().filter(|&leader| Some(leader) != pid && leader > 0);
+        if let Some(job) = job {
+            // SAFETY: kill only sends a signal to the job's process group.
+            unsafe { libc::kill(-job, libc::SIGHUP) };
+        }
         let _ = self.killer.kill();
     }
 }
@@ -281,6 +290,28 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         };
         assert_eq!(crate::process::offered_command(job).as_deref(), Some("sleep 30"));
+    }
+
+    #[test]
+    fn dropping_the_session_hangs_up_the_job_it_runs() {
+        let (mut session, receiver) = spawn("/bin/zsh", &["-f", "-i"]);
+        session.write(b"echo re''ady; sleep 30\n").unwrap();
+        read_until(&receiver, "\nready");
+        let deadline = Instant::now() + TIMEOUT;
+        let job = loop {
+            if let Some(job) = session.foreground().job {
+                break job;
+            }
+            assert!(Instant::now() < deadline, "no foreground job");
+            thread::sleep(Duration::from_millis(20));
+        };
+        drop(session);
+        // SAFETY: signal 0 only checks whether the process exists.
+        let alive = || unsafe { libc::kill(job, 0) } == 0;
+        while alive() {
+            assert!(Instant::now() < deadline, "the job outlived its terminal");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
