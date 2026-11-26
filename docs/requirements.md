@@ -791,3 +791,37 @@ Keys of dialogs and menus, which show their own; choosing which entries the bar 
 ### Verification
 
 [tests/manual/f19-key-bar.md](../tests/manual/f19-key-bar.md) has the steps.
+
+## F20. Keeping tabs across restarts
+
+### Goal
+
+Quitting Quas, or a restart while developing it, should not cost the tabs one arranged and the conversations of the agents in them. A workspace comes back with its tabs as they were, and each Claude Code tab continues its conversation.
+
+### Behavior
+
+```
+ before quitting                              after starting again
+ [Claude Code] [dev server] | [review]        [Claude Code] [dev server] | [review]
+  session 4f2a Terminal     | session 9c1e    --resume 4f2a new shell    | --resume 9c1e
+ kept: tabs, their order and groups, names, the active and shown tabs, sessions
+ not kept: what the terminals showed, the commands running in them
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F20-1 | Whenever a workspace's tabs change, Quas keeps, for that workspace, each tab's program, name, group and order, which tab is active and which each group shows, and the session of each agent tab that reports one (F4). |
+| F20-2 | When a workspace is selected for the first time after Quas starts, or after the page reloads, its kept tabs come back in their order, groups and names, with the same tabs active and shown. Terminal tabs start a new shell in the workspace's directory. A workspace with nothing kept starts with a Claude Code tab as before (F8). |
+| F20-3 | An agent tab with a kept session starts its agent resuming it, so Claude Code continues the conversation it had (`claude --resume <session>`). Without a session, or for an agent with no way to resume, it starts anew. |
+| F20-4 | Only the first workspace selected comes back at start; the others come back when first selected, so starting Quas does not start every workspace's agents at once. |
+| F20-5 | Tabs are kept as a preference of the window, in the webview's storage like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
+
+### Out of scope
+
+What the terminals showed and the commands running in them ([backlog](backlog.md)), input sources, sharing kept tabs between the app built and the one run with `npm run tauri dev`, which have separate storage.
+
+### Verification
+
+`src/lib/tabs.test.ts` checks what is kept and restored. [tests/manual/f20-keep-tabs.md](../tests/manual/f20-keep-tabs.md) has the steps for the app.

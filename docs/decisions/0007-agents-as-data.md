@@ -29,4 +29,5 @@ Since [F16](../requirements.md#f16-choosing-a-new-tab-from-a-menu), one `⌘T` m
 
 - Adding a built-in agent is one entry in the list. Letting users add their own is a matter of reading more entries from a settings file ([backlog](../backlog.md)).
 - Status reporting stays per agent: Claude Code reports through hooks, others show no status until they get an adapter.
+- An agent can also say how it resumes a session, such as Claude Code's `--resume`, so a kept tab continues its conversation after a restart ([F20](../requirements.md#f20-keeping-tabs-across-restarts)); an agent without one starts anew.
 - Because the agent is the shell's command, there is no shell to return to after it exits; a terminal tab (`⌘T`) serves that.

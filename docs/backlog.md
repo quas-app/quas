@@ -24,6 +24,11 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
 - **Replace the default Tauri icons** before a public release.
 
+## Keeping tabs
+
+- **Restore what terminal tabs showed.** Keep their scrollback, with xterm's serialize addon, in a file in the app's data directory rather than the webview's storage, and mark where it ends. Decide how to treat secrets printed in a terminal. Agent tabs redraw their own screen and resume their conversation ([F20](requirements.md#f20-keeping-tabs-across-restarts)).
+- **Offer the command a terminal tab was running.** Read the foreground command when quitting and type it into the new shell without running it, so `↵` starts it again; running it unasked could repeat a push or a migration.
+
 ## Later
 
 - Agent tabs for login shells without sh syntax, such as fish: the agent runs in `$SHELL -l -i -c` with a wrapper script written for sh, zsh and bash.
