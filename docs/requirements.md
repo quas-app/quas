@@ -1108,3 +1108,46 @@ Zooming several tabs side by side, and macOS full screen (`⌃⌘F`), which work
 ### Verification
 
 [tests/manual/f28-zoom-tab.md](../tests/manual/f28-zoom-tab.md) has the steps.
+
+## F29. Context menus
+
+### Goal
+
+The mouse leads to the same actions as the keys, and teaches them: right-clicking a tab, a workspace, a terminal or the tab bar opens a menu of what can be done there, each item with its key. A few actions that have no key, such as opening a workspace in Finder, are found there too.
+
+### Layout
+
+```
+ a tab                        a workspace in the sidebar         a terminal
++--------------------------+ +------------------------------+ +----------------------+
+| Rename          ⇧⌘R      | | Add Repositories…     ⇧⌘A    | | Copy             ⌘C  |  <- with a selection
+| Move to Right   ⇧⌘→      | | Remove Repositories…  ⇧⌘⌫    | | Paste            ⌘V  |
+| Zoom            ⇧⌘↵      | | ---------------------------- | | Select All           |
+| ------------------------ | | Open in Finder               | | -------------------- |
+| Close           ⌘W       | | Copy Path                    | | Zoom Tab         ⇧⌘↵ |
++--------------------------+ | ---------------------------- | | Close Tab        ⌘W  |
+                             | Remove Workspace…     ⌘⌫     | +----------------------+
+ the tab bar around the tabs +------------------------------+
++--------------------------+
+| New Terminal             |
+| New Claude Code          |   <- one item per agent (F8)
++--------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F29-1 | Right-clicking a tab opens a menu with Rename, Move to Right or Move to Left (by its group, with two or more tabs), Zoom, and Close, each acting on that tab, active or not. |
+| F29-2 | Right-clicking a workspace in the sidebar selects it and opens a menu with Add Repositories…, Remove Repositories…, Open in Finder, Copy Path and Remove Workspace…. The dialogs are those of their keys; Open in Finder opens its directory, and Copy Path copies the directory's path. |
+| F29-3 | Right-clicking a terminal opens a menu with Copy (only with a selection), Paste, Select All, Zoom Tab and Close Tab, acting on that terminal's tab. Paste pastes as `⌘V` does. |
+| F29-4 | Right-clicking the tab bar around its tabs opens a menu with New Terminal and one item per agent, as the new tab menu (F16), opening the tab in that group. |
+| F29-5 | The menus are the system's own context menus, with each item's key shown at its right as in the menu bar. The webview's own menu, with Reload and Inspect Element, opens nowhere: right-clicking anywhere else opens no menu, except in text fields, which keep their menu for cutting, copying and pasting. |
+
+### Out of scope
+
+Opening the menus from the keyboard, as every item that changes something has a key of its own; menus elsewhere, such as the header.
+
+### Verification
+
+[tests/manual/f29-context-menus.md](../tests/manual/f29-context-menus.md) has the steps.
