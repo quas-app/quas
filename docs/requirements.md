@@ -1073,3 +1073,38 @@ A share per workspace, and more than two groups.
 ### Verification
 
 [tests/manual/f27-resize-groups.md](../tests/manual/f27-resize-groups.md) has the steps.
+
+## F28. Zooming a tab
+
+### Goal
+
+Give one tab the whole window for a while, such as an agent's long answer or a wide log, and get the layout back with the same key. It is a mode of the window, not of a tab: moving between tabs while zoomed shows the next one zoomed.
+
+### Layout
+
+```
+ normal                                       zoomed (⇧⌘↵)
++---------+--------------------------+       +---------------------------------+
+| sidebar | header                   |       |  the active tab's terminal      |
+|         | [Claude Code]|[Terminal] |  -->  |  fills the window               |
+|         |  ...         |  ...      |       |                                 |
+|         | ... ⇧⌘↵ zoom  ⌘/ hide    |       | retry › Claude Code  ⌘T ... ⇧⌘↵ |  <- the key bar
++---------+--------------------------+       +---------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F28-1 | `⇧⌘↵`, or View > Zoom Tab, with a tab open, hides the sidebar, the workspace's header, the tab bars and the other tab group, so the active tab's terminal fills the window above the key bar. Pressing it again brings the layout back as it was. The terminal fits each size, and keyboard focus stays in it. |
+| F28-2 | The key bar (F19) lists `⇧⌘↵` zoom with a tab open, before hiding the bar. While zoomed, it starts with the zoomed tab's workspace and name, as nothing else shows them, then lists the keys that work there: new tab, rename and close (which end zooming, F28-4), the tabs and recent with two or more tabs, `⌘↑↓` workspaces with two or more workspaces, hiding the bar, and `⇧⌘↵` restore last. Hidden with `⌘/`, it stays hidden. |
+| F28-3 | While zoomed, every way of moving between tabs and workspaces works, and the tab reached is shown zoomed. Moving the tab between groups and resizing the groups still act on the layout behind it, which stays zoomed. |
+| F28-4 | Zooming ends when a tab of the selected workspace closes, when a dialog, the new tab menu or renaming (F18) opens, or when the selected workspace has no tab. It is not remembered across restarts. |
+
+### Out of scope
+
+Zooming several tabs side by side, and macOS full screen (`⌃⌘F`), which works with it as it is.
+
+### Verification
+
+[tests/manual/f28-zoom-tab.md](../tests/manual/f28-zoom-tab.md) has the steps.
