@@ -114,6 +114,9 @@ export type TerminalStart = {
   kept?: KeptTerminal;
 };
 
+/** The terminal's background. */
+const BACKGROUND = "#111111";
+
 /** How long a new shell's output must pause before a command is typed into it. */
 const SETTLED_MS = 300;
 
@@ -128,7 +131,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // Option acts as Meta for terminal programs; the app uses Cmd only
     // (docs/decisions/0002-keyboard-ownership.md).
     macOptionIsMeta: true,
-    theme: { background: "#111111", foreground: "#e6e6e6" },
+    theme: { background: BACKGROUND, foreground: "#e6e6e6" },
   });
 
   const fit = new FitAddon();
@@ -173,10 +176,11 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   // has even returned its id.
   let ended = false;
   let disposed = false;
+  /** When output last arrived, or 0 before any did. */
+  let lastOutput = 0;
 
   async function launch() {
     let rendered = 0;
-    let lastOutput = 0;
     const channel = new Channel<ArrayBuffer | ExitMessage>();
     channel.onmessage = (message) => {
       if (disposed) return;
@@ -243,11 +247,27 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     if (id !== null) invoke("terminal_write", { id, data });
   });
 
+  // The program learns every size at once, so it redraws along with a
+  // dragged edge (F27-5). The terminal resizes at most once a frame anyway.
   term.onResize(({ cols, rows }) => {
     if (id !== null) invoke("terminal_resize", { id, cols, rows });
   });
 
-  const observer = new ResizeObserver(() => fit.fit());
+  // Resizing the WebGL canvas clears it, and xterm draws it again only at
+  // the next animation frame, so WebKit shows a blank frame at every resize:
+  // dragged edges flickered (F27-5). Drawing it at once, in this callback,
+  // which runs before the page is painted, leaves no blank frame. The render
+  // service is xterm's own; without it, xterm still draws a frame later.
+  const fitAndDraw = () => {
+    fit.fit();
+    try {
+      (term as unknown as { _core?: { _renderService?: { _renderRows?(start: number, end: number): void } } })._core
+        ?._renderService?._renderRows?.(0, term.rows - 1);
+    } catch {
+      // Drawn at the next frame instead.
+    }
+  };
+  const observer = new ResizeObserver(fitAndDraw);
   observer.observe(container);
 
   launch();
@@ -262,6 +282,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });
       observer.disconnect();
+
       term.dispose();
     },
   };

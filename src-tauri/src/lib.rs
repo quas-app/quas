@@ -4,6 +4,7 @@ mod kept;
 mod menu;
 mod process;
 mod pty;
+mod refresh_rate;
 mod zsh;
 
 use std::collections::HashMap;
@@ -497,6 +498,10 @@ pub fn run() {
             // Written at every start, so they follow the app's version.
             let zsh = app.path().app_data_dir().ok().map(|dir| dir.join("shell").join("zsh"));
             app.manage(ZshIntegration(zsh.filter(|dir| zsh::write(dir).is_ok())));
+            // Terminals follow dragged edges at the display's full rate (F27-5).
+            for window in app.webview_windows().values() {
+                refresh_rate::allow_full_rate(window);
+            }
             Ok(())
         })
         // A page that (re)loads starts its own terminals, so end the ones the
