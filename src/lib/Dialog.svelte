@@ -113,9 +113,12 @@
 
   .dialog {
     position: relative;
-    width: min(560px, calc(100vw - 32px));
+    /* Zoomed with the UI (F32); the window's size is divided by the zoom so
+       the dialog still fits it. */
+    zoom: var(--ui-zoom, 1);
+    width: min(560px, calc((100vw - 32px) / var(--ui-zoom, 1)));
     /* Fit the window; lists inside shrink and scroll first. */
-    max-height: calc(88vh - 16px);
+    max-height: calc((88vh - 16px) / var(--ui-zoom, 1));
     display: flex;
     flex-direction: column;
     border: 1px solid #2a2a2a;

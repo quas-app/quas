@@ -143,7 +143,8 @@
     handle.setPointerCapture(event.pointerId);
     document.body.classList.add("resizing");
     handle.classList.add("dragging");
-    const move = (moved: PointerEvent) => (sidebarWidth = clampSidebarWidth(moved.clientX));
+    // The sidebar is zoomed with the UI (F32), its width in unzoomed pixels.
+    const move = (moved: PointerEvent) => (sidebarWidth = clampSidebarWidth(moved.clientX / uiScale));
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
@@ -212,6 +213,38 @@
   /** Whether the selected workspace has a right group, so the line between them exists. */
   const twoGroups = $derived(currentTabs?.tabs.some((tab) => tab.group === 1) ?? false);
 
+  // The UI's size (F32): a zoom on the app's own parts, set as --ui-zoom on
+  // the page, never on the terminals. Remembered like the sidebar's width.
+  const UI_SCALE_KEY = "quas.uiScale";
+  const UI_SCALE = { default: 1, min: 0.8, max: 1.6, step: 0.1 };
+  let uiScale = $state(readUiScale());
+
+  function readUiScale(): number {
+    try {
+      const stored = Number(localStorage.getItem(UI_SCALE_KEY));
+      return stored ? clampUiScale(stored) : UI_SCALE.default;
+    } catch {
+      return UI_SCALE.default;
+    }
+  }
+
+  function clampUiScale(scale: number): number {
+    return Math.round(Math.min(Math.max(scale, UI_SCALE.min), UI_SCALE.max) * 10) / 10;
+  }
+
+  function saveUiScale(scale: number) {
+    uiScale = clampUiScale(scale);
+    try {
+      localStorage.setItem(UI_SCALE_KEY, String(uiScale));
+    } catch {
+      // Still resized; it is only not remembered.
+    }
+  }
+
+  $effect(() => {
+    document.documentElement.style.setProperty("--ui-zoom", String(uiScale));
+  });
+
   // Whether the key bar is hidden (F19), remembered like the sidebar.
   const KEYBAR_KEY = "quas.keyBarHidden";
   let keyBarHidden = $state(readFlag(KEYBAR_KEY));
@@ -279,6 +312,9 @@
       return;
     }
     if (id === "zoom-tab") return void toggleZoom();
+    if (id === "ui-bigger") return saveUiScale(uiScale + UI_SCALE.step);
+    if (id === "ui-smaller") return saveUiScale(uiScale - UI_SCALE.step);
+    if (id === "ui-actual") return saveUiScale(UI_SCALE.default);
     if (id === "text-bigger") return changeFontSize(currentTabs?.active, 1);
     if (id === "text-smaller") return changeFontSize(currentTabs?.active, -1);
     if (id === "text-actual") return changeFontSize(currentTabs?.active, 0);
@@ -1482,6 +1518,19 @@
     display: none;
   }
 
+  /* The UI's size (F32). WebKit's zoom scales positions too, so floating
+     boxes zoom their content, not themselves; terminals are never zoomed. */
+  nav,
+  header,
+  .tabrow,
+  .keybar,
+  main > .empty,
+  .group > .empty,
+  .switcher > *,
+  .tab-menu > * {
+    zoom: var(--ui-zoom, 1);
+  }
+
   /* One line of keys along the bottom (F19): keys bright, what they do dim. */
   .keybar {
     flex-shrink: 0;
@@ -1883,11 +1932,12 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    min-width: 260px;
-    max-width: min(420px, calc(100% - 32px));
-    padding: 4px;
+    /* Only the rows are zoomed (F32), so the box scales its own sizes. */
+    min-width: calc(260px * var(--ui-zoom, 1));
+    max-width: min(calc(420px * var(--ui-zoom, 1)), calc(100% - 32px));
+    padding: calc(4px * var(--ui-zoom, 1));
     border: 1px solid #2f2f2f;
-    border-radius: 7px;
+    border-radius: calc(7px * var(--ui-zoom, 1));
     background: #181818;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   }

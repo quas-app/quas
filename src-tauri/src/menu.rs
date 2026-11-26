@@ -6,8 +6,8 @@
 //! the other editing shortcuts work in the webview.
 //!
 //! The View menu carries the sidebar's, the tab groups', zooming's, text
-//! size's and the key bar's shortcuts (F14, F27, F28, F31, F19), so they
-//! show where macOS users look for them.
+//! and UI size's and the key bar's shortcuts (F14, F27, F28, F31, F32,
+//! F19), so they show where macOS users look for them.
 //! Choosing an item, or pressing its key, sends the item's id to the page as
 //! a `menu` event.
 //!
@@ -71,6 +71,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &MenuItem::with_id(app, "text-bigger", "Bigger Text", true, Some("Cmd+Equal"))?,
             &MenuItem::with_id(app, "text-smaller", "Smaller Text", true, Some("Cmd+Minus"))?,
             &MenuItem::with_id(app, "text-actual", "Actual Size", true, Some("Cmd+0"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "ui-bigger", "Bigger UI", true, Some("Alt+Cmd+Equal"))?,
+            &MenuItem::with_id(app, "ui-smaller", "Smaller UI", true, Some("Alt+Cmd+Minus"))?,
+            &MenuItem::with_id(app, "ui-actual", "Actual UI Size", true, Some("Alt+Cmd+0"))?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "toggle-keybar", "Toggle Key Bar", true, Some("Cmd+Slash"))?,
         ],
