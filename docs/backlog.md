@@ -36,16 +36,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Speak a prompt into the focused agent tab.** Push to talk with a key, then put the text in the agent's input without submitting it, so `↵` stays the user's. Recognize on the device with macOS speech recognition, or Whisper (whisper.cpp, MIT) for code words mixed into Korean, and pass the workspace's repository, branch and file names as vocabulary hints. Mark the text as a voice transcript so the agent, which knows the conversation, reads past recognition errors. Later, polish it before inserting with the conversation as context (its session is kept since [F20](requirements.md#f20-keeping-tabs-across-restarts)), through `claude -p` or the API, shown for review first. macOS dictation may already work in terminal tabs and is worth trying first.
 
-## Keeping tabs
-
-- **Restore what terminal tabs showed.** Keep their scrollback, with xterm's serialize addon, in a file in the app's data directory rather than the webview's storage, and mark where it ends. Decide how to treat secrets printed in a terminal. Agent tabs redraw their own screen and resume their conversation ([F20](requirements.md#f20-keeping-tabs-across-restarts)).
-- **Offer the command a terminal tab was running.** Read the foreground command when quitting and type it into the new shell without running it, so `↵` starts it again; running it unasked could repeat a push or a migration.
-
 ## Later
 
 - Agent tabs for login shells without sh syntax, such as fish: the agent runs in `$SHELL -l -i -c` with a wrapper script written for sh, zsh and bash.
 
 - Diff view per repository.
 - PR status and tracking issues per workspace.
-- Keeping tabs and their programs across app restarts.
 - Split panes.

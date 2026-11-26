@@ -904,3 +904,70 @@ Agents other than Claude Code, which get their own way to report when they are a
 ### Verification
 
 `cargo test --workspace` checks the commands agent tabs run and the settings passed. [tests/manual/f22-agent-tabs-without-setup.md](../tests/manual/f22-agent-tabs-without-setup.md) has the steps for the app.
+
+## F23. Keeping what terminals showed
+
+### Goal
+
+A terminal tab that comes back after a restart (F20) starts a new shell on an empty screen, and the output one was reading, such as a test run or a server's log, is gone. It now comes back with what it showed, the new shell's prompt following it.
+
+### Layout
+
+```
++-------------------------------------------------------------------------+
+| Claude Code x | Terminal x | + ⌘T                                       |
++-------------------------------------------------------------------------+
+| user@my-laptop retry % npm test                                         |  <- what the tab showed,
+|  Tests  43 passed (43)                                                  |     colors and all
+| user@my-laptop retry % _                                                |  <- the new shell
++-------------------------------------------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F23-1 | While a terminal tab's output changes, Quas keeps what it shows, its screen and scrollback (1,000 lines) with their colors, at most every 5 seconds, and once more when the page unloads. Agent tabs are not kept: their agent draws its own screen when it resumes (F20-3). |
+| F23-2 | A terminal tab that comes back (F20-2) shows what was kept for it, then the new shell on the next line. The prompt the old shell was waiting at is left out, as the new shell draws its own, so restarts do not stack empty prompts; the last line a running program showed stays. |
+| F23-3 | What is kept for a tab is deleted when the tab closes, by `⌘W` or its shell exiting, and when its workspace disappears (F20-5). What no tab refers to any more, such as after a crash, is deleted after 30 days. |
+| F23-4 | It is kept in a file per tab in the app's data directory, which only the user can read, not in the webview's storage. Each terminal tab gets an id when it opens, kept with its other fields (F20-1), that names its file. Everything the terminal showed is kept as it was, secrets printed in it included ([ADR 0011](decisions/0011-terminal-screens-on-disk.md)). |
+
+### Out of scope
+
+A setting to turn it off, and keeping what agent tabs showed.
+
+### Verification
+
+[tests/manual/f23-f24-restore-terminals.md](../tests/manual/f23-f24-restore-terminals.md) has the steps.
+
+## F24. Offering the command a terminal was running
+
+### Goal
+
+After a restart, a terminal tab that ran a dev server or a watcher should make running it again one key away, without running it unasked: running a command again can repeat a push or a migration.
+
+### Behavior
+
+```
+ kept with the screen (F23)                   coming back
+ directory  ~/quas/workspaces/retry/web       shell starts in .../retry/web
+ running    npm run dev                       user@my-laptop web % npm run dev_   <- typed, not run
+ shell idle at its prompt                     nothing typed
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F24-1 | When it keeps a terminal tab (F23-1), Quas also keeps the shell's working directory and, when a program runs in the foreground instead of the shell waiting at its prompt, that program's command line as it was started. |
+| F24-2 | A terminal tab that comes back starts its shell in the kept directory when it still exists, and in the workspace's directory otherwise. |
+| F24-3 | The kept command is typed into the new shell once it has started, without `↵`, so running it again is the user's choice. |
+| F24-4 | The command is what the foreground job's first process was started with, each argument quoted for the shell where needed. A script started through its `#!` line is offered as the script with its arguments, without the interpreter. A command with a control character in it is not offered. |
+
+### Out of scope
+
+The rest of a pipeline after its first command, aliases and shell functions, which show as what they ran, and the shell's own variables and history.
+
+### Verification
+
+`cargo test --workspace` checks reading a process's command line and the command offered. [tests/manual/f23-f24-restore-terminals.md](../tests/manual/f23-f24-restore-terminals.md) has the steps for the app.
