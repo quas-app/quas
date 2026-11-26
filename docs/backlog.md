@@ -13,6 +13,7 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Command palette (`⌘K`).** Find and run every action by name: new workspace, add or remove repositories, remove the workspace, go to a workspace or tab.
 - **Jump to the next workspace that needs input.**
+- **Show the recent tabs while ⌃Tab is held.** A quick ⌃Tab keeps going straight to the previous tab. Holding ⌃ a moment longer, or pressing Tab a second time while ⌃ is held, pops up the recent tabs in their order at once, with the one each further ⌃Tab reaches highlighted, as ⌘Tab between apps on macOS or Alt+Tab on Windows do; releasing ⌃ goes there. How ⌃Tab moves stays as it is ([F7](requirements.md#f7-tabs)); only the list is new.
 
 ## Agent status
 
@@ -23,6 +24,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
 - **Replace the default Tauri icons** before a public release.
+
+## Voice
+
+- **Speak a prompt into the focused agent tab.** Push to talk with a key, then put the text in the agent's input without submitting it, so `↵` stays the user's. Recognize on the device with macOS speech recognition, or Whisper (whisper.cpp, MIT) for code words mixed into Korean, and pass the workspace's repository, branch and file names as vocabulary hints. Mark the text as a voice transcript so the agent, which knows the conversation, reads past recognition errors. Later, polish it before inserting with the conversation as context (its session is kept since [F20](requirements.md#f20-keeping-tabs-across-restarts)), through `claude -p` or the API, shown for review first. macOS dictation may already work in terminal tabs and is worth trying first.
 
 ## Keeping tabs
 
