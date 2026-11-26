@@ -7,6 +7,7 @@
   import NewWorkspace from "$lib/NewWorkspace.svelte";
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
+  import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
   import { moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
@@ -294,7 +295,8 @@
     | { kind: "new" }
     | { kind: "add"; workspace: Workspace; home: string }
     | { kind: "remove-repos"; workspace: Workspace; uncommitted: string[] }
-    | { kind: "remove"; workspace: Workspace; uncommitted: string[] };
+    | { kind: "remove"; workspace: Workspace; uncommitted: string[] }
+    | { kind: "quit"; running: Running[] };
   let dialog = $state<OpenDialog | null>(null);
 
   /**
@@ -428,7 +430,9 @@
           const pane = panes.get(id);
           if (pane) pane.shell = shell;
         },
-        onExit: () => closeTab(id),
+        onExit: () => {
+          if (!quitting) closeTab(id);
+        },
         onOutput: () => {
           const pane = panes.get(id);
           if (pane) pane.changed = true;
@@ -495,14 +499,52 @@
    * last kept, with its directory and command (F23, F24). `all` keeps every
    * terminal tab, for when the page goes away.
    */
-  function keepTerminals(all = false) {
+  function keepTerminals(all = false): Promise<unknown> {
+    const writes: Promise<unknown>[] = [];
     for (const [id, pane] of panes) {
       if (pane.shell === undefined || (!pane.changed && !all)) continue;
       const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
       if (!tab?.session || tab.agent) continue;
       pane.changed = false;
-      invoke("terminal_keep", { id: pane.shell, key: tab.session, screen: pane.handle.serialize() }).catch(() => {});
+      writes.push(
+        invoke("terminal_keep", { id: pane.shell, key: tab.session, screen: pane.handle.serialize() }).catch(() => {}),
+      );
     }
+    return Promise.all(writes);
+  }
+
+  /**
+   * Quit was asked for (F26): quits at once when no terminal tab runs a
+   * program, else asks, listing them. Asked again while asking, it quits.
+   */
+  async function onQuitRequested() {
+    if (dialog?.kind === "quit") return quit();
+    const terminals = new Map<number, Running>();
+    for (const [id, pane] of panes) {
+      const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
+      if (pane.shell === undefined || !tab || tab.agent) continue;
+      const workspace = entries.find((entry) => entry.key === pane.entry)?.name ?? "";
+      terminals.set(pane.shell, { workspace, tab: tabLabel(tab), command: "" });
+    }
+    const jobs = await invoke<[number, string][]>("quit_jobs", { ids: [...terminals.keys()] }).catch(() => []);
+    if (jobs.length === 0) return quit();
+    dialog = { kind: "quit", running: jobs.map(([shell, command]) => ({ ...terminals.get(shell)!, command })) };
+  }
+
+  // Set once quitting is decided: programs ending then were ended by it,
+  // and their tabs stay as they are kept (F20, F26).
+  let quitting = false;
+
+  /** Keeps what every terminal tab shows, then quits (F26-3). */
+  async function quit() {
+    quitting = true;
+    await keepTerminals(true);
+    await invoke("quit_confirm");
+  }
+
+  function cancelQuit() {
+    invoke("quit_cancel").catch(() => {});
+    closeDialog();
   }
 
   /** Every tab session kept in the webview's storage, of every workspace. */
@@ -809,6 +851,8 @@
     const keepAll = () => keepTerminals(true);
     addEventListener("pagehide", keepAll);
     invoke("terminal_prune", { keys: keptSessions() }).catch(() => {});
+    // A page that reloaded while asking about quitting leaves no question open.
+    invoke("quit_cancel").catch(() => {});
     // Refreshing clears `error`, so an agent list failure is shown after it.
     let agentError: string | null = null;
     agentsLoaded = listAgents()
@@ -833,12 +877,14 @@
       if (tab?.agent && payload.session) tab.session = payload.session;
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
+    const stopQuit = listen("quit-requested", () => onQuitRequested());
     return () => {
       keepAll();
       clearInterval(keeping);
       removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
+      stopQuit.then((stop) => stop());
       for (const pane of panes.values()) pane.handle.dispose();
     };
   });
@@ -1048,6 +1094,8 @@
     onRemove={(force) => remove(workspace, force)}
     onCancel={closeDialog}
   />
+{:else if dialog?.kind === "quit"}
+  <QuitDialog running={dialog.running} onQuit={quit} onCancel={cancelQuit} />
 {/if}
 
 <style>

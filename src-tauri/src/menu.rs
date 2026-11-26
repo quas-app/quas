@@ -8,9 +8,15 @@
 //! The View menu carries the sidebar's and the key bar's shortcuts (F14,
 //! F19), so they show where macOS users look for them. Choosing an item, or
 //! pressing its key, sends the item's id to the page as a `menu` event.
+//!
+//! Quit is Quas's own item rather than the predefined one, which ends the
+//! app at once: Quas asks first when programs run in its terminals (F26).
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
+
+/// Id of the Quit item, which the app handles itself.
+pub const QUIT: &str = "quit";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let app_menu = Submenu::with_items(
@@ -26,7 +32,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::show_all(app, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
+            &MenuItem::with_id(app, QUIT, "Quit Quas", true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(

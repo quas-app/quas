@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use portable_pty::CommandBuilder;
 use serde::Serialize;
@@ -74,6 +75,12 @@ fn terminal_open(
         },
         move |exit_code| {
             app.state::<Terminals>().sessions.lock().unwrap().remove(&id);
+            // Programs ended by quitting did not exit on their own: telling the
+            // page would close their tabs, and drop them from what is kept
+            // for the next start (F20, F26).
+            if app.state::<Quit>().confirmed.load(Ordering::SeqCst) {
+                return;
+            }
             if let Ok(json) = serde_json::to_string(&ExitMessage { exit_code }) {
                 let _ = channel.send(InvokeResponseBody::Json(json));
             }
@@ -104,6 +111,75 @@ fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -
 #[tauri::command]
 fn terminal_close(terminals: State<Terminals>, id: u32) {
     terminals.sessions.lock().unwrap().remove(&id);
+}
+
+/// Quitting, which asks the page first (F26).
+#[derive(Default)]
+struct Quit {
+    /// Set once Quas may quit.
+    confirmed: std::sync::atomic::AtomicBool,
+    /// When the page was asked, and whether it has answered since.
+    asked: Mutex<Option<(Instant, bool)>>,
+}
+
+/// How long the page may take to answer before a further Quit quits (F26-4).
+const QUIT_ANSWER_WAIT: Duration = Duration::from_secs(2);
+
+/// Asks the page whether to quit, as `quit-requested`. A question the page
+/// has not answered for a while means it cannot, and Quas quits.
+fn request_quit(app: &AppHandle) {
+    let quit = app.state::<Quit>();
+    let mut asked = quit.asked.lock().unwrap();
+    if let Some((at, false)) = *asked
+        && at.elapsed() >= QUIT_ANSWER_WAIT
+    {
+        drop(asked);
+        return quit_now(app);
+    }
+    asked.get_or_insert((Instant::now(), false));
+    drop(asked);
+    let _ = app.emit("quit-requested", ());
+}
+
+fn quit_now(app: &AppHandle) {
+    app.state::<Quit>().confirmed.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+/// The commands running in the foreground of terminals `ids`, which quitting
+/// stops (F26-1). Asking for them answers the quit question.
+#[tauri::command]
+fn quit_jobs(app: AppHandle, ids: Vec<u32>) -> Vec<(u32, String)> {
+    if let Some((_, answered)) = app.state::<Quit>().asked.lock().unwrap().as_mut() {
+        *answered = true;
+    }
+    let jobs: Vec<(u32, Option<i32>)> = app
+        .state::<Terminals>()
+        .sessions
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(id, _)| ids.contains(id))
+        .map(|(id, session)| (*id, session.foreground().job))
+        .collect();
+    jobs.into_iter()
+        .filter_map(|(id, job)| {
+            let job = job?;
+            Some((id, process::offered_command(job).unwrap_or_else(|| "a program".to_owned())))
+        })
+        .collect()
+}
+
+/// The user chose not to quit.
+#[tauri::command]
+fn quit_cancel(app: AppHandle) {
+    *app.state::<Quit>().asked.lock().unwrap() = None;
+}
+
+/// Quits, once the page has kept what it keeps.
+#[tauri::command]
+fn quit_confirm(app: AppHandle) {
+    quit_now(&app);
 }
 
 /// Where terminal tabs' screens are kept (F23).
@@ -379,8 +455,22 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
         .menu(menu::build)
+        .manage(Quit::default())
         .on_menu_event(|app, event| {
-            let _ = app.emit("menu", event.id().0.as_str());
+            if event.id().0 == menu::QUIT {
+                request_quit(app);
+            } else {
+                let _ = app.emit("menu", event.id().0.as_str());
+            }
+        })
+        .on_window_event(|window, event| {
+            // Closing the window quits Quas, so it asks as Quit does.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && !window.app_handle().state::<Quit>().confirmed.load(Ordering::SeqCst)
+            {
+                api.prevent_close();
+                request_quit(window.app_handle());
+            }
         })
         .setup(|app| {
             let socket = agent::listen(app.handle().clone())?;
@@ -404,6 +494,9 @@ pub fn run() {
             terminal_kept,
             terminal_forget,
             terminal_prune,
+            quit_jobs,
+            quit_cancel,
+            quit_confirm,
             workspaces_list,
             agents_list,
             input_source::input_source_current,
@@ -422,8 +515,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                agent::remove(&app.state::<HookSocket>().0);
+            match event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } if !app.state::<Quit>().confirmed.load(Ordering::SeqCst) => {
+                    api.prevent_exit();
+                    request_quit(app);
+                }
+                tauri::RunEvent::Exit => agent::remove(&app.state::<HookSocket>().0),
+                _ => {}
             }
         });
 }
