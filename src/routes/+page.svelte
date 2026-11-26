@@ -1455,6 +1455,9 @@
   .tab {
     display: flex;
     align-items: center;
+    /* Tabs keep their width; a narrow bar scrolls instead of squeezing them
+       until their names overlap. */
+    flex-shrink: 0;
   }
 
   /* An inset line, which the scrolling tab bar cannot clip: bright in the
