@@ -230,6 +230,19 @@
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
+    // Zoomed, the keys that still work there, the way back last (F28-2).
+    // The sidebar's hints are hidden, so moving between workspaces is listed.
+    if (zoomed) {
+      const hints: { keys: string; label: string }[] = [
+        { keys: "⌘T", label: "new tab" },
+        { keys: "⇧⌘R", label: "rename" },
+        { keys: "⌘W", label: "close" },
+      ];
+      if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
+      if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "workspaces" });
+      hints.push({ keys: "⌘/", label: "hide" }, { keys: "⇧⌘↵", label: "restore" });
+      return hints;
+    }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "new tab" }];
     if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "rename" }, { keys: "⌘W", label: "close" });
     if (tabs > 1) {
@@ -237,6 +250,7 @@
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "to right" } : { keys: "⇧⌘←", label: "to left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "split" });
+    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "zoom" });
     hints.push({ keys: "⌘/", label: "hide" });
     return hints;
   });
@@ -254,6 +268,7 @@
       else if (id === "split-even") saveGroupSplit(GROUP_SPLIT.even);
       return;
     }
+    if (id === "zoom-tab") return void toggleZoom();
     if (id === "toggle-keybar") toggleKeyBar();
     else if (id === "toggle-sidebar") toggleSidebar();
     else if (sidebarHidden) return;
@@ -282,10 +297,36 @@
   const newTabButtons: HTMLButtonElement[] = $state([]);
   const tabKinds = $derived([{ name: "Terminal", agent: undefined as Agent | undefined }, ...agents.map((agent) => ({ name: agent.name, agent }))]);
 
+  // One tab filling the window (F28): a mode of the window, so moving to
+  // another tab shows it zoomed too. Not remembered across restarts.
+  let zoomed = $state(false);
+
+  async function toggleZoom() {
+    // Renaming and the new tab menu need the whole layout (F28-4).
+    if (renaming || tabMenu) return;
+    if (!zoomed && !currentTabs?.tabs.length) return;
+    zoomed = !zoomed;
+    await tick();
+    focusActive();
+  }
+
+  // Dialogs and closing tabs need the whole layout, and an empty workspace
+  // has nothing to zoom (F28-4).
+  $effect(() => {
+    // A workspace whose tabs are still coming back is not empty.
+    const empty = currentTabs !== undefined && currentTabs.tabs.length === 0 && !restoring.has(selected);
+    if (zoomed && (dialog || empty)) zoomed = false;
+  });
+
   /** Opens the menu below a group's + button: the focused group's for ⌘T. */
-  function openTabMenu(group: Group = focusedGroup) {
+  async function openTabMenu(group: Group = focusedGroup) {
     // The same group's button closes its menu; the other group's moves it.
     if (tabMenu?.group === group) return closeTabMenu();
+    // The button is placed only once the layout is back (F28-4).
+    if (zoomed) {
+      zoomed = false;
+      await tick();
+    }
     const button = newTabButtons[group];
     if (!current || !button) return;
     const place = button.getBoundingClientRect();
@@ -325,6 +366,8 @@
   function startRename(id: number) {
     const tab = currentTabs?.tabs.find((candidate) => candidate.id === id);
     if (!tab) return;
+    // The name is edited in the tab bar, which zooming hides.
+    zoomed = false;
     activateTab(id);
     renaming = { id, value: tabLabel(tab) };
   }
@@ -675,6 +718,8 @@
     switching = null;
     // A removed input sends no blur, so its rename would never finish.
     if (renaming?.id === id) renaming = null;
+    // Closing a tab of the selected workspace needs the whole layout (F28-4).
+    if (pane.entry === selected) zoomed = false;
     pane.handle.dispose();
     pane.element.remove();
     panes.delete(id);
@@ -977,7 +1022,7 @@
 
 <svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} onresize={() => (tabMenu = null)} />
 
-<div class="app" role="presentation" onmousedown={onMousedown}>
+<div class="app" class:zoomed role="presentation" onmousedown={onMousedown}>
   {#if !sidebarHidden}
     <nav aria-label="Workspaces" style:flex-basis="{sidebarWidth}px">
       <div class="brand">
@@ -1076,7 +1121,7 @@
           class="group"
           class:focused={group === focusedGroup}
           hidden={group === 1 && tabs.length === 0}
-          style:flex-grow={twoGroups ? (group === 0 ? groupSplit : 1 - groupSplit) : 1}
+          style:flex-grow={twoGroups && !zoomed ? (group === 0 ? groupSplit : 1 - groupSplit) : 1}
         >
           <div class="tabrow">
             <div class="tabbar" role="tablist" aria-label="Tabs{group === 1 ? ' on the right' : ''}">
@@ -1143,6 +1188,11 @@
     {#if current && !keyBarHidden}
       <!-- The tab keys that do something right now (F19), from keyHints. -->
       <footer class="keybar" aria-label="Tab keys">
+        {#if zoomed && currentTabs}
+          <!-- Which tab fills the window, as nothing else shows it (F28-2). -->
+          {@const tab = currentTabs.tabs.find((candidate) => candidate.id === currentTabs?.active)}
+          {#if tab}<span class="zoomed-tab">{current?.name} › {tabLabel(tab)}</span>{/if}
+        {/if}
         {#each keyHints as hint (hint.label)}
           <span class="hint"><kbd>{hint.keys}</kbd> {hint.label}</span>
         {/each}
@@ -1215,6 +1265,17 @@
     display: flex;
   }
 
+  /* A zoomed tab's terminal fills the window (F28): everything around it,
+     and the other group, is hidden, but for the key bar's way back. */
+  .app.zoomed nav,
+  .app.zoomed .resizer,
+  .app.zoomed header,
+  .app.zoomed .tabrow,
+  .app.zoomed .split,
+  .app.zoomed .group:not(.focused) {
+    display: none;
+  }
+
   /* One line of keys along the bottom (F19): keys bright, what they do dim. */
   .keybar {
     flex-shrink: 0;
@@ -1227,6 +1288,11 @@
     color: #6e6e6e;
     white-space: nowrap;
     overflow: hidden;
+  }
+
+  .keybar .zoomed-tab {
+    flex-shrink: 0;
+    color: #e6e6e6;
   }
 
   .keybar .hint {
