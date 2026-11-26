@@ -10,6 +10,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Drag images into a Claude Code tab.** Dropping image files, such as screenshots, on an agent tab types their paths into its input, quoted and separated by spaces, without submitting, as macOS terminals do; Claude Code attaches an image given by its path. Tauri's drag and drop event gives the paths, and the tab under the pointer gets them. Decide whether any file, and terminal tabs, get the same, and what shows while dragging over a tab. Check that pasting an image with `⌃V` reaches Claude Code too.
 
+## Tab groups
+
+- **Resize the tab groups.** The left and right groups ([F17](requirements.md#f17-tab-groups)) split the workspace in half. Drag the line between them to resize, as the sidebar ([F14](requirements.md#f14-hiding-and-resizing-the-sidebar)); double-click it for half and half. Keys move it as `⌘[` `⌘]` `⌘\` move the sidebar's edge, so they need keys of their own, shown in the key bar ([F19](requirements.md#f19-key-bar)) while there are two groups. Decide whether the split is kept per workspace or for the window, and the narrowest a group may be.
+
 ## Starting workspaces
 
 - **Choose what a workspace starts with.** Workspaces start with a Claude Code tab ([F8](requirements.md#f8-agent-tabs)). Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
