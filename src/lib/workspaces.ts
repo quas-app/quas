@@ -29,7 +29,7 @@ export function repoBranches(path: string): Promise<BranchEntry[]> {
 export type DirEntry = Repo & { kind: "repository" | "directory" };
 
 /** A coding agent a tab can run (docs/decisions/0007-agents-as-data.md). */
-export type Agent = { id: string; name: string; command: string[]; reports_status: boolean };
+export type Agent = { id: string; name: string; command: string[]; reports_status: boolean; resume: string[] };
 
 /** The built-in agents; the first is the one a workspace starts with. */
 export function listAgents(): Promise<Agent[]> {

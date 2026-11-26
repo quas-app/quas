@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   activate,
   addTab,
+  arrangeKept,
+  keepTabs,
+  readKeptTabs,
   cycleTarget,
   emptyTabs,
   focusedGroup,
@@ -238,5 +241,68 @@ describe("statuses (F4)", () => {
     expect(mostUrgent(["done", undefined, "working"])).toBe("working");
     expect(mostUrgent(["working", "needs-input"])).toBe("needs-input");
     expect(mostUrgent([undefined])).toBeUndefined();
+  });
+});
+
+describe("keeping tabs across restarts (F20)", () => {
+  /** Left: Claude Code (session s1), Terminal. Right: "dev server". Terminal active. */
+  function arranged(): Tabs {
+    const state = emptyTabs();
+    addTab(state, 1, "Claude Code", undefined, "claude");
+    state.tabs[0].session = "s1";
+    addTab(state, 2, "Terminal");
+    addTab(state, 3, "Terminal");
+    renameTab(state, 3, "dev server");
+    moveActiveToGroup(state, 1);
+    activate(state, 2);
+    return state;
+  }
+
+  /** Makes tabs from what was kept, as the page does, and arranges them. */
+  function restore(kept: ReturnType<typeof keepTabs>): Tabs {
+    const state = emptyTabs();
+    const ids = kept.tabs.map((tab, index) => {
+      addTab(state, 10 + index, tab.base, tab.group, tab.agent);
+      return 10 + index;
+    });
+    arrangeKept(state, ids, kept);
+    return state;
+  }
+
+  it("keeps what each tab runs, its group, name and session, and the active and shown tabs", () => {
+    expect(keepTabs(arranged())).toEqual({
+      tabs: [
+        { base: "Claude Code", group: 0, agent: "claude", session: "s1" },
+        { base: "Terminal", group: 0 },
+        { base: "Terminal", group: 1, name: "dev server" },
+      ],
+      active: 1,
+      shown: [1, 2],
+    });
+  });
+
+  it("brings the tabs back as they were", () => {
+    const state = restore(keepTabs(arranged()));
+    expect(groups(state)).toEqual([[10, 11], [12]]);
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal", "dev server"]);
+    expect(state.active).toBe(11);
+    expect(state.shown).toEqual([11, 12]);
+    expect(state.tabs[0].agent).toBe("claude");
+  });
+
+  it("survives storage: JSON round trips, and rejects what it cannot use", () => {
+    const kept = keepTabs(arranged());
+    expect(readKeptTabs(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    expect(readKeptTabs(null)).toBeNull();
+    expect(readKeptTabs({ tabs: [] })).toBeNull();
+    expect(readKeptTabs({ tabs: [{ group: 0 }] })).toBeNull();
+  });
+
+  it("repairs odd kept states: no left group, positions out of range", () => {
+    const kept = readKeptTabs({ tabs: [{ base: "Terminal", group: 1 }], active: 7, shown: [3, "x"] });
+    expect(kept).toEqual({ tabs: [{ base: "Terminal", group: 0 }], active: null, shown: [null, null] });
+    const state = restore(kept!);
+    expect(state.active).toBe(10);
+    expect(state.shown).toEqual([10, null]);
   });
 });

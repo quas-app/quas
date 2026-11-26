@@ -1,7 +1,7 @@
 /**
  * The tabs of a workspace and the rules that move between them: groups
  * (F17), the active and shown tabs, the recent order for ⌃Tab (F7), titles
- * (F8, F18) and statuses (F4). Plain data and functions that change it in place,
+ * (F8, F18), statuses (F4), and what is kept across restarts (F20). Plain data and functions that change it in place,
  * so the page can keep it in reactive state and these rules can be tested
  * without a page.
  */
@@ -21,6 +21,10 @@ export type Tab = {
   name?: string;
   group: Group;
   status?: AgentStatus;
+  /** Id of the agent it runs; a terminal when undefined. */
+  agent?: string;
+  /** The agent's session, as its hooks last reported it (F20). */
+  session?: string;
 };
 
 export type Tabs = {
@@ -85,11 +89,12 @@ export function remember(state: Tabs, id: number) {
  * tab meant for a right group that does not exist goes to the focused one.
  * Returns the group it went to.
  */
-export function addTab(state: Tabs, id: number, base: string, group?: Group): Group {
+export function addTab(state: Tabs, id: number, base: string, group?: Group, agent?: string): Group {
   const focused = focusedGroup(state);
   const wanted = group ?? focused;
   const target = wanted === 1 && !state.tabs.some((tab) => tab.group === 1) ? focused : wanted;
   const tab: Tab = { id, base, title: tabTitle(base, state.tabs), group: target };
+  if (agent !== undefined) tab.agent = agent;
   // Last of its group: before the right group's tabs when added to the left.
   const firstRight = state.tabs.findIndex((other) => other.group === 1);
   if (target === 0 && firstRight >= 0) state.tabs.splice(firstRight, 0, tab);
@@ -194,4 +199,86 @@ export function renameTab(state: Tabs, id: number, name: string): boolean {
   delete tab.name;
   tab.title = tabTitle(tab.base, state.tabs.filter((other) => other.id !== id));
   return true;
+}
+
+/** One tab as kept across restarts (F20): what it runs and how it was arranged. */
+export type KeptTab = { base: string; group: Group; agent?: string; name?: string; session?: string };
+
+/** A workspace's tabs as kept across restarts, the active and shown ones by position. */
+export type KeptTabs = { tabs: KeptTab[]; active: number | null; shown: [number | null, number | null] };
+
+/** What to keep of the tabs. */
+export function keepTabs(state: Tabs): KeptTabs {
+  const position = (id: number | null) => {
+    const index = state.tabs.findIndex((tab) => tab.id === id);
+    return index < 0 ? null : index;
+  };
+  return {
+    tabs: state.tabs.map((tab) => {
+      const kept: KeptTab = { base: tab.base, group: tab.group };
+      if (tab.agent !== undefined) kept.agent = tab.agent;
+      if (tab.name !== undefined) kept.name = tab.name;
+      if (tab.session !== undefined) kept.session = tab.session;
+      return kept;
+    }),
+    active: position(state.active),
+    shown: [position(state.shown[0]), position(state.shown[1])],
+  };
+}
+
+/**
+ * Kept tabs read back from storage, or null when `value` is not a usable
+ * kept state: storage may hold anything, such as what an older version kept.
+ */
+export function readKeptTabs(value: unknown): KeptTabs | null {
+  if (!value || typeof value !== "object") return null;
+  const kept = value as Partial<KeptTabs>;
+  if (!Array.isArray(kept.tabs) || kept.tabs.length === 0) return null;
+  const text = (item: unknown) => (typeof item === "string" && item ? item : undefined);
+  const tabs: KeptTab[] = [];
+  for (const item of kept.tabs as Partial<KeptTab>[]) {
+    const base = text(item?.base);
+    if (!base) return null;
+    const tab: KeptTab = { base, group: item.group === 1 ? 1 : 0 };
+    for (const key of ["agent", "name", "session"] as const) {
+      const field = text(item[key]);
+      if (field) tab[key] = field;
+    }
+    tabs.push(tab);
+  }
+  // The left group comes first and is never empty.
+  if (!tabs.some((tab) => tab.group === 0)) for (const tab of tabs) tab.group = 0;
+  tabs.sort((a, b) => a.group - b.group);
+  const index = (item: unknown) =>
+    typeof item === "number" && Number.isInteger(item) && item >= 0 && item < tabs.length ? item : null;
+  const shown = Array.isArray(kept.shown) ? kept.shown : [];
+  return { tabs, active: index(kept.active), shown: [index(shown[0]), index(shown[1])] };
+}
+
+/**
+ * Arranges tabs made from `kept`, in its order with ids `ids`, as they were:
+ * their groups and names, and the active and shown tabs. Tabs are made one
+ * by one, each becoming active; this puts things back once all exist.
+ */
+export function arrangeKept(state: Tabs, ids: number[], kept: KeptTabs) {
+  const byId = new Map(state.tabs.map((tab) => [tab.id, tab]));
+  ids.forEach((id, index) => {
+    const tab = byId.get(id);
+    if (!tab) return;
+    tab.group = kept.tabs[index].group;
+    const name = kept.tabs[index].name;
+    if (name !== undefined) tab.name = name;
+  });
+  // Keep the order the tabs were kept in, left group first.
+  state.tabs.sort((a, b) => a.group - b.group || ids.indexOf(a.id) - ids.indexOf(b.id));
+  const id = (index: number | null) => (index === null ? undefined : ids[index]);
+  const inGroup = (group: Group, candidate: number | undefined) =>
+    candidate !== undefined && byId.get(candidate)?.group === group ? candidate : undefined;
+  for (const group of [0, 1] as const) {
+    const first = state.tabs.find((tab) => tab.group === group)?.id ?? null;
+    state.shown[group] = inGroup(group, id(kept.shown[group])) ?? first;
+  }
+  const active = id(kept.active);
+  if (active !== undefined && byId.has(active)) activate(state, active);
+  else if (state.shown[0] !== null) activate(state, state.shown[0]);
 }

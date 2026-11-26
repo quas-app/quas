@@ -11,6 +11,9 @@
   import {
     activate,
     addTab,
+    arrangeKept,
+    keepTabs,
+    readKeptTabs,
     cycleTarget,
     emptyTabs,
     focusedGroup as groupWithFocus,
@@ -393,19 +396,22 @@
 
   /**
    * Opens a tab in the workspace and makes it active: a terminal, or `agent`
-   * running in one, in `group`, or the focused group.
+   * running in one, in `group` or the focused group, resuming `session` if
+   * given (F20). Returns its id.
    */
-  async function openTab(entry: Entry, agent?: Agent, group?: Group) {
+  async function openTab(entry: Entry, agent?: Agent, group?: Group, session?: string): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    const target = addTab(state, id, agent?.name ?? "Terminal", group);
+    const target = addTab(state, id, agent?.name ?? "Terminal", group, agent?.id);
+    const tab = state.tabs.find((candidate) => candidate.id === id);
+    if (tab && session && agent) tab.session = session;
     // A terminal takes its size from its area when it starts, and the area is
     // hidden while the workspace has no tabs. Let the page show it first, or
     // the program starts at a default 80x24 and draws that small.
     await tick();
     // The tab, or its whole workspace, may be gone by now.
-    if (tabsByEntry[entry.key] !== state || !state.tabs.some((tab) => tab.id === id)) return;
+    if (tabsByEntry[entry.key] !== state || !state.tabs.some((other) => other.id === id)) return id;
     show();
     const element = document.createElement("div");
     element.className = "pane";
@@ -414,11 +420,84 @@
     element.addEventListener("mousedown", () => {
       if (tabsByEntry[entry.key]?.active !== id) activateTab(id);
     });
-    const handle = mountTerminal(element, { cwd: entry.cwd, agent: agent?.id }, {
+    const handle = mountTerminal(element, { cwd: entry.cwd, agent: agent?.id, session: tab?.session }, {
       onStart: (shell) => shells.set(shell, id),
       onExit: () => closeTab(id),
     });
     panes.set(id, { element, handle, entry: entry.key });
+    show();
+    return id;
+  }
+
+  // Each workspace's tabs are kept across restarts (F20), in the webview's
+  // storage like the sidebar: a window preference, not workspace state.
+  // They are kept by the workspace's directory, since the sandbox and the
+  // user's own workspaces share this storage and may use the same names.
+  const KEPT_TABS = "quas.tabs:";
+  // Settles once the agents are listed: kept tabs name their agents.
+  let agentsLoaded: Promise<unknown> = Promise.resolve();
+  // Workspaces whose tabs are coming back, not kept until they have.
+  const restoring = new Set<string>();
+
+  function readKept(entry: Entry) {
+    try {
+      return readKeptTabs(JSON.parse(localStorage.getItem(KEPT_TABS + entry.cwd) ?? "null"));
+    } catch {
+      return null;
+    }
+  }
+
+  // Keep a workspace's tabs whenever they change. Workspaces not yet
+  // brought back are left as they were kept.
+  $effect(() => {
+    for (const [key, state] of Object.entries(tabsByEntry)) {
+      const entry = entries.find((candidate) => candidate.key === key);
+      const kept = JSON.stringify(keepTabs(state));
+      if (!entry || restoring.has(key)) continue;
+      try {
+        if (state.tabs.length === 0) localStorage.removeItem(KEPT_TABS + entry.cwd);
+        else localStorage.setItem(KEPT_TABS + entry.cwd, kept);
+      } catch {
+        // Tabs are then simply not kept.
+      }
+    }
+  });
+
+  /** Drops the tabs kept for workspaces that were there and are gone (F20-5). */
+  function forgetRemoved(before: Entry[], after: Entry[]) {
+    const remaining = new Set(after.map((entry) => entry.cwd));
+    for (const entry of before) {
+      if (remaining.has(entry.cwd)) continue;
+      try {
+        localStorage.removeItem(KEPT_TABS + entry.cwd);
+      } catch {
+        // Nothing kept to drop.
+      }
+    }
+  }
+
+  /** Brings back a workspace's kept tabs, each starting its program again. */
+  async function restoreTabs(entry: Entry, kept: NonNullable<ReturnType<typeof readKept>>) {
+    restoring.add(entry.key);
+    try {
+      tabsByEntry[entry.key] = emptyTabs();
+      const ids: number[] = [];
+      for (const tab of kept.tabs) {
+        const agent = agents.find((candidate) => candidate.id === tab.agent);
+        const id = await openTab(entry, agent, tab.group, tab.session);
+        ids.push(id);
+        // An agent no longer listed runs a terminal, but stays kept as it was.
+        const opened = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);
+        if (!agent && opened && tab.agent) {
+          opened.agent = tab.agent;
+          if (tab.session) opened.session = tab.session;
+        }
+      }
+      arrangeKept(tabsByEntry[entry.key], ids, kept);
+    } finally {
+      restoring.delete(entry.key);
+    }
+    await tick();
     show();
   }
 
@@ -487,9 +566,14 @@
   async function select(entry: Entry | undefined) {
     selected = entry?.key ?? "";
     await tick();
-    // A workspace starts with an agent (docs/backlog.md has choosing which).
-    if (entry && !tabsByEntry[entry.key]) openTab(entry, agents[0]);
-    else show();
+    // A workspace comes back with the tabs it had (F20), or starts with an
+    // agent (docs/backlog.md has choosing which).
+    if (entry && !tabsByEntry[entry.key]) await agentsLoaded;
+    if (entry && !tabsByEntry[entry.key]) {
+      const kept = readKept(entry);
+      if (kept) restoreTabs(entry, kept);
+      else openTab(entry, agents[0]);
+    } else show();
   }
 
   async function refresh() {
@@ -498,6 +582,7 @@
     } catch {
       hooksInstalled = false;
     }
+    const previous = entries;
     try {
       entries = await listEntries();
       error = null;
@@ -511,6 +596,7 @@
       for (const tab of [...tabsByEntry[key].tabs]) closeTab(tab.id);
       delete tabsByEntry[key];
     }
+    forgetRemoved(previous, entries);
     if (!keys.has(selected)) await select(entries[0]);
   }
 
@@ -660,15 +746,16 @@
   onMount(() => {
     // Refreshing clears `error`, so an agent list failure is shown after it.
     let agentError: string | null = null;
-    listAgents()
+    agentsLoaded = listAgents()
       .then((list) => (agents = list))
-      .catch((cause) => (agentError = String(cause)))
+      .catch((cause) => (agentError = String(cause)));
+    agentsLoaded
       .then(refresh)
       .then(() => {
         if (agentError) error = agentError;
         select(entries[0]);
       });
-    const stopListening = listen<{ terminal: number; status: AgentStatus }>("agent-status", ({ payload }) => {
+    const stopListening = listen<{ terminal: number; status: AgentStatus; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
       const tab = Object.values(tabsByEntry)
@@ -677,6 +764,7 @@
       if (!tab) return;
       if (payload.status === "none") delete tab.status;
       else tab.status = payload.status;
+      if (payload.session) tab.session = payload.session;
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     return () => {

@@ -87,6 +87,8 @@ export type TerminalStart = {
   cwd?: string;
   /** Id of the agent to run; the user's login shell when undefined. */
   agent?: string;
+  /** The agent's session to resume, if any (F20). */
+  session?: string;
 };
 
 /** Shows a terminal inside `container` running what `start` asks for. */
@@ -155,6 +157,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       rows,
       cwd: start.cwd,
       agent: start.agent,
+      session: start.session,
       channel,
     });
     // Disposed of while opening: no one else will close it.

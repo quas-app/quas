@@ -25,6 +25,8 @@ const READ_TIMEOUT: Duration = Duration::from_secs(2);
 struct StatusPayload {
     terminal: u32,
     status: AgentStatus,
+    /// The agent's session, kept so its tab can resume it (F20).
+    session: Option<String>,
 }
 
 /// Path of the socket the app listens on.
@@ -71,6 +73,7 @@ fn receive(app: &AppHandle, stream: UnixStream) {
         let Ok(line) = line else { break };
         let Ok(message) = serde_json::from_str::<HookMessage>(&line) else { continue };
         let (Ok(terminal), Some(status)) = (message.terminal.parse(), message.status()) else { continue };
-        let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status });
+        let session = message.session;
+        let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, session });
     }
 }

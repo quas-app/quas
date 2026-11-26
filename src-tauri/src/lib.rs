@@ -33,7 +33,8 @@ struct ExitMessage {
 }
 
 /// Starts a tab's program in `cwd`, or in the home directory: the user's login
-/// shell, or the agent with id `agent` (see [`tab_command`]).
+/// shell, or the agent with id `agent`, resuming `session` when given (see
+/// [`tab_command`]).
 ///
 /// Output arrives on `channel` as raw bytes. When the program exits, a final
 /// JSON message `{ exitCode }` follows on the same channel, so it is ordered
@@ -49,6 +50,7 @@ fn terminal_open(
     rows: u16,
     cwd: Option<String>,
     agent: Option<String>,
+    session: Option<String>,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
     let agent = match agent {
@@ -62,7 +64,7 @@ fn terminal_open(
     // `on_exit` remove it before it is inserted, or it would stay for good.
     let mut sessions = terminals.sessions.lock().unwrap();
     let session = PtySession::spawn(
-        tab_command(agent, cwd, id, &socket.0),
+        tab_command(agent, session.as_deref(), cwd, id, &socket.0),
         pty::size(cols, rows),
         move |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
@@ -251,7 +253,13 @@ fn agents_list() -> Vec<Agent> {
 /// app even when Quas is launched from Finder or the Dock. An agent runs as
 /// the shell's command, so the shell, and with it the tab, ends with the
 /// agent.
-fn tab_command(agent: Option<&Agent>, cwd: Option<String>, terminal: u32, socket: &std::path::Path) -> CommandBuilder {
+fn tab_command(
+    agent: Option<&Agent>,
+    session: Option<&str>,
+    cwd: Option<String>,
+    terminal: u32,
+    socket: &std::path::Path,
+) -> CommandBuilder {
     let mut command = match agent {
         None => CommandBuilder::new_default_prog(),
         Some(agent) => {
@@ -259,7 +267,7 @@ fn tab_command(agent: Option<&Agent>, cwd: Option<String>, terminal: u32, socket
             let mut command = CommandBuilder::new(shell);
             // Interactive as well, so aliases and tools set up in the shell's
             // startup files are there too.
-            command.args(["-l", "-i", "-c", &agent.script()]);
+            command.args(["-l", "-i", "-c", &agent.script(session)]);
             command
         }
     };
