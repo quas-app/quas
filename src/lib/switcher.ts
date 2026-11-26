@@ -5,7 +5,7 @@
  */
 
 /** How long ⌃ is held after the first ⌃Tab before the list opens (F21-1). */
-export const LIST_DELAY_MS = 400;
+export const LIST_DELAY_MS = 200;
 
 export type Switching = {
   /** The workspace whose tabs are walked. */

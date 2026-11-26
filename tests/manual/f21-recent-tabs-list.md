@@ -18,7 +18,7 @@ Expected: step 1 goes to `dev server`, step 2 back to `Terminal 3`, and no list 
 1. Press `⌃Tab`, release Tab, and keep holding `⌃` for a second.
 2. Release `⌃`.
 
-Expected: `dev server` becomes active right away and, after a moment, the list appears in the middle of the window: `Terminal 3`, `dev server` highlighted and marked `right`, then the others, most recently used first, with `⌃Tab next  ⌃⇧Tab back` under them. Releasing `⌃` closes the list and leaves `dev server` active.
+Expected: the tab shown does not change while `⌃` is held. After a moment the list appears in the middle of the window: `Terminal 3`, `dev server` highlighted and marked `right`, then the others, most recently used first, with `⌃Tab next  ⌃⇧Tab back` under them. Releasing `⌃` closes the list and shows `dev server`, now active.
 
 ## F21-1, F21-3 Two presses
 
@@ -26,7 +26,7 @@ Expected: `dev server` becomes active right away and, after a moment, the list a
 2. Still holding `⌃`, press `⌃⇧Tab`, then Tab again.
 3. Release `⌃`.
 
-Expected: the list appears on the second press without waiting, highlighting the third tab in it, which is also shown. In step 2 the highlight goes back one, then forward again, and each tab highlighted is the one shown. After step 3 the list is gone and the tab highlighted last is active.
+Expected: the list appears on the second press without waiting, highlighting the third tab in it, while the tab behind the list stays `Terminal 3`, where the walk started. In step 2 the highlight goes back one, then forward again, and the tab shown does not change. After step 3 the list is gone and the tab highlighted last is shown and active.
 
 ## F21-2 Status
 
@@ -37,11 +37,11 @@ Skip: agent status is not shown since [F25](../../docs/requirements.md#f25-no-ag
 1. Hold `⌃`, press Tab twice, and while the list is open, click another app with the mouse.
 2. Come back to Quas.
 
-Expected: the list closed when the window lost focus, and the tab reached stays active.
+Expected: the list closed when the window lost focus, and the tab highlighted in it is now shown and active.
 
 3. In a terminal tab, run `sleep 3; exit`, then switch away from it, hold `⌃` and press Tab twice, keeping `⌃` held until that tab closes.
 
-Expected: the list closes when the tab does, and the tab reached stays active.
+Expected: the list closes when the tab does, and the tab shown stays as it was.
 
 ## F21-1 Not with one tab
 

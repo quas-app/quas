@@ -604,8 +604,10 @@
   function closeTab(id: number) {
     const pane = panes.get(id);
     if (!pane) return;
-    // Settle a ⌃Tab walk before the recent order changes under it.
-    finishSwitch();
+    // A ⌃Tab walk ends showing nothing new: the recent order changes under
+    // it (F21-4).
+    clearTimeout(listTimer);
+    switching = null;
     // A removed input sends no blur, so its rename would never finish.
     if (renaming?.id === id) renaming = null;
     pane.handle.dispose();
@@ -637,10 +639,10 @@
   }
 
   // ⌃Tab walks the recent order while Ctrl is held, like ⌘Tab between apps:
-  // one press goes to the previous tab, more presses go further back, and
-  // releasing Ctrl makes the tab reached the most recent one. So single
-  // presses alternate between the last two tabs. Held a moment, or pressed
-  // twice, it lists the tabs it walks (F21).
+  // one press reaches the previous tab, more presses go further back, and
+  // releasing Ctrl shows the tab reached and makes it the most recent one.
+  // So single presses alternate between the last two tabs. Held a moment,
+  // or pressed twice, it lists the tabs it walks (F21).
   let switching = $state<Switching | null>(null);
   let listTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -663,15 +665,21 @@
         if (switching) switching.listed = true;
       }, LIST_DELAY_MS);
     }
-    activateTab(state.recent[switching.index], false);
+    // The walk only moves where it has reached; releasing ⌃ shows that tab
+    // (F7-5, F21-3).
   }
 
   function finishSwitch() {
     clearTimeout(listTimer);
     if (!switching) return;
-    const state = tabsByEntry[switching.entry];
-    if (state?.active != null) remember(state, state.active);
+    const entry = switching.entry;
+    const state = tabsByEntry[entry];
+    const reached = state?.recent[switching.index];
     switching = null;
+    if (!state || reached === undefined) return;
+    // The tab highlighted in the list is shown only now.
+    if (entry === selected) activateTab(reached);
+    else if (state.active === reached) remember(state, reached);
   }
 
   /** Moves to the next (1) or previous (-1) tab, left group first, wrapping around. */
