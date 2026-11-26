@@ -1151,3 +1151,35 @@ Opening the menus from the keyboard, as every item that changes something has a 
 ### Verification
 
 [tests/manual/f29-context-menus.md](../tests/manual/f29-context-menus.md) has the steps.
+
+## F30. Dropping files on a tab
+
+### Goal
+
+Hand an agent a screenshot, or a shell a file, by dragging it from Finder or the desktop onto its tab, as macOS terminals take dropped files. Claude Code attaches an image given by its path.
+
+### Behavior
+
+```
+ drag ~/Desktop/Screen Shot.png over a terminal      drop
++------------------------------------------+        > /Users/me/Desktop/Screen\ Shot.png _
+| Claude Code                              |          ^ typed, escaped, a space after;
+|  ┌─ outlined while the file is over it ─┐|            not sent: ↵ stays the user's
++------------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F30-1 | Dropping files on a terminal, of an agent tab or a terminal tab, makes its tab active and types their paths into it, as a paste: each path whole, with a backslash before spaces and other characters a shell would read, separated by spaces and followed by one. Nothing is sent: `↵` stays the user's. |
+| F30-2 | While files are dragged over a terminal, it is outlined, and the outline follows the pointer from one terminal to another. Dropping anywhere else, or leaving the window, does nothing. |
+| F30-3 | Any file or directory can be dropped, several at once, in the order the system gives them. |
+
+### Out of scope
+
+Copying dropped files anywhere, dropping text or images that are not files, such as from a browser, and dropping on the sidebar. Pasting a copied image with `⌃V` is Claude Code's own and reaches it as any key does.
+
+### Verification
+
+`src/lib/drop.test.ts` checks the text typed for dropped paths. [tests/manual/f30-drop-files.md](../tests/manual/f30-drop-files.md) has the steps for the app.

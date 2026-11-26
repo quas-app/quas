@@ -2,10 +2,6 @@
 
 Work that has been asked for or deferred, roughly in the order it may be picked up. Each item becomes a feature in [requirements](requirements.md) when it is built.
 
-## Dropping files
-
-- **Drag images into a Claude Code tab.** Dropping image files, such as screenshots, on an agent tab types their paths into its input, quoted and separated by spaces, without submitting, as macOS terminals do; Claude Code attaches an image given by its path. Tauri's drag and drop event gives the paths, and the tab under the pointer gets them. Decide whether any file, and terminal tabs, get the same, and what shows while dragging over a tab. Check that pasting an image with `⌃V` reaches Claude Code too.
-
 ## Tab groups
 
 - **Reorder tabs within a group.** Tabs stay in the order they were opened ([F7](requirements.md#f7-tabs)), and moving between groups puts a tab where the groups meet ([F17](requirements.md#f17-tab-groups)). Move the active tab one place left or right within its group with keys, such as `⌃⇧⌘←` `⌃⇧⌘→` (to be checked against the keys taken), and by dragging a tab in the tab bar; dragging onto the other group could move it there at that place. Show the keys in the key bar ([F19](requirements.md#f19-key-bar)) and the tab's context menu ([F29](requirements.md#f29-context-menus)), and keep the order across restarts, as [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps it already.
