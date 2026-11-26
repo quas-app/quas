@@ -170,7 +170,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       return;
     }
     // A resize while the terminal was opening had no id to go to, and the
-    // shell would keep the old size, as when it opened in a hidden pane.
+    // shell would keep the old size, as when it opened in a hidden pane:
+    // zsh then wraps the spaces after its end-of-line mark, an extra line
+    // after every prompt.
     if (term.cols !== cols || term.rows !== rows) invoke("terminal_resize", { id, cols: term.cols, rows: term.rows });
     events.onStart?.(id);
   }
