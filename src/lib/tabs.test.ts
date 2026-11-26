@@ -8,7 +8,6 @@ import {
   cycleTarget,
   emptyTabs,
   focusedGroup,
-  mostUrgent,
   moveActiveToGroup,
   removeTab,
   renameTab,
@@ -233,14 +232,6 @@ describe("tab groups (F17)", () => {
     expect(groups(state)).toEqual([[2, 3], []]);
     expect(state.shown).toEqual([2, null]);
     expect(state.active).toBe(2);
-  });
-});
-
-describe("statuses (F4)", () => {
-  it("shows the most urgent", () => {
-    expect(mostUrgent(["done", undefined, "working"])).toBe("working");
-    expect(mostUrgent(["working", "needs-input"])).toBe("needs-input");
-    expect(mostUrgent([undefined])).toBeUndefined();
   });
 });
 

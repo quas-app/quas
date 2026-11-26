@@ -151,12 +151,3 @@ export function isRemoveRepositoriesShortcut(event: KeyboardEvent): boolean {
 export function isRemoveWorkspaceShortcut(event: KeyboardEvent): boolean {
   return isPlainCmd(event) && event.code === "Backspace";
 }
-
-/** Agent status as the backend reports it (docs/formats/agent-hooks.md). */
-export type AgentStatus = "working" | "needs-input" | "done" | "none";
-
-export const STATUS_LABELS: Record<Exclude<AgentStatus, "none">, string> = {
-  working: "Working",
-  "needs-input": "Needs input",
-  done: "Done",
-};

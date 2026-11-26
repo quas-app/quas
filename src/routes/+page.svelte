@@ -18,19 +18,16 @@
     cycleTarget,
     emptyTabs,
     focusedGroup as groupWithFocus,
-    mostUrgent,
     moveActiveToGroup,
     remember,
     removeTab,
     renameTab,
     tabLabel,
-    URGENCY,
     type Group,
     type Tabs,
   } from "$lib/tabs";
   import { mountTerminal, type KeptTerminal, type TerminalHandle } from "$lib/terminal";
   import {
-    STATUS_LABELS,
     addRepositories,
     createWorkspace,
     entryForShortcut,
@@ -45,7 +42,6 @@
     removeWorkspace,
     uncommittedRepos,
     type Agent,
-    type AgentStatus,
     type Entry,
     type Workspace,
   } from "$lib/workspaces";
@@ -291,16 +287,6 @@
   function selectAll(input: HTMLInputElement) {
     input.focus();
     input.select();
-  }
-
-  /** The most urgent status among the workspaces other than the selected one. */
-  const othersStatus = $derived(
-    URGENCY.find((status) => entries.some((entry) => entry.key !== selected && entryStatus(entry.key) === status)),
-  );
-
-  /** The status a workspace shows: the most urgent among its tabs. */
-  function entryStatus(key: string): AgentStatus | undefined {
-    return mostUrgent((tabsByEntry[key]?.tabs ?? []).map((tab) => tab.status));
   }
 
   // The open dialog, if any, with what it needs to show.
@@ -834,18 +820,17 @@
         if (agentError) error = agentError;
         select(entries[0]);
       });
-    const stopListening = listen<{ terminal: number; status: AgentStatus; session?: string | null }>("agent-status", ({ payload }) => {
+    // Agent tabs follow the session their hooks report, such as after
+    // /clear (F22-4). Statuses are not shown for now.
+    const stopListening = listen<{ terminal: number; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
       const tab = Object.values(tabsByEntry)
         .flatMap((state) => state.tabs)
         .find((tab) => tab.id === id);
-      if (!tab) return;
-      if (payload.status === "none") delete tab.status;
-      else tab.status = payload.status;
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
-      if (payload.session && tab.agent) tab.session = payload.session;
+      if (tab?.agent && payload.session) tab.session = payload.session;
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     return () => {
@@ -875,14 +860,9 @@
       </div>
       <ul>
         {#each entries as entry, index (entry.key)}
-          {@const status = entryStatus(entry.key)}
           <li>
             <button class:selected={entry.key === selected} onclick={() => select(entry)}>
-              <span class="status {status ?? 'none'}" aria-hidden="true"></span>
               <span class="name">{entry.name}</span>
-              {#if status}
-                <span class="visually-hidden">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
-              {/if}
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
           </li>
@@ -909,7 +889,6 @@
       <div class="switcher" role="listbox" aria-label="Recent tabs">
         {#each switchList as tab, index (tab.id)}
           <div class="switch-row" role="option" aria-selected={index === switching?.index} class:highlighted={index === switching?.index}>
-            <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
             <span class="switch-label">{tabLabel(tab)}</span>
             {#if tab.group === 1}<span class="switch-group">right</span>{/if}
           </div>
@@ -921,20 +900,12 @@
       <header>
         {#if sidebarHidden}
           <button class="show" onclick={toggleSidebar} title="Show the sidebar (⌘B)">
-            <span class="status {othersStatus ?? 'none'}" aria-hidden="true"></span>
-            {#if othersStatus}
-              <span class="visually-hidden">Another workspace: {STATUS_LABELS[othersStatus as keyof typeof STATUS_LABELS]}</span>
-            {/if}
             <kbd>⌘B</kbd>
           </button>
         {/if}
         <div class="summary">
           <h1>
             {current.name}
-            {#if entryStatus(current.key)}
-              {@const status = entryStatus(current.key)}
-              <span class="label {status}">{STATUS_LABELS[status as keyof typeof STATUS_LABELS]}</span>
-            {/if}
           </h1>
         </div>
         <div class="tools">
@@ -990,7 +961,6 @@
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
-                      <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
                       {tabLabel(tab)}
                     </button>
                   {/if}
@@ -1241,48 +1211,6 @@
     font-family: Menlo, monospace;
     font-size: 11px;
     color: #8c8c8c;
-  }
-
-  .status {
-    flex: 0 0 6px;
-    height: 6px;
-    border-radius: 50%;
-  }
-
-  .status.working {
-    background: #8ab4f8;
-  }
-
-  .status.needs-input {
-    background: #e3b341;
-  }
-
-  .status.done {
-    border: 1px solid #8c8c8c;
-    box-sizing: border-box;
-  }
-
-  .label {
-    margin-left: 8px;
-    font-size: 12px;
-    font-weight: 400;
-    color: #8c8c8c;
-  }
-
-  .label.working {
-    color: #8ab4f8;
-  }
-
-  .label.needs-input {
-    color: #e3b341;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   .hint {

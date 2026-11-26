@@ -1,12 +1,10 @@
 /**
  * The tabs of a workspace and the rules that move between them: groups
  * (F17), the active and shown tabs, the recent order for ⌃Tab (F7), titles
- * (F8, F18), statuses (F4), and what is kept across restarts (F20). Plain data and functions that change it in place,
- * so the page can keep it in reactive state and these rules can be tested
- * without a page.
+ * (F8, F18), and what is kept across restarts (F20). Plain data and
+ * functions that change it in place, so the page can keep it in reactive
+ * state and these rules can be tested without a page.
  */
-
-import type { AgentStatus } from "$lib/workspaces";
 
 /** A tab group: 0 the left one, 1 the right one, which exists while it has tabs. */
 export type Group = 0 | 1;
@@ -20,7 +18,6 @@ export type Tab = {
   /** A name given by the user, shown instead of the title (F18). */
   name?: string;
   group: Group;
-  status?: AgentStatus;
   /** Id of the agent it runs; a terminal when undefined. */
   agent?: string;
   /**
@@ -42,16 +39,8 @@ export type Tabs = {
   recent: number[];
 };
 
-/** The order statuses are shown in when tabs differ: the one that needs the user most wins. */
-export const URGENCY: AgentStatus[] = ["needs-input", "working", "done"];
-
 export function emptyTabs(): Tabs {
   return { tabs: [], active: null, shown: [null, null], recent: [] };
-}
-
-/** The most urgent of `statuses`, if any. */
-export function mostUrgent(statuses: (AgentStatus | undefined)[]): AgentStatus | undefined {
-  return URGENCY.find((status) => statuses.includes(status));
 }
 
 /** The group holding the active tab, which has the keyboard focus. */
