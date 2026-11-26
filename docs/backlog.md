@@ -9,7 +9,6 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 ## Appearance
 
 - **Change the UI's font size.** Make the sidebar, header, tab bars, key bar, menus and dialogs larger or smaller together, as a preference of the window remembered like the sidebar's width ([F14](requirements.md#f14-hiding-and-resizing-the-sidebar)). Decide the keys, such as `⌥⌘=` `⌥⌘-` `⌥⌘0` beside the terminal's, a View menu item for each, and whether the layout's fixed sizes, such as the sidebar's bounds, scale with it.
-- **Change a terminal's font size.** Make the text of the terminals larger or smaller with `⌘=` `⌘-` and back with `⌘0`, as terminal apps do, the terminals fitting their new size ([F27-5](requirements.md#f27-resizing-the-tab-groups)). Decide whether it applies to the active tab only or to every terminal, whether it is remembered across restarts, per tab with what [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps or for the window, and show the keys in the key bar ([F19](requirements.md#f19-key-bar)).
 
 ## Starting workspaces
 

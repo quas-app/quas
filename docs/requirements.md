@@ -1183,3 +1183,33 @@ Copying dropped files anywhere, dropping text or images that are not files, such
 ### Verification
 
 `src/lib/drop.test.ts` checks the text typed for dropped paths. [tests/manual/f30-drop-files.md](../tests/manual/f30-drop-files.md) has the steps for the app.
+
+## F31. A terminal's font size
+
+### Goal
+
+Make one tab's text larger, such as an agent read from a distance or shown to someone, or smaller, such as a wide log, with the keys terminal apps use, and find it so again after a restart.
+
+### Behavior
+
+```
+ ⌘=  bigger by 1 pt     ⌘-  smaller by 1 pt     ⌘0  back to 13 pt
+ 8 pt ......................... 13 pt ......................... 32 pt
+ the active tab only; each tab keeps its own size across restarts (F20)
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F31-1 | `⌘=` and `⌘-` make the active tab's text one point larger or smaller, from 8 to 32 points, and `⌘0` sets it back to 13. Other tabs keep their size. The terminal fits its area at the new size, telling its program the new columns and rows (F27-5). |
+| F31-2 | Each tab's size is kept with the tab across restarts (F20-1), and a tab that comes back has it. A tab at 13 points keeps nothing. |
+| F31-3 | The View menu has Bigger Text (`⌘=`), Smaller Text (`⌘-`) and Actual Size (`⌘0`), which do nothing while a dialog is open. The key bar (F19) lists `⌘= ⌘- ⌘0` font size with a tab open, after zoom and before hiding the bar, zoomed too (F28-2). A terminal's context menu (F29-3) has the same three items between Zoom Tab and Close Tab, acting on its tab. |
+
+### Out of scope
+
+One size for every terminal, and the UI's font size ([backlog](backlog.md)).
+
+### Verification
+
+`src/lib/tabs.test.ts` checks the sizes and that they are kept. [tests/manual/f31-terminal-font-size.md](../tests/manual/f31-terminal-font-size.md) has the steps for the app.
