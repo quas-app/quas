@@ -1,6 +1,8 @@
 mod agent;
 mod input_source;
+mod kept;
 mod menu;
+mod process;
 mod pty;
 
 use std::collections::HashMap;
@@ -102,6 +104,75 @@ fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -
 #[tauri::command]
 fn terminal_close(terminals: State<Terminals>, id: u32) {
     terminals.sessions.lock().unwrap().remove(&id);
+}
+
+/// Where terminal tabs' screens are kept (F23).
+fn kept_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path().app_data_dir().map(|dir| dir.join("terminals")).map_err(|error| error.to_string())
+}
+
+/// Keeps what terminal `id` shows, `screen`, for the tab `key`, with its
+/// shell's directory and the command running in the foreground (F23, F24).
+/// A terminal that has ended keeps nothing.
+#[tauri::command]
+async fn terminal_keep(app: AppHandle, id: u32, key: String, screen: String) -> Result<(), String> {
+    let foreground = match app.state::<Terminals>().sessions.lock().unwrap().get(&id) {
+        Some(session) => session.foreground(),
+        None => return Ok(()),
+    };
+    let dir = kept_dir(&app)?;
+    blocking(move || {
+        // A save that started before the tab closed must not bring its file
+        // back after terminal_forget deleted it.
+        let forgotten = FORGOTTEN.lock().unwrap();
+        if forgotten.contains(&key) {
+            return Ok(());
+        }
+        let kept = kept::Kept {
+            saved_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64),
+            screen,
+            cwd: foreground.cwd.map(|cwd| cwd.to_string_lossy().into_owned()),
+            command: foreground.job.and_then(process::offered_command),
+        };
+        kept::save(&dir, &key, &kept).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// Keys of closed tabs, whose kept files must not be written again.
+static FORGOTTEN: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// What was kept for the tab `key`, if anything.
+#[tauri::command]
+async fn terminal_kept(app: AppHandle, key: String) -> Result<Option<kept::Kept>, String> {
+    let dir = kept_dir(&app)?;
+    Ok(blocking(move || kept::load(&dir, &key)).await)
+}
+
+/// Deletes what was kept for the tabs `keys`, which have closed.
+#[tauri::command]
+async fn terminal_forget(app: AppHandle, keys: Vec<String>) -> Result<(), String> {
+    let dir = kept_dir(&app)?;
+    blocking(move || {
+        let mut forgotten = FORGOTTEN.lock().unwrap();
+        for key in keys {
+            kept::remove(&dir, &key);
+            forgotten.insert(key);
+        }
+    })
+    .await;
+    Ok(())
+}
+
+/// Deletes what was kept for tabs other than `keys`, once old (F23-3).
+#[tauri::command]
+async fn terminal_prune(app: AppHandle, keys: Vec<String>) -> Result<(), String> {
+    let dir = kept_dir(&app)?;
+    blocking(move || kept::prune(&dir, &keys.into_iter().collect(), kept::UNREFERENCED_FOR)).await;
+    Ok(())
 }
 
 /// Reports output bytes the terminal has rendered, letting more through.
@@ -329,6 +400,10 @@ pub fn run() {
             terminal_resize,
             terminal_ack,
             terminal_close,
+            terminal_keep,
+            terminal_kept,
+            terminal_forget,
+            terminal_prune,
             workspaces_list,
             agents_list,
             input_source::input_source_current,

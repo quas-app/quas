@@ -2593,6 +2593,7 @@ name = "quas-app"
 version = "0.1.0"
 dependencies = [
  "core-foundation",
+ "libc",
  "portable-pty",
  "quas-core",
  "serde",

@@ -23,7 +23,11 @@ export type Tab = {
   status?: AgentStatus;
   /** Id of the agent it runs; a terminal when undefined. */
   agent?: string;
-  /** The agent's session, as its hooks last reported it (F20). */
+  /**
+   * What the tab continues after a restart: its agent's session, chosen when
+   * it opened or as its hooks last reported it (F20, F22), or for a terminal
+   * tab the key its screen is kept under (F23).
+   */
   session?: string;
 };
 

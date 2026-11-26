@@ -28,7 +28,7 @@
     type Group,
     type Tabs,
   } from "$lib/tabs";
-  import { mountTerminal, type TerminalHandle } from "$lib/terminal";
+  import { mountTerminal, type KeptTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     STATUS_LABELS,
     addRepositories,
@@ -66,7 +66,14 @@
   // state reactive and shows the terminals.
   let tabsByEntry = $state<Record<string, Tabs>>({});
   // The terminal behind each tab, kept out of reactive state.
-  const panes = new Map<number, { element: HTMLDivElement; handle: TerminalHandle; entry: string }>();
+  /**
+   * Each tab's terminal. `shell` is the backend's id for it once its program
+   * runs, and `changed` says its output changed since it was last kept (F23).
+   */
+  const panes = new Map<
+    number,
+    { element: HTMLDivElement; handle: TerminalHandle; entry: string; shell?: number; changed?: boolean }
+  >();
   // Which tab each running program belongs to, by backend terminal id.
   const shells = new Map<number, number>();
   let nextTab = 1;
@@ -405,9 +412,13 @@
     const id = nextTab++;
     const target = addTab(state, id, agent?.name ?? "Terminal", group, agent?.id);
     const tab = state.tabs.find((candidate) => candidate.id === id);
-    // An agent tab gets a session id from the start, so it can be resumed
-    // after a restart even before its hooks report one (F22-2).
-    if (tab && agent) tab.session = session ?? crypto.randomUUID();
+    // Every tab gets a session id from the start: an agent tab's agent can
+    // resume it before its hooks report one (F22-2), and a terminal tab's
+    // screen is kept under it (F23).
+    if (tab) tab.session = session ?? crypto.randomUUID();
+    // A terminal tab coming back shows what it showed and offers what it ran.
+    const kept =
+      session && !agent ? await invoke<KeptTerminal | null>("terminal_kept", { key: session }).catch(() => null) : null;
     // A terminal takes its size from its area when it starts, and the area is
     // hidden while the workspace has no tabs. Let the page show it first, or
     // the program starts at a default 80x24 and draws that small.
@@ -422,10 +433,22 @@
     element.addEventListener("mousedown", () => {
       if (tabsByEntry[entry.key]?.active !== id) activateTab(id);
     });
-    const handle = mountTerminal(element, { cwd: entry.cwd, agent: agent?.id, session: tab?.session }, {
-      onStart: (shell) => shells.set(shell, id),
-      onExit: () => closeTab(id),
-    });
+    const handle = mountTerminal(
+      element,
+      { cwd: kept?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined },
+      {
+        onStart: (shell) => {
+          shells.set(shell, id);
+          const pane = panes.get(id);
+          if (pane) pane.shell = shell;
+        },
+        onExit: () => closeTab(id),
+        onOutput: () => {
+          const pane = panes.get(id);
+          if (pane) pane.changed = true;
+        },
+      },
+    );
     panes.set(id, { element, handle, entry: entry.key });
     show();
     return id;
@@ -470,12 +493,46 @@
     const remaining = new Set(after.map((entry) => entry.cwd));
     for (const entry of before) {
       if (remaining.has(entry.cwd)) continue;
+      // Agent sessions have nothing kept by Quas; forgetting them is harmless.
+      const keys = readKept(entry)?.tabs.flatMap((tab) => (tab.session ? [tab.session] : [])) ?? [];
+      if (keys.length) invoke("terminal_forget", { keys }).catch(() => {});
       try {
         localStorage.removeItem(KEPT_TABS + entry.cwd);
       } catch {
         // Nothing kept to drop.
       }
     }
+  }
+
+  /**
+   * Keeps what each terminal tab shows whose output changed since it was
+   * last kept, with its directory and command (F23, F24). `all` keeps every
+   * terminal tab, for when the page goes away.
+   */
+  function keepTerminals(all = false) {
+    for (const [id, pane] of panes) {
+      if (pane.shell === undefined || (!pane.changed && !all)) continue;
+      const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
+      if (!tab?.session || tab.agent) continue;
+      pane.changed = false;
+      invoke("terminal_keep", { id: pane.shell, key: tab.session, screen: pane.handle.serialize() }).catch(() => {});
+    }
+  }
+
+  /** Every tab session kept in the webview's storage, of every workspace. */
+  function keptSessions(): string[] {
+    const keys: string[] = [];
+    try {
+      for (let index = 0; index < localStorage.length; index++) {
+        const name = localStorage.key(index);
+        if (!name?.startsWith(KEPT_TABS)) continue;
+        const kept = readKeptTabs(JSON.parse(localStorage.getItem(name) ?? "null"));
+        for (const tab of kept?.tabs ?? []) if (tab.session) keys.push(tab.session);
+      }
+    } catch {
+      // Then nothing is known to be kept, and pruning only drops old files.
+    }
+    return keys;
   }
 
   /** Brings back a workspace's kept tabs, each starting its program again. */
@@ -517,6 +574,9 @@
     inputSources.delete(id);
     for (const [shell, tab] of shells) if (tab === id) shells.delete(shell);
     const state = tabsByEntry[pane.entry];
+    // What a closed terminal tab showed is not kept any more (F23-3).
+    const tab = state?.tabs.find((candidate) => candidate.id === id);
+    if (tab?.session && !tab.agent) invoke("terminal_forget", { keys: [tab.session] }).catch(() => {});
     if (!state || !removeTab(state, id)) return;
     show();
   }
@@ -757,6 +817,12 @@
   }
 
   onMount(() => {
+    // Terminal tabs are kept every few seconds while their output changes,
+    // and all once more when the page goes away (F23-1).
+    const keeping = setInterval(() => keepTerminals(), 5000);
+    const keepAll = () => keepTerminals(true);
+    addEventListener("pagehide", keepAll);
+    invoke("terminal_prune", { keys: keptSessions() }).catch(() => {});
     // Refreshing clears `error`, so an agent list failure is shown after it.
     let agentError: string | null = null;
     agentsLoaded = listAgents()
@@ -777,10 +843,15 @@
       if (!tab) return;
       if (payload.status === "none") delete tab.status;
       else tab.status = payload.status;
-      if (payload.session) tab.session = payload.session;
+      // Only an agent tab follows a reported session; a terminal tab's id
+      // names its kept screen (ADR 0011), even while it runs claude itself.
+      if (payload.session && tab.agent) tab.session = payload.session;
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     return () => {
+      keepAll();
+      clearInterval(keeping);
+      removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
       for (const pane of panes.values()) pane.handle.dispose();

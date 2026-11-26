@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::hooks;
+use crate::shell::quote;
 
 /// A coding agent: a program run in a tab, inside the user's login shell.
 #[derive(Debug, Clone, Serialize)]
@@ -115,17 +116,8 @@ impl Agent {
 
 /// Whether `id` looks like a session id: letters, digits and dashes, such
 /// as a UUID. It also names a file, so nothing else is let through.
-fn is_session_id(id: &str) -> bool {
+pub fn is_session_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-}
-
-/// Quotes a word for a POSIX shell.
-fn quote(word: &str) -> String {
-    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:@".contains(c)) {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
-    }
 }
 
 #[cfg(test)]
@@ -182,12 +174,5 @@ mod tests {
         let claude = find("claude").unwrap();
         let script = claude.script(Some(Session::Start("77aa")), Some(r#"{"hooks":{}}"#));
         assert!(script.starts_with(r#"claude --session-id 77aa --settings '{"hooks":{}}'; code=$?;"#), "{script}");
-    }
-
-    #[test]
-    fn quoting_protects_shell_characters() {
-        assert_eq!(quote("claude"), "claude");
-        assert_eq!(quote("a b"), "'a b'");
-        assert_eq!(quote("it's"), r"'it'\''s'");
     }
 }

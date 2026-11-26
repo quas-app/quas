@@ -64,6 +64,18 @@ pub struct PtySession {
     /// when the program is not reading.
     input: mpsc::Sender<Vec<u8>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    /// The program started, such as the shell of a terminal tab.
+    pid: Option<u32>,
+}
+
+/// What a terminal's shell is doing (F24).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Foreground {
+    /// The shell's working directory.
+    pub cwd: Option<std::path::PathBuf>,
+    /// The process group leader of the foreground job, when it is not the
+    /// shell itself waiting at its prompt.
+    pub job: Option<i32>,
 }
 
 impl PtySession {
@@ -84,6 +96,7 @@ impl PtySession {
         drop(pair.slave);
 
         let killer = child.clone_killer();
+        let pid = child.process_id();
         let mut reader = pair.master.try_clone_reader().map_err(to_string)?;
         let mut writer = pair.master.take_writer().map_err(to_string)?;
         let (input, inputs) = mpsc::channel::<Vec<u8>>();
@@ -122,7 +135,21 @@ impl PtySession {
             master: pair.master,
             input,
             killer,
+            pid,
         })
+    }
+
+    /// The program's working directory and the foreground job, when one
+    /// runs in place of the program, such as a command a shell started.
+    pub fn foreground(&self) -> Foreground {
+        let Some(pid) = self.pid.and_then(|pid| i32::try_from(pid).ok()) else {
+            return Foreground::default();
+        };
+        let leader = self.master.process_group_leader();
+        Foreground {
+            cwd: crate::process::cwd(pid),
+            job: leader.filter(|&leader| leader != pid && leader > 0),
+        }
     }
 
     /// Queues `data` for the program and returns at once.
@@ -232,6 +259,28 @@ mod tests {
         let (mut session, receiver) = spawn("/bin/cat", &[]);
         session.write("안녕 quas\n".as_bytes()).unwrap();
         read_until(&receiver, "안녕 quas");
+    }
+
+    #[test]
+    fn the_foreground_is_the_job_a_shell_runs() {
+        let (mut session, receiver) = spawn("/bin/zsh", &["-f", "-i"]);
+        let dir = std::env::temp_dir().canonicalize().unwrap();
+        // Quoted apart, so the echo of the typed line does not match.
+        session.write(format!("cd '{}' && echo re''ady\n", dir.display()).as_bytes()).unwrap();
+        read_until(&receiver, "\nready");
+        let idle = session.foreground();
+        assert_eq!(idle.cwd.map(|cwd| cwd.canonicalize().unwrap()), Some(dir));
+        assert_eq!(idle.job, None);
+        session.write(b"sleep 30\n").unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        let job = loop {
+            if let Some(job) = session.foreground().job {
+                break job;
+            }
+            assert!(Instant::now() < deadline, "no foreground job");
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(crate::process::offered_command(job).as_deref(), Some("sleep 30"));
     }
 
     #[test]

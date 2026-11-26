@@ -8,6 +8,7 @@ pub mod agents;
 pub mod branches;
 pub mod hooks;
 pub mod repos;
+pub mod shell;
 mod git;
 
 use std::fmt;

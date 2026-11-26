@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { SerializeAddon } from "@xterm/addon-serialize";
+import { withoutPrompt } from "$lib/screen";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
@@ -70,6 +72,8 @@ function forwardImeInput(term: Terminal, container: HTMLElement) {
 
 export type TerminalHandle = {
   focus(): void;
+  /** What the terminal shows, screen and scrollback, to show again (F23). */
+  serialize(): string;
   /** Ends the shell and removes the terminal. */
   dispose(): void;
 };
@@ -79,7 +83,21 @@ export type TerminalEvents = {
   onStart?: (id: number) => void;
   /** The program exited; the owner closes the terminal. */
   onExit?: (exitCode: number | null) => void;
+  /** The program wrote output, changing what the terminal shows. */
+  onOutput?: () => void;
 };
+
+/** What a terminal tab showed before a restart, and was running (F23, F24). */
+export type KeptTerminal = {
+  /** Milliseconds since the Unix epoch. */
+  savedAt: number;
+  screen: string;
+  cwd?: string | null;
+  command?: string | null;
+};
+
+/** Lines of scrollback a terminal holds and keeps (F23-1). */
+const SCROLLBACK = 1000;
 
 /** Where a terminal starts and what it runs. */
 export type TerminalStart = {
@@ -89,13 +107,19 @@ export type TerminalStart = {
   agent?: string;
   /** The agent's session to resume, if any (F20). */
   session?: string;
+  /** What to show above the program and the command to offer it (F23, F24). */
+  kept?: KeptTerminal;
 };
+
+/** How long a new shell's output must pause before a command is typed into it. */
+const SETTLED_MS = 300;
 
 /** Shows a terminal inside `container` running what `start` asks for. */
 export function mountTerminal(container: HTMLElement, start: TerminalStart, events: TerminalEvents = {}): TerminalHandle {
   const term = new Terminal({
     allowProposedApi: true,
     cursorBlink: true,
+    scrollback: SCROLLBACK,
     fontFamily: "Menlo, monospace",
     fontSize: 13,
     // Option acts as Meta for terminal programs; the app uses Cmd only
@@ -106,6 +130,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   const fit = new FitAddon();
   term.loadAddon(fit);
+  const serializer = new SerializeAddon();
+  term.loadAddon(serializer);
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = "11";
   term.open(container);
@@ -117,6 +143,13 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // Fall back to the default DOM renderer.
   }
   fit.fit();
+  if (start.kept) {
+    // The prompt the shell was waiting at is drawn again by the new shell;
+    // what a running program showed last stays (F23-2).
+    const screen = start.kept.command ? start.kept.screen : withoutPrompt(start.kept.screen);
+    // The new shell starts on a line of its own.
+    if (screen) term.write(`${screen}\r\n`);
+  }
   term.focus();
   forwardImeInput(term, container);
 
@@ -133,10 +166,13 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   async function launch() {
     let rendered = 0;
+    let lastOutput = 0;
     const channel = new Channel<ArrayBuffer | ExitMessage>();
     channel.onmessage = (message) => {
       if (disposed) return;
       if (message instanceof ArrayBuffer) {
+        lastOutput = performance.now();
+        events.onOutput?.();
         const length = message.byteLength;
         term.write(new Uint8Array(message), () => {
           rendered += length;
@@ -148,7 +184,10 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       } else {
         id = null;
         ended = true;
-        events.onExit?.(message.exitCode);
+        // A terminal disposed of by its owner ends its program too; that is
+        // no exit to report. Reporting it would close the tab and drop what
+        // is kept for it, as when the page reloads (F23-3).
+        if (!disposed) events.onExit?.(message.exitCode);
       }
     };
     const { cols, rows } = term;
@@ -175,6 +214,19 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // after every prompt.
     if (term.cols !== cols || term.rows !== rows) invoke("terminal_resize", { id, cols: term.cols, rows: term.rows });
     events.onStart?.(id);
+    // The command it ran before is typed, not run, once the shell has drawn
+    // its prompt and gone quiet (F24-3).
+    const command = start.kept?.command;
+    if (command) {
+      const started = performance.now();
+      const timer = setInterval(() => {
+        const now = performance.now();
+        if (id === null || now - started > 10_000) return clearInterval(timer);
+        if (lastOutput === 0 || now - lastOutput < SETTLED_MS) return;
+        clearInterval(timer);
+        invoke("terminal_write", { id, data: command });
+      }, 100);
+    }
   }
 
   term.onData((data) => {
@@ -192,6 +244,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   return {
     focus: () => term.focus(),
+    // Without the modes and the alternate screen: the new shell would start
+    // in them, such as with mouse tracking typing into zsh.
+    serialize: () => serializer.serialize({ scrollback: SCROLLBACK, excludeModes: true, excludeAltBuffer: true }),
     dispose: () => {
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });
