@@ -45,3 +45,11 @@ Expected: the command typed is the script's path with its arguments, without `no
 2. Close the terminal tab with `⌘W` and run step 1 again.
 
 Expected: the second listing has one file fewer, and the files are only readable by you (`ls -l` shows `-rw-------`).
+
+## F24-4, F24-5 Launchers, aliases and the user's setup
+
+1. In the terminal tab, run `alias later='sleep 600'`, then `later`.
+2. Wait 5 seconds, quit with `⌘Q` and `⌘↵`, and run the sandbox again.
+3. In the new shell, run `echo $ZDOTDIR` and check that your prompt, aliases and other settings are there.
+
+Expected: `later` is typed after the prompt, not `sleep 600`. `$ZDOTDIR` is empty, or your own directory if you set one, not Quas's.

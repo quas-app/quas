@@ -959,18 +959,19 @@ After a restart, a terminal tab that ran a dev server or a watcher should make r
 
 | ID | Criterion |
 |---|---|
-| F24-1 | When it keeps a terminal tab (F23-1), Quas also keeps the shell's working directory and, when a program runs in the foreground instead of the shell waiting at its prompt, that program's command line as it was started. |
+| F24-1 | When it keeps a terminal tab (F23-1), Quas also keeps the shell's working directory and, when a program runs in the foreground instead of the shell waiting at its prompt, the command it runs (F24-4). |
 | F24-2 | A terminal tab that comes back starts its shell in the kept directory when it still exists, and in the workspace's directory otherwise. |
 | F24-3 | The kept command is typed into the new shell once it has started, without `↵`, so running it again is the user's choice. |
-| F24-4 | The command is what the foreground job's first process was started with, each argument quoted for the shell where needed. A script started through its `#!` line is offered as the script with its arguments, without the interpreter. A command with a control character in it is not offered. |
+| F24-4 | The command is the command line as it was typed, which zsh reports through Quas's shell integration ([ADR 0012](decisions/0012-zsh-integration.md)), so aliases, functions, pipelines and launcher scripts that `exec` another program are offered as typed, such as `testbed` rather than the `uv run ...` it became. With another shell, or a line not reported, it is what the foreground job's first process was started with, each argument quoted for the shell where needed, a script started through its `#!` line offered as the script with its arguments, without the interpreter. A command with a control character in it, such as a line of several lines, is not offered as typed. |
+| F24-5 | Terminal tabs whose shell is zsh start it with Quas's integration, which loads the user's own startup files (`.zshenv`, `.zprofile`, `.zshrc`, `.zlogin`) from where they are, then adds hooks that report each command line as it starts and when it ends. Inside the shell, `ZDOTDIR` is the user's again once it has started. |
 
 ### Out of scope
 
-The rest of a pipeline after its first command, aliases and shell functions, which show as what they ran, and the shell's own variables and history.
+Shell integration for shells other than zsh, which fall back to the process's command line; the shell's own variables and history.
 
 ### Verification
 
-`cargo test --workspace` checks reading a process's command line and the command offered. [tests/manual/f23-f24-restore-terminals.md](../tests/manual/f23-f24-restore-terminals.md) has the steps for the app.
+`cargo test --workspace` checks reading a process's command line and the command offered, and that the zsh integration loads the user's files and reports the line as typed. `npm test` checks decoding the reported line. [tests/manual/f23-f24-restore-terminals.md](../tests/manual/f23-f24-restore-terminals.md) has the steps for the app.
 
 ## F25. No agent status shown
 
