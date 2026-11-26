@@ -772,7 +772,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 | New workspace ⌘N      | ⌘T new tab  ⇧⌘R rename  ⌘W close  ⌥⌘←→ tabs  ...   |
 +-----------------------+-----------------------------------------------------+
    the sidebar's keys      the key bar: the tab keys, keys bright and what
-   stay in the sidebar     they do dim, one line; what does not fit is cut
+   stay in the sidebar     they do dim, one line; what does not fit scrolls
 ```
 
 ### Acceptance criteria
@@ -780,7 +780,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 | ID | Criterion |
 |---|---|
 | F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⌥⌘←→` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌘/`. |
-| F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit are cut at the end. |
+| F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit scroll sideways, as the tab bars do, without a scroll bar. |
 | F19-3 | `⌘/`, or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
 | F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
 

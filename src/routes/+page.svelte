@@ -1493,7 +1493,11 @@
     line-height: 16px;
     color: #6e6e6e;
     white-space: nowrap;
-    overflow: hidden;
+    /* What does not fit scrolls sideways, without a scroll bar, as the tab
+       bars do (F19-2). */
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
 
   .keybar .zoomed-tab {
