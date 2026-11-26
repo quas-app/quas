@@ -1208,8 +1208,35 @@ Make one tab's text larger, such as an agent read from a distance or shown to so
 
 ### Out of scope
 
-One size for every terminal, and the UI's font size ([backlog](backlog.md)).
+One size for every terminal, and the UI's size ([F32](#f32-the-uis-size)).
 
 ### Verification
 
 `src/lib/tabs.test.ts` checks the sizes and that they are kept. [tests/manual/f31-terminal-font-size.md](../tests/manual/f31-terminal-font-size.md) has the steps for the app.
+
+## F32. The UI's size
+
+### Goal
+
+Make Quas's own text and controls larger or smaller together, such as on a large display or for tired eyes, while each terminal keeps its own font size (F31).
+
+### Behavior
+
+`⌥⌘=` and `⌥⌘-` scale the sidebar, header, tab bars, key bar, recent tabs list, new tab menu and dialogs by 10%, from 80% to 160%, and `⌥⌘0` sets them back to 100%. Terminals and the system's menus keep their size.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F32-1 | `⌥⌘=` and `⌥⌘-` make the sidebar, the workspace's header, the tab bars, the key bar, the recent tabs list (F21), the new tab menu (F16) and dialogs 10% larger or smaller, text, spacing and controls together, from 80% to 160%, and `⌥⌘0` sets them back to 100%. Terminals keep their font size (F31) and fit the room left. The context menus and the menu bar, which macOS draws, keep theirs. |
+| F32-2 | The sidebar's width scales with the rest, its bounds, default and the 20-pixel step of `⌘[` `⌘]` too (F14-5), and dragging its edge still follows the pointer. The new tab menu opens below its button, and dialogs fit the window, at every size. |
+| F32-3 | The size is a preference of the window, remembered across restarts like the sidebar's width (F14-4). |
+| F32-4 | The View menu has Bigger UI (`⌥⌘=`), Smaller UI (`⌥⌘-`) and Actual UI Size (`⌥⌘0`), which do nothing while a dialog is open. The keys are not shown in the window. |
+
+### Out of scope
+
+The terminals' font sizes, which are each tab's (F31), and the system's menus.
+
+### Verification
+
+[tests/manual/f32-ui-size.md](../tests/manual/f32-ui-size.md) has the steps.

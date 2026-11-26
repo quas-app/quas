@@ -6,10 +6,6 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Reorder tabs within a group.** Tabs stay in the order they were opened ([F7](requirements.md#f7-tabs)), and moving between groups puts a tab where the groups meet ([F17](requirements.md#f17-tab-groups)). Move the active tab one place left or right within its group with keys, such as `⌃⇧⌘←` `⌃⇧⌘→` (to be checked against the keys taken), and by dragging a tab in the tab bar; dragging onto the other group could move it there at that place. Show the keys in the key bar ([F19](requirements.md#f19-key-bar)) and the tab's context menu ([F29](requirements.md#f29-context-menus)), and keep the order across restarts, as [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps it already.
 
-## Appearance
-
-- **Change the UI's font size.** Make the sidebar, header, tab bars, key bar, menus and dialogs larger or smaller together, as a preference of the window remembered like the sidebar's width ([F14](requirements.md#f14-hiding-and-resizing-the-sidebar)). Decide the keys, such as `⌥⌘=` `⌥⌘-` `⌥⌘0` beside the terminal's, a View menu item for each, and whether the layout's fixed sizes, such as the sidebar's bounds, scale with it.
-
 ## Starting workspaces
 
 - **Choose what a workspace starts with.** Workspaces start with a Claude Code tab ([F8](requirements.md#f8-agent-tabs)). Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
