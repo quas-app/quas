@@ -4,6 +4,7 @@ mod kept;
 mod menu;
 mod process;
 mod pty;
+mod zsh;
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -22,6 +23,7 @@ use pty::PtySession;
 use quas_core::agents::{self, Agent};
 use quas_core::hooks;
 use quas_core::repos;
+use quas_core::shell;
 use quas_core::{ErrorKind, Workspace, Workspaces};
 
 #[derive(Default)]
@@ -64,11 +66,12 @@ fn terminal_open(
     let id = terminals.next_id.fetch_add(1, Ordering::Relaxed);
 
     let output = channel.clone();
+    let zsh = app.state::<ZshIntegration>();
     // Hold the map while spawning: a program that exits at once must not have
     // `on_exit` remove it before it is inserted, or it would stay for good.
     let mut sessions = terminals.sessions.lock().unwrap();
     let session = PtySession::spawn(
-        tab_command(agent, session.as_deref(), cwd, id, &socket.0),
+        tab_command(agent, session.as_deref(), cwd, id, &socket.0, zsh.0.as_deref()),
         pty::size(cols, rows),
         move |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
@@ -112,6 +115,9 @@ fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -
 fn terminal_close(terminals: State<Terminals>, id: u32) {
     terminals.sessions.lock().unwrap().remove(&id);
 }
+
+/// Where Quas's zsh startup files are, when they could be written (F24-5).
+struct ZshIntegration(Option<std::path::PathBuf>);
 
 /// Quitting, which asks the page first (F26).
 #[derive(Default)]
@@ -188,10 +194,11 @@ fn kept_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 /// Keeps what terminal `id` shows, `screen`, for the tab `key`, with its
-/// shell's directory and the command running in the foreground (F23, F24).
+/// shell's directory and the command running in the foreground, `typed`
+/// as the shell reported it when it did (F23, F24).
 /// A terminal that has ended keeps nothing.
 #[tauri::command]
-async fn terminal_keep(app: AppHandle, id: u32, key: String, screen: String) -> Result<(), String> {
+async fn terminal_keep(app: AppHandle, id: u32, key: String, screen: String, typed: Option<String>) -> Result<(), String> {
     let foreground = match app.state::<Terminals>().sessions.lock().unwrap().get(&id) {
         Some(session) => session.foreground(),
         None => return Ok(()),
@@ -210,7 +217,11 @@ async fn terminal_keep(app: AppHandle, id: u32, key: String, screen: String) -> 
                 .map_or(0, |since| since.as_millis() as u64),
             screen,
             cwd: foreground.cwd.map(|cwd| cwd.to_string_lossy().into_owned()),
-            command: foreground.job.and_then(process::offered_command),
+            // The line as typed, which the shell reported, else what the
+            // job's process was started with (F24-4).
+            command: foreground.job.and_then(|job| {
+                typed.as_deref().and_then(shell::typed_command).or_else(|| process::offered_command(job))
+            }),
         };
         kept::save(&dir, &key, &kept).map_err(|error| error.to_string())
     })
@@ -418,9 +429,17 @@ fn tab_command(
     cwd: Option<String>,
     terminal: u32,
     socket: &std::path::Path,
+    zsh: Option<&std::path::Path>,
 ) -> CommandBuilder {
     let mut command = match agent {
-        None => CommandBuilder::new_default_prog(),
+        None => {
+            let mut command = CommandBuilder::new_default_prog();
+            // A terminal's zsh reports its command lines (F24-5).
+            if let (Some(dir), Some(shell)) = (zsh, std::env::var_os("SHELL")) {
+                zsh::apply(&mut command, &shell.to_string_lossy(), dir);
+            }
+            command
+        }
         Some(agent) => {
             let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
             let mut command = CommandBuilder::new(shell);
@@ -475,6 +494,9 @@ pub fn run() {
         .setup(|app| {
             let socket = agent::listen(app.handle().clone())?;
             app.manage(HookSocket(socket));
+            // Written at every start, so they follow the app's version.
+            let zsh = app.path().app_data_dir().ok().map(|dir| dir.join("shell").join("zsh"));
+            app.manage(ZshIntegration(zsh.filter(|dir| zsh::write(dir).is_ok())));
             Ok(())
         })
         // A page that (re)loads starts its own terminals, so end the ones the

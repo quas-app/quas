@@ -507,7 +507,12 @@
       if (!tab?.session || tab.agent) continue;
       pane.changed = false;
       writes.push(
-        invoke("terminal_keep", { id: pane.shell, key: tab.session, screen: pane.handle.serialize() }).catch(() => {}),
+        invoke("terminal_keep", {
+          id: pane.shell,
+          key: tab.session,
+          screen: pane.handle.serialize(),
+          typed: pane.handle.command(),
+        }).catch(() => {}),
       );
     }
     return Promise.all(writes);
@@ -524,11 +529,18 @@
       const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
       if (pane.shell === undefined || !tab || tab.agent) continue;
       const workspace = entries.find((entry) => entry.key === pane.entry)?.name ?? "";
-      terminals.set(pane.shell, { workspace, tab: tabLabel(tab), command: "" });
+      terminals.set(pane.shell, { workspace, tab: tabLabel(tab), command: pane.handle.command() ?? "" });
     }
     const jobs = await invoke<[number, string][]>("quit_jobs", { ids: [...terminals.keys()] }).catch(() => []);
     if (jobs.length === 0) return quit();
-    dialog = { kind: "quit", running: jobs.map(([shell, command]) => ({ ...terminals.get(shell)!, command })) };
+    // The line as typed, when the shell reported it, else the job's process.
+    dialog = {
+      kind: "quit",
+      running: jobs.map(([shell, command]) => {
+        const running = terminals.get(shell)!;
+        return { ...running, command: running.command || command };
+      }),
+    };
   }
 
   // Set once quitting is decided: programs ending then were ended by it,

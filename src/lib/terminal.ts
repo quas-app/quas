@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { withoutPrompt } from "$lib/screen";
+import { reportedCommand, SHELL_OSC } from "$lib/shell";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
@@ -74,6 +75,8 @@ export type TerminalHandle = {
   focus(): void;
   /** What the terminal shows, screen and scrollback, to show again (F23). */
   serialize(): string;
+  /** The command line running, as the shell reported it, if it did (F24-4). */
+  command(): string | null;
   /** Ends the shell and removes the terminal. */
   dispose(): void;
 };
@@ -152,6 +155,13 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   }
   term.focus();
   forwardImeInput(term, container);
+
+  // The command line running, as Quas's zsh integration reports it.
+  let typed: string | null = null;
+  term.parser.registerOscHandler(SHELL_OSC, (payload) => {
+    typed = reportedCommand(payload);
+    return true;
+  });
 
   // Cmd combinations belong to the app and never reach the terminal. Returning
   // false also leaves Cmd+C and Cmd+V to the browser, which copies the
@@ -247,6 +257,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // Without the modes and the alternate screen: the new shell would start
     // in them, such as with mouse tracking typing into zsh.
     serialize: () => serializer.serialize({ scrollback: SCROLLBACK, excludeModes: true, excludeAltBuffer: true }),
+    command: () => typed,
     dispose: () => {
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });

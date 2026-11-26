@@ -10,6 +10,18 @@ pub fn quote(word: &str) -> String {
     }
 }
 
+/// A command line as the user typed it, reported by the shell, to offer
+/// again: trimmed, or None when empty or when it has a control character,
+/// such as a line of several lines, which typing would run in part. A line
+/// that resumes a job, such as `fg`, names no command, so it is None too
+/// and the job's own arguments are offered instead.
+pub fn typed_command(line: &str) -> Option<String> {
+    let line = line.trim();
+    let first = line.split_whitespace().next().unwrap_or("");
+    let resumes = matches!(first, "fg" | "bg" | "wait") || first.starts_with('%');
+    (!line.is_empty() && !resumes && !line.chars().any(char::is_control)).then(|| line.to_owned())
+}
+
 /// The arguments in a macOS `KERN_PROCARGS2` buffer: the argument count,
 /// the executable's path, padding, then the arguments, each ending in a
 /// zero byte, followed by the environment, which is left out.
@@ -66,6 +78,22 @@ mod tests {
         assert_eq!(quote("claude"), "claude");
         assert_eq!(quote("a b"), "'a b'");
         assert_eq!(quote("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn typed_lines_are_offered_on_one_line_only() {
+        assert_eq!(typed_command(" testbed ").as_deref(), Some("testbed"));
+        assert_eq!(typed_command("npm test | tee log").as_deref(), Some("npm test | tee log"));
+        assert_eq!(typed_command("for f in *; do\necho $f; done"), None);
+        assert_eq!(typed_command("  "), None);
+    }
+
+    #[test]
+    fn lines_that_resume_a_job_are_not_offered() {
+        assert_eq!(typed_command("fg"), None);
+        assert_eq!(typed_command("fg %1"), None);
+        assert_eq!(typed_command("%vim"), None);
+        assert_eq!(typed_command("fgrep x").as_deref(), Some("fgrep x"));
     }
 
     #[test]
