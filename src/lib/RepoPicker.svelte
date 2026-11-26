@@ -349,12 +349,15 @@
 </script>
 
 <div class="field">
-  <label for={id}>Repositories</label>
+  <label for={id}>Repositories{#if chosen.length > 0}<span class="count"> · {chosen.length} chosen</span>{/if}</label>
   {#if chosen.length > 0}
     <div class="chips">
       {#each chosen as repo (repo.path)}
         <button class="chip" tabindex="-1" onclick={() => unchoose(repo)} title="Remove {repo.name}"
-          >{repo.name}{#if repo.start}<span class="start"> @ {repo.start}</span>{/if} ×</button
+          ><span class="check" aria-hidden="true">✓</span>{repo.name}{#if repo.start}<span class="start">@ {repo.start}</span>{/if}<span
+            class="remove"
+            aria-hidden="true">×</span
+          ></button
         >
       {/each}
     </div>
@@ -362,6 +365,7 @@
   <input
     {id}
     class="mono"
+    aria-label="Repositories"
     bind:this={pathInput}
     bind:value={path}
     readonly={disabled}
@@ -426,15 +430,44 @@
     gap: 6px;
   }
 
+  /* Chosen repositories stand out from the inputs around them, in the
+     blue that marks them chosen in the list below. */
   .chip {
-    padding: 2px 8px;
-    border: 0;
-    border-radius: 4px;
-    background: #262626;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid #3a5579;
+    border-radius: 5px;
+    background: #1c2736;
     color: #e6e6e6;
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
     cursor: pointer;
+  }
+
+  .chip:hover {
+    border-color: #8ab4f8;
+  }
+
+  .chip .check {
+    color: #8ab4f8;
+  }
+
+  .chip .start {
+    color: #8c8c8c;
+  }
+
+  .chip .remove {
+    color: #8c8c8c;
+  }
+
+  .chip:hover .remove {
+    color: #e6e6e6;
+  }
+
+  .count {
+    color: #8ab4f8;
   }
 
   .results {

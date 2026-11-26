@@ -412,8 +412,8 @@ Choose a workspace's repositories wherever they are, by walking down directories
 
 ```
 +-------------------------------------------+
-| Repositories                              |
-| [api-server x]                            |  <- chosen ones as chips
+| Repositories · 1 chosen                   |  <- how many, in blue
+| [✓ api-server x]                          |  <- chosen ones as blue chips
 | ~/repos/acme/ad_                          |  <- the path; typed after the last /
 +-------------------------------------------+     narrows the list
 | > admin-web            repo               |  <- highlighted
@@ -435,7 +435,7 @@ Choose a workspace's repositories wherever they are, by walking down directories
 | F10-1 | The repository picker of the New workspace and Add repositories dialogs is a path. It starts at `~/` for a new workspace, and at the deepest directory holding all of the workspace's repositories when adding. `~` stands for the home directory. |
 | F10-2 | The list shows the subdirectories of the directory the path ends in, sorted by name ignoring case, each marked as a repository (it has a `.git` directory) or a directory. Files and linked worktrees are left out. Text after the last `/` narrows the list to entries starting with it, ignoring case, and hidden entries show only when it starts with `.`. A path that does not name a readable directory shows why instead. |
 | F10-3 | `↑` and `↓` move the highlight wherever focus is in the dialog. `→`, with the cursor at the end of the path and no text selected, completes the path with the highlighted entry: a directory's name and `/`, which lists its contents, or a repository's name. Elsewhere `→` moves the cursor as usual. Backspace right after a `/` at the end of the path removes the last directory, going up one level with the highlight on the directory just left. |
-| F10-4 | `↵` on a repository, or a click, chooses it, or un-chooses it when already chosen. Chosen repositories are marked in the list and shown as chips that un-choose themselves when clicked. After choosing, the path is the directory holding the repository again, with the highlight on it, so a repository beside it is a `↓` `↵` away. `↵` on a directory opens it as `→` does. When adding, repositories already in the workspace are marked and cannot be chosen. |
+| F10-4 | `↵` on a repository, or a click, chooses it, or un-chooses it when already chosen. Chosen repositories are marked in the list and shown as chips that un-choose themselves when clicked, set apart in the blue of the list's marks, and the label above them counts them. After choosing, the path is the directory holding the repository again, with the highlight on it, so a repository beside it is a `↓` `↵` away. `↵` on a directory opens it as `→` does. When adding, repositories already in the workspace are marked and cannot be chosen. |
 | F10-5 | Tab and Shift-Tab move between the dialog's inputs as in F6-5, the path included. |
 | F10-6 | Quas no longer searches for repositories: `quas repos` and `QUAS_REPO_ROOTS` are gone. |
 

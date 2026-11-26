@@ -79,8 +79,8 @@ Expected:
 
 Expected:
 
-- After step 1 a chip reads `admin-web ×`, `admin-web` is marked as chosen in the list, the path is still `<repos>/acme/` and the highlight is on `admin-web`.
-- After step 2 chips read `admin-web ×` and `api-server ×`.
+- After step 1 a blue chip reads `✓ admin-web ×`, the label above reads `Repositories · 1 chosen`, `admin-web` is marked as chosen in the list, the path is still `<repos>/acme/` and the highlight is on `admin-web`.
+- After step 2 chips read `✓ admin-web ×` and `✓ api-server ×`, and the label `Repositories · 2 chosen`.
 - After step 3 the `admin-web` chip is gone and it is no longer marked.
 - In step 4 the first `↵` opens `tools/` as `→` would, and the second chooses `cli`; the path is `<repos>/acme/tools/`.
 - After step 5 only the `cli` chip is left.
