@@ -8,6 +8,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import { moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+  import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
     addTab,
@@ -537,19 +538,35 @@
   // ⌃Tab walks the recent order while Ctrl is held, like ⌘Tab between apps:
   // one press goes to the previous tab, more presses go further back, and
   // releasing Ctrl makes the tab reached the most recent one. So single
-  // presses alternate between the last two tabs.
-  let switching: { entry: string; index: number } | null = null;
+  // presses alternate between the last two tabs. Held a moment, or pressed
+  // twice, it lists the tabs it walks (F21).
+  let switching = $state<Switching | null>(null);
+  let listTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The tabs the open list shows, most recently used first. */
+  const switchList = $derived.by(() => {
+    if (!switching?.listed) return [];
+    const state = tabsByEntry[switching.entry];
+    if (!state) return [];
+    return state.recent.flatMap((id) => state.tabs.find((tab) => tab.id === id) ?? []);
+  });
 
   function switchRecent(step: number) {
     const state = tabsByEntry[selected];
     if (!state || state.recent.length < 2) return;
-    if (switching?.entry !== selected) switching = { entry: selected, index: 0 };
-    const count = state.recent.length;
-    switching.index = (switching.index + step + count) % count;
+    const starting = switching?.entry !== selected;
+    switching = stepSwitch(switching, selected, state.recent.length, step);
+    if (starting) {
+      clearTimeout(listTimer);
+      listTimer = setTimeout(() => {
+        if (switching) switching.listed = true;
+      }, LIST_DELAY_MS);
+    }
     activateTab(state.recent[switching.index], false);
   }
 
   function finishSwitch() {
+    clearTimeout(listTimer);
     if (!switching) return;
     const state = tabsByEntry[switching.entry];
     if (state?.active != null) remember(state, state.active);
@@ -823,6 +840,19 @@
   {/if}
 
   <main>
+    {#if switchList.length}
+      <!-- The recent tabs ⌃Tab walks, while Ctrl is held (F21). -->
+      <div class="switcher" role="listbox" aria-label="Recent tabs">
+        {#each switchList as tab, index (tab.id)}
+          <div class="switch-row" role="option" aria-selected={index === switching?.index} class:highlighted={index === switching?.index}>
+            <span class="status {tab.status ?? 'none'}" aria-hidden="true"></span>
+            <span class="switch-label">{tabLabel(tab)}</span>
+            {#if tab.group === 1}<span class="switch-group">right</span>{/if}
+          </div>
+        {/each}
+        <p class="switcher-keys"><kbd>⌃Tab</kbd> next <kbd>⌃⇧Tab</kbd> back</p>
+      </div>
+    {/if}
     {#if current}
       <header>
         {#if sidebarHidden}
@@ -1399,6 +1429,56 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  /* The recent tabs list (F21), in the middle of the window. */
+  .switcher {
+    position: fixed;
+    z-index: 5;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 260px;
+    max-width: min(420px, calc(100% - 32px));
+    padding: 4px;
+    border: 1px solid #2f2f2f;
+    border-radius: 7px;
+    background: #181818;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .switch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 5px;
+    color: #e6e6e6;
+  }
+
+  .switch-row.highlighted {
+    background: #262626;
+  }
+
+  .switch-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .switch-group {
+    font-size: 11px;
+    color: #6e6e6e;
+  }
+
+  .switcher-keys {
+    margin: 4px 0 0;
+    padding: 6px 8px 2px;
+    border-top: 1px solid #242424;
+    font-size: 11px;
+    color: #6e6e6e;
   }
 
   header {
