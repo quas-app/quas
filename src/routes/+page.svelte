@@ -1392,6 +1392,19 @@
     position: fixed;
     inset: 0;
     display: flex;
+    /* The app's labels are not text to select: a right-click would select
+       the word under it, as WebKit does. Terminals select on their own, and
+       text fields and error messages, which may hold output to copy, stay
+       selectable. */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .app :global(input),
+  .app :global(textarea),
+  .app :global(.error) {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   /* A zoomed tab's terminal fills the window (F28): everything around it,
