@@ -992,3 +992,43 @@ How status shows next, notifications included ([backlog](backlog.md)).
 ### Verification
 
 `npm test` covers the tab rules without status. The manual checks for F4-6, F7-6, F14-2, F17-5 and F21-2 skip their status steps, and [tests/manual/f22-agent-tabs-without-setup.md](../tests/manual/f22-agent-tabs-without-setup.md) checks that agent tabs still get Quas's hooks.
+
+## F26. Confirming quit while programs run
+
+### Goal
+
+Quitting Quas hangs up every terminal, and a dev server, a watcher or a tool like testbed stops with it, with no warning. Terminal apps such as Terminal.app and iTerm2 ask first when something is running; Quas now does too, and keeps what the terminals showed (F23) before it quits.
+
+### Layout
+
+```
++----------------------------------------------------+
+| Quit Quas?                                       × |
+|                                                    |
+| These stop when Quas quits:                        |
+|   product-campaigns › testbed     testbed          |
+|   retry › Terminal 2              npm run dev      |
+|                                                    |
+| They are offered again when their tabs come back.  |
+|                        esc cancel   [ Quit  ⌘↵ ]   |
++----------------------------------------------------+
+  ⌘Q again quits as well
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F26-1 | `⌘Q`, Quas > Quit Quas, and closing the window ask first when a program runs in the foreground of a terminal tab instead of its shell waiting at its prompt (F24-1). Agent tabs do not count: their agent resumes after a restart (F20-3). With nothing running, Quas quits at once. |
+| F26-2 | The question lists each such tab as its workspace and tab name with the command it runs. `⌘↵`, the Quit button, or `⌘Q` again quit; `esc` or the close button cancels and leaves everything running. |
+| F26-3 | Before quitting, by any of these ways and whether it asked or not, Quas keeps what every terminal tab shows (F23-1) and waits until it is written. |
+| F26-4 | When the page does not answer within 2 seconds, a further `⌘Q` quits without asking, so Quas can always be quit. |
+| F26-5 | Programs that end because Quas quits do not close their tabs: every tab, agent tabs included, is kept as it was for the next start (F20). |
+
+### Out of scope
+
+Quitting from the Dock or when logging out, which Quas does not intercept; terminals keep then what they last kept, at most 5 seconds old (F23-1).
+
+### Verification
+
+[tests/manual/f26-confirm-quit.md](../tests/manual/f26-confirm-quit.md) has the steps.
