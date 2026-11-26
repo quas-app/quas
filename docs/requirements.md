@@ -602,7 +602,7 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 | F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. The status is not shown since [F25](#f25-no-agent-status-shown). |
 | F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9`, `⌘↑` `⌘↓` and `⌘N`. |
 | F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
-| F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `width ⌘[ ⌘] ⌘\` next to `hide ⌘B`, each key written whole, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, and keyboard focus stays where it was. |
+| F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `width ⌘[ ⌘] ⌘\` next to `hide ⌘B`, each key written whole, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, without flickering ([F27-5](#f27-resizing-the-tab-groups)), and keyboard focus stays where it was. |
 | F14-6 | The menu bar has a View menu with Toggle Sidebar (`⌘B`), Narrower Sidebar (`⌘[`), Wider Sidebar (`⌘]`) and Default Sidebar Width (`⌘\`). Choosing an item does what its key does, and pressing the keys never beeps. They do nothing while a dialog is open. |
 
 ### Out of scope
@@ -779,7 +779,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 
 | ID | Criterion |
 |---|---|
-| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⌥⌘←→` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; hiding the bar `⌘/`. |
+| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⌥⌘←→` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌘/`. |
 | F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit are cut at the end. |
 | F19-3 | `⌘/`, or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
 | F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
@@ -1033,3 +1033,43 @@ Quitting from the Dock or when logging out, which Quas does not intercept; termi
 ### Verification
 
 [tests/manual/f26-confirm-quit.md](../tests/manual/f26-confirm-quit.md) has the steps.
+
+## F27. Resizing the tab groups
+
+### Goal
+
+The left and right tab groups (F17) split the workspace in half, which is often not what the tabs need: an agent beside a narrow log, or a wide editor beside a small shell. The line between them moves as the sidebar's edge does (F14), by dragging or with keys.
+
+### Layout
+
+```
++--------------------------------+------------------------+
+| Claude Code x | + ⌘T           | dev server x | + ⌘T   |
++--------------------------------+------------------------+
+|                                |                        |
+|                                <> drag; double-click    |
+|                                |  for half and half     |
++--------------------------------+------------------------+
+| ... ⇧⌘← to left   ⌥⌘[ ⌥⌘] ⌥⌘\ split   ⌘/ hide          |  <- key bar
++---------------------------------------------------------+
+  ⌥⌘[ ⌥⌘] move the line by 5% of the width, ⌥⌘\ back to half and half;
+  each group keeps at least 20% of it
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F27-1 | With two groups, dragging the line between them sets the left group's share of the width, from 20% to 80%, and double-clicking it sets the groups back to half and half. The line, one pixel wide like the sidebar's edge, brightens while the pointer is on it or drags it, as the sidebar's edge does. The terminals fit the new sizes as the line moves (F27-5), and keyboard focus stays where it was. |
+| F27-2 | `⌥⌘[` and `⌥⌘]` move the line left and right by 5% of the width, within the same bounds, and `⌥⌘\` sets it back to half and half. With one group they do nothing. The View menu has them as Move Split Left, Move Split Right and Even Split, and they do nothing while a dialog is open. |
+| F27-3 | The key bar (F19) lists `⌥⌘[ ⌥⌘] ⌥⌘\` split while there are two groups, after moving the tab. |
+| F27-4 | The share is one for the window, the same in every workspace, and remembered across restarts like the sidebar's width (F14-4). |
+| F27-5 | A terminal that changes size, by any edge or key, reflows at once, with as many columns as fit at every moment, and shows no blank or half-drawn frame: it is drawn again in the same frame it is resized in. The program in it is told each new size at once, so it redraws along with the edge. The window draws at the display's full refresh rate, 120 frames a second on ProMotion displays, not WebKit's default of about 60 ([ADR 0013](decisions/0013-private-webkit-and-xterm-calls.md)). |
+
+### Out of scope
+
+A share per workspace, and more than two groups.
+
+### Verification
+
+[tests/manual/f27-resize-groups.md](../tests/manual/f27-resize-groups.md) has the steps.
