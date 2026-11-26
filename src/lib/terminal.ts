@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
-import { withoutPrompt } from "$lib/screen";
+import { shownAgain } from "$lib/screen";
 import { reportedCommand, SHELL_OSC } from "$lib/shell";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -150,9 +150,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   }
   fit.fit();
   if (start.kept) {
-    // The prompt the shell was waiting at is drawn again by the new shell;
-    // what a running program showed last stays (F23-2).
-    const screen = start.kept.command ? start.kept.screen : withoutPrompt(start.kept.screen);
+    // Without the prompt the new shell draws again, or a full-screen
+    // program's screen (F23-2).
+    const screen = shownAgain(start.kept.screen, Boolean(start.kept.command));
     // The new shell starts on a line of its own.
     if (screen) term.write(`${screen}\r\n`);
   }
@@ -274,9 +274,10 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   return {
     focus: () => term.focus(),
-    // Without the modes and the alternate screen: the new shell would start
-    // in them, such as with mouse tracking typing into zsh.
-    serialize: () => serializer.serialize({ scrollback: SCROLLBACK, excludeModes: true, excludeAltBuffer: true }),
+    // Without the modes, which the new shell would start in, such as mouse
+    // tracking typing into zsh. A full-screen program's alternate screen is
+    // kept behind its marker, for shownAgain to leave it out (F23-2).
+    serialize: () => serializer.serialize({ scrollback: SCROLLBACK, excludeModes: true }),
     command: () => typed,
     dispose: () => {
       disposed = true;
