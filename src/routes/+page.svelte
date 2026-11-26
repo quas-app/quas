@@ -135,18 +135,75 @@
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
     document.body.classList.add("resizing");
+    handle.classList.add("dragging");
     const move = (moved: PointerEvent) => (sidebarWidth = clampSidebarWidth(moved.clientX));
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
       document.body.classList.remove("resizing");
+      handle.classList.remove("dragging");
       saveSidebarWidth(sidebarWidth);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", end);
     handle.addEventListener("pointercancel", end);
   }
+
+  // The left tab group's share of the width when there are two (F27), one
+  // for the window and remembered like the sidebar's width.
+  const GROUP_SPLIT_KEY = "quas.groupSplit";
+  const GROUP_SPLIT = { even: 0.5, min: 0.2, max: 0.8, step: 0.05 };
+  let groupSplit = $state(readGroupSplit());
+  let groupsElement = $state<HTMLDivElement>();
+
+  function readGroupSplit(): number {
+    try {
+      const stored = Number(localStorage.getItem(GROUP_SPLIT_KEY));
+      return stored ? clampGroupSplit(stored) : GROUP_SPLIT.even;
+    } catch {
+      return GROUP_SPLIT.even;
+    }
+  }
+
+  function clampGroupSplit(share: number): number {
+    // Rounded, so steps from half and half land on round shares again.
+    return Math.round(Math.min(Math.max(share, GROUP_SPLIT.min), GROUP_SPLIT.max) * 1000) / 1000;
+  }
+
+  function saveGroupSplit(share: number) {
+    groupSplit = clampGroupSplit(share);
+    try {
+      localStorage.setItem(GROUP_SPLIT_KEY, String(groupSplit));
+    } catch {
+      // Still resized; it is only not remembered.
+    }
+  }
+
+  /** Drags the line between the groups, as the sidebar's edge is dragged. */
+  function startGroupResize(event: PointerEvent) {
+    if (event.button !== 0 || !groupsElement) return;
+    const handle = event.currentTarget as HTMLElement;
+    const area = groupsElement.getBoundingClientRect();
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add("resizing");
+    handle.classList.add("dragging");
+    const move = (moved: PointerEvent) => (groupSplit = clampGroupSplit((moved.clientX - area.left) / area.width));
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      document.body.classList.remove("resizing");
+      handle.classList.remove("dragging");
+      saveGroupSplit(groupSplit);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+
+  /** Whether the selected workspace has a right group, so the line between them exists. */
+  const twoGroups = $derived(currentTabs?.tabs.some((tab) => tab.group === 1) ?? false);
 
   // Whether the key bar is hidden (F19), remembered like the sidebar.
   const KEYBAR_KEY = "quas.keyBarHidden";
@@ -179,16 +236,24 @@
       hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "to right" } : { keys: "⇧⌘←", label: "to left" });
     }
+    if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "split" });
     hints.push({ keys: "⌘/", label: "hide" });
     return hints;
   });
 
-  /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's and the key bar's keys. */
+  /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's, the groups' and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
     // The new tab menu sits where its button was; the layout may move it.
     tabMenu = null;
     const step = SIDEBAR_WIDTH.step;
+    if (id.startsWith("split-")) {
+      if (!twoGroups) return;
+      if (id === "split-left") saveGroupSplit(groupSplit - GROUP_SPLIT.step);
+      else if (id === "split-right") saveGroupSplit(groupSplit + GROUP_SPLIT.step);
+      else if (id === "split-even") saveGroupSplit(GROUP_SPLIT.even);
+      return;
+    }
     if (id === "toggle-keybar") toggleKeyBar();
     else if (id === "toggle-sidebar") toggleSidebar();
     else if (sidebarHidden) return;
@@ -995,10 +1060,24 @@
     {/if}
     <!-- Both tab groups are always there, the right one hidden while it is
          empty, so a group's terminals are never removed along with it (F17). -->
-    <div class="groups" hidden={!current}>
+    <div class="groups" hidden={!current} bind:this={groupsElement}>
       {#each GROUPS as group (group)}
         {@const tabs = currentTabs?.tabs.filter((tab) => tab.group === group) ?? []}
-        <section class="group" class:focused={group === focusedGroup} hidden={group === 1 && tabs.length === 0}>
+        {#if group === 1 && tabs.length > 0}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="split"
+            title="Drag to resize (⌥⌘[ ⌥⌘]); double-click for half and half (⌥⌘\)"
+            onpointerdown={startGroupResize}
+            ondblclick={() => saveGroupSplit(GROUP_SPLIT.even)}
+          ></div>
+        {/if}
+        <section
+          class="group"
+          class:focused={group === focusedGroup}
+          hidden={group === 1 && tabs.length === 0}
+          style:flex-grow={twoGroups ? (group === 0 ? groupSplit : 1 - groupSplit) : 1}
+        >
           <div class="tabrow">
             <div class="tabbar" role="tablist" aria-label="Tabs{group === 1 ? ' on the right' : ''}">
               {#each tabs as tab (tab.id)}
@@ -1178,9 +1257,32 @@
     cursor: col-resize;
   }
 
-  .resizer:hover,
-  :global(body.resizing) .resizer {
-    background: #2f2f2f;
+  /* The border it lies over brightens, staying one pixel wide, when the
+     pointer is on it and while it is dragged. */
+  .resizer::after,
+  .split::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: transparent;
+    transition: background 0.1s;
+  }
+
+  .resizer::after {
+    left: 2px;
+  }
+
+  .split::after {
+    left: 3px;
+  }
+
+  .resizer:hover::after,
+  .resizer:global(.dragging)::after,
+  .split:hover::after,
+  .split:global(.dragging)::after {
+    background: #8c8c8c;
   }
 
   :global(body.resizing) {
@@ -1311,7 +1413,16 @@
     flex-direction: column;
   }
 
-  .group + .group {
+  /* The line between the groups (F27): their border, with room to grab it. */
+  .split {
+    flex: 0 0 6px;
+    margin: 0 -3px;
+    position: relative;
+    z-index: 1;
+    cursor: col-resize;
+  }
+
+  .split + .group {
     border-left: 1px solid #222222;
   }
 
@@ -1588,6 +1699,7 @@
     flex: 1;
     min-height: 0;
     position: relative;
+    overflow: hidden;
   }
 
   .terminals :global(.pane) {
