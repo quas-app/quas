@@ -30,9 +30,7 @@ Expected: the list appears on the second press without waiting, highlighting the
 
 ## F21-2 Status
 
-1. In `Claude Code`, send a prompt, and while it works hold `⌃` and press Tab.
-
-Expected: the `Claude Code` row has the same status dot as its tab.
+Skip: agent status is not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).
 
 ## F21-4 Leaving the window
 

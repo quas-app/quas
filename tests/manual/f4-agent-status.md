@@ -24,29 +24,11 @@ Expected: `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` are set, and the socket's mo
 
 ## F4-6 Status from simulated events
 
-In a workspace's terminal, send each event by hand and look at the sidebar and the header after each:
-
-```sh
-echo '{"hook_event_name":"UserPromptSubmit"}' | /path/to/repo/target/debug/quas hook
-echo '{"hook_event_name":"PermissionRequest"}' | /path/to/repo/target/debug/quas hook
-echo '{"hook_event_name":"Stop"}' | /path/to/repo/target/debug/quas hook
-echo '{"hook_event_name":"SessionEnd"}' | /path/to/repo/target/debug/quas hook
-```
-
-Expected, in order: blue dot and "Working", amber dot and "Needs input", hollow dot and "Done", then no dot and no label.
+Skip: agent status is not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).
 
 ## F4-6 Status from Claude Code
 
-1. In a workspace's terminal, run `claude --settings $HOOKS/settings.json -p 'Reply with exactly the word OK.'` and watch the header.
-2. Run `claude --settings $HOOKS/settings.json` and ask it to run `ls` with the Bash tool. Answer the permission question, then end the session with `/exit`.
-3. Start it again and run `exit` in the shell after `/exit`.
-
-Expected:
-
-- Step 1: "Done" when the session starts, "Working" while it answers, "Done" after `OK`, then nothing once it exits.
-- Step 2: "Working" after the prompt, "Needs input" while the permission question shows, "Working" again after you answer, "Done" when it finishes, nothing after `/exit`.
-- Step 3: nothing is shown after the shell exits.
-- While one entry's agent works, switch to another entry: the first entry's dot keeps updating in the sidebar.
+Skip: agent status is not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).
 
 ## F4-7 Hint
 

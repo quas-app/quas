@@ -140,7 +140,7 @@ See at a glance which workspace's agent is working, which one waits for you, and
 | F4-3 | Outside a Quas terminal the installed hooks do nothing: they start no `quas` process and print nothing. |
 | F4-4 | `quas hook` reads a hook event on stdin and, inside a Quas terminal, sends one message to the app's socket in the shape in [formats/agent-hooks.md](formats/agent-hooks.md). It sends nothing for input that is not a hook event, and always exits with status 0, also when the app is gone. |
 | F4-5 | Every Quas terminal has `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` set. Only the user can open the socket. |
-| F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. With tabs, status is per tab ([F7-6](#f7-tabs)). |
+| F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. With tabs, status is per tab ([F7-6](#f7-tabs)). Not shown since [F25](#f25-no-agent-status-shown). |
 | F4-7 | While the hooks are not installed, the sidebar shows a hint to run `quas hook install`. Since [F22](#f22-agent-tabs-without-setup) agent tabs report without them, and the hint is gone. |
 
 ### Out of scope
@@ -313,7 +313,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | F7-3 | When a tab's program exits, the tab closes (for a failed agent, see F8-5). With no tabs left, the workspace shows a message pointing to `⌘T`. |
 | F7-4 | `⌘⇧]` and `⌘⇧[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. |
 | F7-5 | `⌃Tab` moves through the tabs in the order they were last used, most recent first, while `⌃` is held: one press goes to the previously used tab, each further press goes one further back, and releasing `⌃` makes the tab reached the most recently used. So single presses alternate between the last two tabs. `⌃⇧Tab` goes the other way. Neither key reaches the terminal. |
-| F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. |
+| F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. Not shown since [F25](#f25-no-agent-status-shown). |
 | F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
 
 ### Out of scope
@@ -599,7 +599,7 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 | ID | Criterion |
 |---|---|
 | F14-1 | `⌘B`, or the button at the top of the sidebar, hides the sidebar, and the selected workspace's header, tabs and terminal take the full width. The terminal fits the new size, and keyboard focus stays where it was. |
-| F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. |
+| F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. The status is not shown since [F25](#f25-no-agent-status-shown). |
 | F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9`, `⌘↑` `⌘↓` and `⌘N`. |
 | F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
 | F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `width ⌘[ ⌘] ⌘\` next to `hide ⌘B`, each key written whole, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, and keyboard focus stays where it was. |
@@ -710,7 +710,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 | F17-2 | `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
 | F17-4 | `⌘⌥←` `⌘⌥→` `⌘⇧[` `⌘⇧]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
-| F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before, for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
+| F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before (the dots are not shown since [F25](#f25-no-agent-status-shown)), for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
 | F17-6 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
 
 ### Out of scope
@@ -842,13 +842,13 @@ See where `⌃Tab` is going before getting there. A quick `⌃Tab` keeps going s
 |                  +-----------------------------------+                  |
 |                  |   Terminal 3                      |  <- where ⌃Tab   |
 |                  |   dev server               right  |     started      |
-|                  | > * Claude Code                   |  <- reached, and |
+|                  | > Claude Code                     |  <- reached, and |
 |                  |   Terminal                        |     shown, after |
 |                  | ⌃Tab next   ⌃⇧Tab back             |     two presses  |
 |                  +-----------------------------------+                  |
 |                                                                         |
 +-------------------------------------------------------------------------+
-  most recently used first, with each tab's status; releasing ⌃ keeps
+  most recently used first; releasing ⌃ keeps
   the highlighted tab, which is already the one shown
 ```
 
@@ -857,7 +857,7 @@ See where `⌃Tab` is going before getting there. A quick `⌃Tab` keeps going s
 | ID | Criterion |
 |---|---|
 | F21-1 | With two or more tabs, the list opens while `⌃` is held after `⌃Tab` or `⌃⇧Tab`: once `⌃` has been held 0.4 seconds since the first press, or at once on the second press. A `⌃Tab` released sooner shows no list, so going to the previous tab looks as before. |
-| F21-2 | The list, in the middle of the window, shows its tabs most recently used first, each with its status (F4) and name (F18), and `right` for a tab in the right group (F17). The tab `⌃Tab` has reached is highlighted. Under the tabs it shows its keys: `⌃Tab` next, `⌃⇧Tab` back. |
+| F21-2 | The list, in the middle of the window, shows its tabs most recently used first, each with its name (F18), and `right` for a tab in the right group (F17). The tab `⌃Tab` has reached is highlighted. Under the tabs it shows its keys: `⌃Tab` next, `⌃⇧Tab` back. |
 | F21-3 | While the list is open, `⌃Tab` and `⌃⇧Tab` move as before (F7-5), showing each tab reached, and the highlight follows. Releasing `⌃` closes the list and keeps the tab reached, as before. |
 | F21-4 | The list also closes when the window loses focus, keeping the tab reached as releasing `⌃` does, and when a tab closes while it is open, which also keeps the tab reached; the next `⌃Tab` starts from the tab shown. |
 
@@ -890,7 +890,7 @@ Agent status (F4) and resuming conversations (F20) worked only after `quas hook 
 
 | ID | Criterion |
 |---|---|
-| F22-1 | An agent tab Quas opens for Claude Code passes Quas's hooks with the command (`--settings`), so its status shows (F4-6) without `quas hook install`. The user's settings are not changed, and Claude Code started anywhere else gets no hooks from Quas. When Quas's hooks are installed in the user's settings, none are passed, so no event arrives twice. |
+| F22-1 | An agent tab Quas opens for Claude Code passes Quas's hooks with the command (`--settings`), so it reports its status and session (F4) without `quas hook install`. The user's settings are not changed, and Claude Code started anywhere else gets no hooks from Quas. When Quas's hooks are installed in the user's settings, none are passed, so no event arrives twice. |
 | F22-2 | A new Claude Code tab starts a session whose id Quas chooses (`--session-id`), and keeps it as the tab's session (F20-1) from the start. |
 | F22-3 | A tab coming back with a session resumes it when the session has a conversation, and otherwise starts a new session with the same id: resuming a session in which no prompt was sent fails, which would close the tab. |
 | F22-4 | When the hooks report another session for a tab, such as after `/clear` or `/resume`, the tab keeps that one instead (F20-1). |
@@ -971,3 +971,24 @@ The rest of a pipeline after its first command, aliases and shell functions, whi
 ### Verification
 
 `cargo test --workspace` checks reading a process's command line and the command offered. [tests/manual/f23-f24-restore-terminals.md](../tests/manual/f23-f24-restore-terminals.md) has the steps for the app.
+
+## F25. No agent status shown
+
+### Goal
+
+The status dots and labels of agent status (F4) appeared once agent tabs reported without setup (F22), and their meaning was not clear: a tab that had just started or resumed already showed done, before any prompt. They are taken out until how status shows is designed again.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F25-1 | Tabs, sidebar entries, the header and the recent tabs list (F21) show no agent status: no dots and no labels. This replaces the display parts of F4-6, F7-6, F14-2 and F17-5; diagrams of earlier features still draw them. |
+| F25-2 | Agent tabs still pass Quas's hooks and follow the session they report (F22). The hooks, `quas hook` and the messages they send are unchanged (F4-1 to F4-5). |
+
+### Out of scope
+
+How status shows next, notifications included ([backlog](backlog.md)).
+
+### Verification
+
+`npm test` covers the tab rules without status. The manual checks for F4-6, F7-6, F14-2, F17-5 and F21-2 skip their status steps, and [tests/manual/f22-agent-tabs-without-setup.md](../tests/manual/f22-agent-tabs-without-setup.md) checks that agent tabs still get Quas's hooks.

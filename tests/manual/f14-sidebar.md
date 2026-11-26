@@ -16,11 +16,7 @@ Expected: after step 2 the sidebar is gone, the header and tabs start at the win
 
 ## F14-2 Showing again, with status
 
-1. With the sidebar hidden, select `login` with `⌘2` and start Claude Code there with `⌘T` then `2`. Ask it something that needs a permission, such as running `ls`.
-2. Switch to `retry` with `⌘1`.
-3. Click the button at the start of the header.
-
-Expected: in step 2, the header's button shows the needs-input color of `login` while it waits. Step 3 shows the sidebar, with `login` marked the same way.
+Skip the status part: agent status is not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown). Press `⌘B` with the sidebar hidden and check that it shows again.
 
 ## F14-3 Shortcuts
 

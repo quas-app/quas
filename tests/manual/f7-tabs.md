@@ -48,9 +48,7 @@ Expected:
 
 ## F7-6 Status per tab
 
-With the hooks installed (see `tests/manual/f4-agent-status.md`), run an agent in one tab and leave another tab idle.
-
-Expected: only the agent's tab shows a status dot, and the sidebar and header show the agent's status. When one tab needs input and another is working, the sidebar shows "Needs input".
+Skip: agent status is not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).
 
 ## F7-7 Input sources
 

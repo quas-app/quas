@@ -35,10 +35,9 @@ Expected: step 1 opens a terminal in the right group, step 2 in the left group. 
 
 Expected: step 2 visits the left group's tabs, then the right group's, then wraps to the left group's first, each time focusing the tab's group. Step 3 returns to the tab used before, in whichever group. In step 4 the clicked group gets the focus and `pwd` runs there.
 
-## F17-5 Input sources and status
+## F17-5 Input sources
 
 1. Switch to Korean in a tab of the left group and keep English in the right group's tab. Move between them with `⌘⌥←` `⌘⌥→`, typing a letter each time.
 2. With the Korean input source, press `⌘⇧→` and `⌘⇧←`.
-3. In a Claude Code tab in the right group, ask something that needs a permission, then focus the left group.
 
-Expected: in step 1 each tab gets its own source back. In step 2 the keys act as with English and nothing is typed. In step 3 the Claude Code tab's dot and the workspace's dot show needs input.
+Expected: in step 1 each tab gets its own source back. In step 2 the keys act as with English and nothing is typed. (Status dots are not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).)

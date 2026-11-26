@@ -79,3 +79,5 @@ The app turns each message into the status of the terminal's entry:
 | `PermissionRequest`, `Notification` | needs input | amber dot, "Needs input" |
 | `SessionStart`, `Stop`, `StopFailure` | done | hollow dot, "Done" |
 | `SessionEnd`, or the terminal's shell exits | none | no dot |
+
+Since [F25](../requirements.md#f25-no-agent-status-shown) the app shows none of these; it still tracks the status.

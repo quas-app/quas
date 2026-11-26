@@ -10,9 +10,9 @@ Check that Quas's hooks are not installed: `target/debug/quas hook status` says 
 
 1. Look at the sidebar.
 2. In the Claude Code tab, send a prompt, such as `say hi`.
-3. In a terminal, run the `shasum` command from Setup again.
+3. Run `pgrep -fl -- '--session-id|--resume'` and the `shasum` command from Setup again.
 
-Expected: the sidebar has no hint to run `quas hook install`. The tab shows working while Claude Code answers, then done. Step 3 prints the same sum: the user's settings were not changed.
+Expected: the sidebar has no hint to run `quas hook install`. The tab's `claude` has `--settings` with Quas's hooks, and step 3 prints the same sum: the user's settings were not changed.
 
 ## F22-2, F22-3 Resuming after a restart
 
@@ -35,4 +35,4 @@ Expected: it answers "otter": the tab followed the session `/clear` started.
 1. Run `target/debug/quas hook install` and restart the sandbox.
 2. Send a prompt in the Claude Code tab.
 
-Expected: status shows as before. `pgrep -fl -- '--session-id|--resume'` lists the tab's `claude` without `--settings`. Run `target/debug/quas hook uninstall` afterwards.
+Expected: `pgrep -fl -- '--session-id|--resume'` lists the tab's `claude` without `--settings`. Run `target/debug/quas hook uninstall` afterwards.
