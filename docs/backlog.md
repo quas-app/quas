@@ -2,6 +2,14 @@
 
 Work that has been asked for or deferred, roughly in the order it may be picked up. Each item becomes a feature in [requirements](requirements.md) when it is built.
 
+## Context menus
+
+- **Design context menus.** Right-click on a tab, a workspace in the sidebar and a terminal opens a menu of what can be done there, each entry with its key, so the mouse leads to the same actions and teaches their keys: renaming, closing and moving a tab to the other group; adding or removing repositories and removing a workspace; copying and pasting in a terminal. Decide which actions each place offers, whether the menus are native (Tauri's menu API) or drawn by the page like the new tab menu ([F16](requirements.md#f16-choosing-a-new-tab-from-a-menu)), and how they open from the keyboard.
+
+## Dropping files
+
+- **Drag images into a Claude Code tab.** Dropping image files, such as screenshots, on an agent tab types their paths into its input, quoted and separated by spaces, without submitting, as macOS terminals do; Claude Code attaches an image given by its path. Tauri's drag and drop event gives the paths, and the tab under the pointer gets them. Decide whether any file, and terminal tabs, get the same, and what shows while dragging over a tab. Check that pasting an image with `⌃V` reaches Claude Code too.
+
 ## Starting workspaces
 
 - **Choose what a workspace starts with.** Workspaces start with a Claude Code tab ([F8](requirements.md#f8-agent-tabs)). Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).
