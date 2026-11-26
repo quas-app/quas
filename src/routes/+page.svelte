@@ -70,7 +70,6 @@
   // Which tab each running program belongs to, by backend terminal id.
   const shells = new Map<number, number>();
   let nextTab = 1;
-  let hooksInstalled = $state(true);
   // The agents tabs can run; a workspace's first tab runs the first one.
   let agents = $state<Agent[]>([]);
 
@@ -397,8 +396,8 @@
 
   /**
    * Opens a tab in the workspace and makes it active: a terminal, or `agent`
-   * running in one, in `group` or the focused group, resuming `session` if
-   * given (F20). Returns its id.
+   * running in one, in `group` or the focused group, with `session` if given
+   * (F20), else a new one (F22). Returns its id.
    */
   async function openTab(entry: Entry, agent?: Agent, group?: Group, session?: string): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
@@ -406,7 +405,9 @@
     const id = nextTab++;
     const target = addTab(state, id, agent?.name ?? "Terminal", group, agent?.id);
     const tab = state.tabs.find((candidate) => candidate.id === id);
-    if (tab && session && agent) tab.session = session;
+    // An agent tab gets a session id from the start, so it can be resumed
+    // after a restart even before its hooks report one (F22-2).
+    if (tab && agent) tab.session = session ?? crypto.randomUUID();
     // A terminal takes its size from its area when it starts, and the area is
     // hidden while the workspace has no tabs. Let the page show it first, or
     // the program starts at a default 80x24 and draws that small.
@@ -594,11 +595,6 @@
   }
 
   async function refresh() {
-    try {
-      hooksInstalled = await invoke<boolean>("agent_hooks_installed");
-    } catch {
-      hooksInstalled = false;
-    }
     const previous = entries;
     try {
       entries = await listEntries();
@@ -826,9 +822,6 @@
       {/if}
       <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
-      {#if !hooksInstalled}
-        <p class="hint">Agent status is off. Run <code>quas hook install</code> to turn it on.</p>
-      {/if}
     </nav>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -1227,11 +1220,6 @@
     color: #8c8c8c;
     font-size: 12px;
     line-height: 1.5;
-  }
-
-  .hint code {
-    font-family: Menlo, monospace;
-    color: #e6e6e6;
   }
 
   .new {

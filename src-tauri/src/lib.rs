@@ -4,6 +4,7 @@ mod menu;
 mod pty;
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
@@ -230,15 +231,26 @@ async fn workspace_name_problem(name: String) -> Option<String> {
     .await
 }
 
-/// Whether the agent status hooks are in Claude Code's user settings.
-#[tauri::command]
-async fn agent_hooks_installed() -> Result<bool, String> {
-    blocking(|| {
-        hooks::settings_path()
-            .and_then(|settings| hooks::is_installed(&settings))
-            .map_err(|error| error.to_string())
-    })
-    .await
+/// What the hooks an agent tab passes run (F22): `quas-app hook` forwards
+/// the event on stdin to the app, as `quas hook` does, and always succeeds.
+pub fn forward_hook() {
+    let mut input = String::new();
+    let _ = std::io::stdin().take(1 << 20).read_to_string(&mut input);
+    let socket = std::env::var_os(hooks::SOCKET_ENV).filter(|value| !value.is_empty());
+    let terminal = std::env::var(hooks::TERMINAL_ENV).ok().filter(|value| !value.is_empty());
+    let _ = hooks::forward(&input, socket.as_deref().map(std::path::Path::new), terminal.as_deref());
+}
+
+/// Quas's hooks for an agent to take with one run, running this executable,
+/// or None when they are installed in the user's settings, so no event
+/// arrives twice (F22-1).
+fn hook_settings() -> Option<String> {
+    let installed = hooks::settings_path().and_then(|settings| hooks::is_installed(&settings)).unwrap_or(false);
+    if installed {
+        return None;
+    }
+    let app = std::env::current_exe().ok()?;
+    Some(hooks::settings_json(&app))
 }
 
 /// The agents a tab can run, in the order the app offers them.
@@ -267,7 +279,11 @@ fn tab_command(
             let mut command = CommandBuilder::new(shell);
             // Interactive as well, so aliases and tools set up in the shell's
             // startup files are there too.
-            command.args(["-l", "-i", "-c", &agent.script(session)]);
+            // A session with a conversation is resumed, else started with
+            // the id Quas chose; hooks come with the command (F22).
+            let session = session.and_then(|id| agent.session(id));
+            let hooks = if agent.reports_status { hook_settings() } else { None };
+            command.args(["-l", "-i", "-c", &agent.script(session, hooks.as_deref())]);
             command
         }
     };
@@ -327,7 +343,6 @@ pub fn run() {
             workspace_remove,
             workspace_remove_repos,
             workspace_name_problem,
-            agent_hooks_installed
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

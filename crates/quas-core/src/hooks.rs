@@ -77,13 +77,55 @@ impl HookMessage {
     }
 }
 
-/// `$CLAUDE_CONFIG_DIR/settings.json`, or `~/.claude/settings.json`.
-pub fn settings_path() -> Result<PathBuf> {
+/// Claude Code's configuration directory: `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
+pub fn config_dir() -> Result<PathBuf> {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
-        return Ok(Path::new(&dir).join("settings.json"));
+        return Ok(PathBuf::from(dir));
     }
     let home = std::env::var_os("HOME").ok_or_else(|| Error::new("HOME is not set"))?;
-    Ok(Path::new(&home).join(".claude").join("settings.json"))
+    Ok(Path::new(&home).join(".claude"))
+}
+
+/// `$CLAUDE_CONFIG_DIR/settings.json`, or `~/.claude/settings.json`.
+pub fn settings_path() -> Result<PathBuf> {
+    Ok(config_dir()?.join("settings.json"))
+}
+
+/// Whether Claude Code has a conversation for session `id`: its transcript,
+/// `projects/<directory>/<id>.jsonl` in the configuration directory, exists
+/// (docs/decisions/0010-hooks-passed-at-launch.md).
+pub fn has_conversation(id: &str) -> bool {
+    config_dir().is_ok_and(|dir| has_transcript(&dir, id))
+}
+
+fn has_transcript(config: &Path, id: &str) -> bool {
+    let Ok(projects) = fs::read_dir(config.join("projects")) else {
+        return false;
+    };
+    let file = format!("{id}.jsonl");
+    projects.flatten().any(|project| project.path().join(&file).is_file())
+}
+
+/// Quas's hooks as settings JSON, for an agent to take with one run
+/// instead of from the user's settings (F22): `{"hooks": {...}}`.
+pub fn settings_json(quas: &Path) -> String {
+    Value::Object(Map::from_iter([("hooks".to_owned(), Value::Object(hook_groups(quas)))])).to_string()
+}
+
+/// One matcher group running `quas` for each event, keyed by event.
+fn hook_groups(quas: &Path) -> Map<String, Value> {
+    let command = hook_command(quas);
+    EVENTS
+        .iter()
+        .map(|(event, matcher)| {
+            let mut group = Map::new();
+            if let Some(matcher) = matcher {
+                group.insert("matcher".into(), json!(matcher));
+            }
+            group.insert("hooks".into(), json!([{ "type": "command", "command": command, "async": true }]));
+            ((*event).to_owned(), json!([group]))
+        })
+        .collect()
 }
 
 /// The shell command each hook runs: nothing outside a Quas terminal.
@@ -103,19 +145,13 @@ pub fn install(settings: &Path, quas: &Path) -> Result<bool> {
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
         .ok_or_else(|| Error::new(format!("\"hooks\" in {} is not an object", settings.display())))?;
-    let command = hook_command(quas);
-    for (event, matcher) in EVENTS {
-        let mut group = Map::new();
-        if let Some(matcher) = matcher {
-            group.insert("matcher".into(), json!(matcher));
-        }
-        group.insert("hooks".into(), json!([{ "type": "command", "command": command, "async": true }]));
+    for (event, ours) in hook_groups(quas) {
         let groups = hooks
-            .entry(*event)
+            .entry(event.as_str())
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
             .ok_or_else(|| Error::new(format!("hooks.{event} in {} is not an array", settings.display())))?;
-        groups.push(Value::Object(group));
+        groups.extend(ours.as_array().into_iter().flatten().cloned());
     }
     write_if_changed(settings, &before, &after)
 }
@@ -293,5 +329,28 @@ mod tests {
             hook_command(Path::new("/a b/it's/quas")),
             r#"[ -n "$QUAS_HOOK_SOCKET" ] && '/a b/it'\''s/quas' hook || true # quas-hook"#
         );
+    }
+
+    #[test]
+    fn settings_json_has_the_installed_hooks() {
+        let settings: Value = serde_json::from_str(&settings_json(Path::new("/app/quas-app"))).unwrap();
+        let hooks = settings["hooks"].as_object().unwrap();
+        assert_eq!(hooks.len(), EVENTS.len());
+        let notification = &hooks["Notification"][0];
+        assert_eq!(notification["matcher"], WAITING_NOTIFICATIONS);
+        assert_eq!(notification["hooks"][0]["command"], hook_command(Path::new("/app/quas-app")));
+        assert_eq!(notification["hooks"][0]["async"], true);
+    }
+
+    #[test]
+    fn a_conversation_is_a_transcript_in_any_project() {
+        let config = std::env::temp_dir().join(format!("quas-transcripts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&config);
+        assert!(!has_transcript(&config, "4f2a"));
+        fs::create_dir_all(config.join("projects/-Users-me-work")).unwrap();
+        fs::write(config.join("projects/-Users-me-work/4f2a.jsonl"), "{}\n").unwrap();
+        assert!(has_transcript(&config, "4f2a"));
+        assert!(!has_transcript(&config, "77aa"));
+        fs::remove_dir_all(&config).unwrap();
     }
 }
