@@ -24,7 +24,7 @@ Press `⌘N` in the app, or use the CLI (`quas help`). In the app, choose reposi
 
 ## Agent status
 
-To see in the app what the agent in each terminal is doing, add Quas's hooks to Claude Code's user settings once:
+Agent tabs (`⌘T`, then Claude Code) show what their agent is doing, and resume its conversation after a restart, without setup. To get the same for `claude` typed in a terminal tab, add Quas's hooks to Claude Code's user settings once:
 
 ```sh
 target/debug/quas hook install     # quas hook uninstall removes them

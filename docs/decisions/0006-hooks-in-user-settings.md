@@ -1,6 +1,6 @@
 # 0006. Agent status hooks live in the user's Claude Code settings
 
-- Status: Accepted
+- Status: Accepted; for agent tabs, superseded by [0010](0010-hooks-passed-at-launch.md)
 - Date: 2026-11-24
 
 ## Context

@@ -1,6 +1,6 @@
 # Agent hooks
 
-How agent status gets from Claude Code to the app ([ADR 0006](../decisions/0006-hooks-in-user-settings.md)). Any implementation must keep these names and shapes.
+How agent status gets from Claude Code to the app ([ADR 0006](../decisions/0006-hooks-in-user-settings.md), [ADR 0010](../decisions/0010-hooks-passed-at-launch.md)). Any implementation must keep these names and shapes.
 
 ```
  Quas terminal (PTY)                          app
@@ -49,9 +49,13 @@ Every Quas terminal sets:
 - The path to `quas` is single-quoted for the shell, with each `'` in it written as `'\''`.
 - The command ends with `# quas-hook`. That suffix is how Quas recognizes its own entries when it installs again or uninstalls.
 
+## Hooks passed to agent tabs
+
+An agent tab started by the app gets the same `hooks` object with the command (`claude --settings '<JSON>'`), unless they are installed in the user's settings. Its command runs the app's executable instead of `quas`: `'/path/to/quas-app' hook`, which behaves as `quas hook` below.
+
 ## Socket messages
 
-`quas hook` reads the hook's JSON from stdin and sends one line to the socket:
+`quas hook`, or `quas-app hook`, reads the hook's JSON from stdin and sends one line to the socket:
 
 ```json
 {"terminal":"4","event":"Stop","session":"8f2c..."}

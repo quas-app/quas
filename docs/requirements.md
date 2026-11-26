@@ -141,7 +141,7 @@ See at a glance which workspace's agent is working, which one waits for you, and
 | F4-4 | `quas hook` reads a hook event on stdin and, inside a Quas terminal, sends one message to the app's socket in the shape in [formats/agent-hooks.md](formats/agent-hooks.md). It sends nothing for input that is not a hook event, and always exits with status 0, also when the app is gone. |
 | F4-5 | Every Quas terminal has `QUAS_HOOK_SOCKET` and `QUAS_TERMINAL_ID` set. Only the user can open the socket. |
 | F4-6 | Each sidebar entry shows the status of the agent in its terminal, and the header shows it as a label: working after a prompt is submitted or a tool finishes, needs input on a permission request or a notification that waits for the user, done when a turn ends or a session starts. Nothing is shown when no session runs, after `SessionEnd`, or after the terminal's shell exits. With tabs, status is per tab ([F7-6](#f7-tabs)). |
-| F4-7 | While the hooks are not installed, the sidebar shows a hint to run `quas hook install`. |
+| F4-7 | While the hooks are not installed, the sidebar shows a hint to run `quas hook install`. Since [F22](#f22-agent-tabs-without-setup) agent tabs report without them, and the hint is gone. |
 
 ### Out of scope
 
@@ -814,7 +814,7 @@ Quitting Quas, or a restart while developing it, should not cost the tabs one ar
 |---|---|
 | F20-1 | Whenever a workspace's tabs change, Quas keeps, for that workspace, each tab's program, name, group and order, which tab is active and which each group shows, and the session of each agent tab that reports one (F4). |
 | F20-2 | When a workspace is selected for the first time after Quas starts, or after the page reloads, its kept tabs come back in their order, groups and names, with the same tabs active and shown. Terminal tabs start a new shell in the workspace's directory. A workspace with nothing kept starts with a Claude Code tab as before (F8). |
-| F20-3 | An agent tab with a kept session starts its agent resuming it, so Claude Code continues the conversation it had (`claude --resume <session>`). Without a session, or for an agent with no way to resume, it starts anew. |
+| F20-3 | An agent tab with a kept session starts its agent resuming it, so Claude Code continues the conversation it had (`claude --resume <session>`). Without a session, or for an agent with no way to resume, it starts anew. Since [F22](#f22-agent-tabs-without-setup) every Claude Code tab has a session from the start. |
 | F20-4 | Only the first workspace selected comes back at start; the others come back when first selected, so starting Quas does not start every workspace's agents at once. |
 | F20-5 | Tabs are kept as a preference of the window, in the webview's storage like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
 
@@ -868,3 +868,39 @@ Choosing from the list with the mouse or arrow keys, `esc` to go back to where `
 ### Verification
 
 `src/lib/switcher.test.ts` checks when the list opens and what it highlights. [tests/manual/f21-recent-tabs-list.md](../tests/manual/f21-recent-tabs-list.md) has the steps for the app.
+
+## F22. Agent tabs without setup
+
+### Goal
+
+Agent status (F4) and resuming conversations (F20) worked only after `quas hook install` had added Quas's hooks to the user's Claude Code settings, which is easy to miss: without it, tabs showed no status and every restart began new conversations. Quas starts the agents of its agent tabs itself, so it gives them what they need when it starts them, and they work without setup.
+
+### Behavior
+
+```
+ new Claude Code tab      claude --session-id <id Quas chose> --settings <Quas's hooks>
+ after a restart:
+   the session has a conversation        claude --resume <id> --settings <...>
+   no prompt was ever sent in it         claude --session-id <id> --settings <...>
+ hooks installed in the user's settings  the same, without --settings
+ claude typed in a terminal tab          reports only with `quas hook install`, as before
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F22-1 | An agent tab Quas opens for Claude Code passes Quas's hooks with the command (`--settings`), so its status shows (F4-6) without `quas hook install`. The user's settings are not changed, and Claude Code started anywhere else gets no hooks from Quas. When Quas's hooks are installed in the user's settings, none are passed, so no event arrives twice. |
+| F22-2 | A new Claude Code tab starts a session whose id Quas chooses (`--session-id`), and keeps it as the tab's session (F20-1) from the start. |
+| F22-3 | A tab coming back with a session resumes it when the session has a conversation, and otherwise starts a new session with the same id: resuming a session in which no prompt was sent fails, which would close the tab. |
+| F22-4 | When the hooks report another session for a tab, such as after `/clear` or `/resume`, the tab keeps that one instead (F20-1). |
+| F22-5 | The hooks run the app's own executable (`quas-app hook`), which forwards the event as `quas hook` does (F4-4), so no separate `quas` binary is needed. |
+| F22-6 | The sidebar no longer suggests `quas hook install` (F4-7). Installing remains for `claude` typed in a terminal tab, which Quas does not start. |
+
+### Out of scope
+
+Agents other than Claude Code, which get their own way to report when they are added ([backlog](backlog.md)).
+
+### Verification
+
+`cargo test --workspace` checks the commands agent tabs run and the settings passed. [tests/manual/f22-agent-tabs-without-setup.md](../tests/manual/f22-agent-tabs-without-setup.md) has the steps for the app.
