@@ -77,6 +77,11 @@ export type TerminalHandle = {
   serialize(): string;
   /** The command line running, as the shell reported it, if it did (F24-4). */
   command(): string | null;
+  /** The selected text, empty with no selection (F29-3). */
+  selection(): string;
+  selectAll(): void;
+  /** Pastes `text` as ⌘V does, bracketed when the program asks for it. */
+  paste(text: string): void;
   /** Ends the shell and removes the terminal. */
   dispose(): void;
 };
@@ -279,6 +284,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // kept behind its marker, for shownAgain to leave it out (F23-2).
     serialize: () => serializer.serialize({ scrollback: SCROLLBACK, excludeModes: true }),
     command: () => typed,
+    selection: () => term.getSelection(),
+    selectAll: () => term.selectAll(),
+    paste: (text) => term.paste(text),
     dispose: () => {
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });

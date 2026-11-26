@@ -117,6 +117,36 @@ fn terminal_close(terminals: State<Terminals>, id: u32) {
     terminals.sessions.lock().unwrap().remove(&id);
 }
 
+/// Opens `path` in Finder (F29-2).
+#[tauri::command]
+async fn open_in_finder(path: String) -> Result<(), String> {
+    std::process::Command::new("open").arg(&path).status().map_err(|error| error.to_string()).and_then(|status| {
+        if status.success() { Ok(()) } else { Err(format!("could not open {path}")) }
+    })
+}
+
+/// Puts `text` on the clipboard, for menu items the page runs outside a
+/// key press, where the webview's clipboard is not available (F29).
+#[tauri::command]
+async fn clipboard_write(text: String) -> Result<(), String> {
+    use std::io::Write as _;
+    let mut child = std::process::Command::new("pbcopy")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    let written = child.stdin.take().map(|mut stdin| stdin.write_all(text.as_bytes())).transpose();
+    // Waited for even when writing failed, so no pbcopy is left behind.
+    child.wait().map_err(|error| error.to_string())?;
+    written.map(|_| ()).map_err(|error| error.to_string())
+}
+
+/// The clipboard's text, for Paste in a terminal's menu (F29-3).
+#[tauri::command]
+async fn clipboard_read() -> Result<String, String> {
+    let output = std::process::Command::new("pbpaste").output().map_err(|error| error.to_string())?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 /// Where Quas's zsh startup files are, when they could be written (F24-5).
 struct ZshIntegration(Option<std::path::PathBuf>);
 
@@ -522,6 +552,9 @@ pub fn run() {
             terminal_forget,
             terminal_prune,
             quit_jobs,
+            open_in_finder,
+            clipboard_write,
+            clipboard_read,
             quit_cancel,
             quit_confirm,
             workspaces_list,

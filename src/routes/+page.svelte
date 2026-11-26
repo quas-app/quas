@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { Menu, MenuItem, PredefinedMenuItem, type MenuItemOptions } from "@tauri-apps/api/menu";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -25,6 +26,7 @@
     renameTab,
     tabLabel,
     type Group,
+    type Tab,
     type Tabs,
   } from "$lib/tabs";
   import { mountTerminal, type KeptTerminal, type TerminalHandle } from "$lib/terminal";
@@ -338,6 +340,120 @@
     focusActive();
   }
 
+  // Context menus (F29): the system's own, listing what can be done where
+  // the pointer is, each item with its key.
+  type MenuEntry = MenuItemOptions | "separator";
+
+  async function popupMenu(event: MouseEvent, entries: MenuEntry[]) {
+    event.preventDefault();
+    event.stopPropagation();
+    const items = await Promise.all(
+      entries.map((entry) => (entry === "separator" ? PredefinedMenuItem.new({ item: "Separator" }) : MenuItem.new(entry))),
+    );
+    const menu = await Menu.new({ items });
+    await menu.popup();
+  }
+
+  /** A tab's menu: rename, move to the other group, zoom, close (F29-1). */
+  function tabContextMenu(event: MouseEvent, tab: Tab) {
+    // The rename input keeps its own text menu (F29-5).
+    if ((event.target as Element).closest("input")) return;
+    const many = (currentTabs?.tabs.length ?? 0) > 1;
+    const other: Group = tab.group === 0 ? 1 : 0;
+    popupMenu(event, [
+      { text: "Rename", accelerator: "Shift+Cmd+R", action: () => startRename(tab.id) },
+      ...(many
+        ? [
+            {
+              text: other === 1 ? "Move to Right" : "Move to Left",
+              accelerator: other === 1 ? "Shift+Cmd+Right" : "Shift+Cmd+Left",
+              action: () => {
+                activateTab(tab.id);
+                moveToGroup(other);
+              },
+            },
+          ]
+        : []),
+      { text: "Zoom", accelerator: "Shift+Cmd+Enter", action: () => zoomTab(tab.id) },
+      "separator",
+      { text: "Close", accelerator: "Cmd+W", action: () => closeTab(tab.id) },
+    ]);
+  }
+
+  /** Shows tab `id` zoomed (F28). */
+  function zoomTab(id: number) {
+    activateTab(id);
+    if (!zoomed) toggleZoom();
+  }
+
+  /** The tab bar's menu, around its tabs: a new tab of each kind there (F29-4). */
+  function tabBarContextMenu(event: MouseEvent, group: Group) {
+    if ((event.target as Element).closest(".tab")) return;
+    const entry = current;
+    if (!entry) return;
+    popupMenu(
+      event,
+      tabKinds.map((kind) => ({ text: `New ${kind.name}`, action: () => openTab(entry, kind.agent, group) })),
+    );
+  }
+
+  /** A workspace's menu, once it is selected, as its dialogs act on the selected one (F29-2). */
+  async function workspaceContextMenu(event: MouseEvent, entry: Entry) {
+    event.preventDefault();
+    if (entry.key !== selected) await select(entry);
+    popupMenu(event, [
+      { text: "Add Repositories…", accelerator: "Shift+Cmd+A", action: openAddRepositories },
+      { text: "Remove Repositories…", accelerator: "Shift+Cmd+Backspace", action: openRemoveRepositories },
+      "separator",
+      { text: "Open in Finder", action: () => invoke("open_in_finder", { path: entry.cwd }).catch(showError) },
+      { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
+      "separator",
+      { text: "Remove Workspace…", accelerator: "Cmd+Backspace", action: openRemoveWorkspace },
+    ]);
+  }
+
+  /** A terminal's menu: the clipboard, then its tab (F29-3). */
+  function terminalContextMenu(event: MouseEvent, id: number) {
+    const handle = panes.get(id)?.handle;
+    if (!handle) return;
+    const selection = handle.selection();
+    popupMenu(event, [
+      ...(selection
+        ? [{ text: "Copy", accelerator: "Cmd+C", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
+        : []),
+      {
+        text: "Paste",
+        accelerator: "Cmd+V",
+        action: () =>
+          invoke<string>("clipboard_read")
+            .then((text) => {
+              if (text) handle.paste(text);
+              handle.focus();
+            })
+            .catch(showError),
+      },
+      { text: "Select All", action: () => handle.selectAll() },
+      "separator",
+      { text: "Zoom Tab", accelerator: "Shift+Cmd+Enter", action: () => zoomTab(id) },
+      { text: "Close Tab", accelerator: "Cmd+W", action: () => closeTab(id) },
+    ]);
+  }
+
+  /**
+   * Everywhere without a menu of its own, right-clicking opens nothing: the
+   * webview's menu, with Reload and Inspect Element, is not Quas's (F29-5).
+   * Text fields keep theirs, for cutting, copying and pasting.
+   */
+  function onContextMenu(event: MouseEvent) {
+    if (event.defaultPrevented) return;
+    const field = (event.target as Element).closest("input, textarea:not(.xterm-helper-textarea)");
+    if (!field) event.preventDefault();
+  }
+
+  function showError(cause: unknown) {
+    error = String(cause && typeof cause === "object" && "message" in cause ? cause.message : cause);
+  }
+
   function pickTab(index: number) {
     const kind = tabKinds[index];
     const group = tabMenu?.group ?? 0;
@@ -526,6 +642,7 @@
     element.className = "pane";
     hosts[target].append(element);
     // A click in a terminal of the other group makes its tab active.
+    element.addEventListener("contextmenu", (event) => terminalContextMenu(event, id));
     element.addEventListener("mousedown", () => {
       if (tabsByEntry[entry.key]?.active !== id) activateTab(id);
     });
@@ -1020,7 +1137,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} onresize={() => (tabMenu = null)} />
+<svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} onfocus={onFocus} onblur={onBlur} onresize={() => (tabMenu = null)} oncontextmenu={onContextMenu} />
 
 <div class="app" class:zoomed role="presentation" onmousedown={onMousedown}>
   {#if !sidebarHidden}
@@ -1037,7 +1154,11 @@
       <ul>
         {#each entries as entry, index (entry.key)}
           <li>
-            <button class:selected={entry.key === selected} onclick={() => select(entry)}>
+            <button
+              class:selected={entry.key === selected}
+              onclick={() => select(entry)}
+              oncontextmenu={(event) => workspaceContextMenu(event, entry)}
+            >
               <span class="name">{entry.name}</span>
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
@@ -1124,12 +1245,20 @@
           style:flex-grow={twoGroups && !zoomed ? (group === 0 ? groupSplit : 1 - groupSplit) : 1}
         >
           <div class="tabrow">
-            <div class="tabbar" role="tablist" aria-label="Tabs{group === 1 ? ' on the right' : ''}">
+            <div
+              class="tabbar"
+              role="tablist"
+              tabindex="-1"
+              aria-label="Tabs{group === 1 ? ' on the right' : ''}"
+              oncontextmenu={(event) => tabBarContextMenu(event, group)}
+            >
               {#each tabs as tab (tab.id)}
                 <div
                   class="tab"
                   class:shown={tab.id === currentTabs?.shown[group]}
                   class:active={tab.id === currentTabs?.active}
+                  role="presentation"
+                  oncontextmenu={(event) => tabContextMenu(event, tab)}
                 >
                   {#if renaming?.id === tab.id}
                     <input
