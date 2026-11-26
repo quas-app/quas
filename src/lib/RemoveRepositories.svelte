@@ -119,8 +119,8 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
   {#snippet hints()}
-    <span><kbd>↑↓</kbd> move</span>
-    <span><kbd>space</kbd> choose</span>
+    <span>Move <kbd>↑↓</kbd></span>
+    <span>Choose <kbd>space</kbd></span>
   {/snippet}
 </Dialog>
 

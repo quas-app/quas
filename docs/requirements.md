@@ -1240,3 +1240,24 @@ The terminals' font sizes, which are each tab's (F31), and the system's menus.
 ### Verification
 
 [tests/manual/f32-ui-size.md](../tests/manual/f32-ui-size.md) has the steps.
+
+## F33. One way of writing keys
+
+### Goal
+
+The keys shown on screen were written two ways: the sidebar and buttons put what a key does first (`hide ⌘B`), the key bar and the hints of menus and dialogs put the key first (`⌘T new tab`), some starting with a capital and some not, and modifiers in two orders (`⌘⇧A`, `⇧⌘R`). They now follow one way, the one buttons and macOS menus already use.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F33-1 | Every key shown in the window, in the sidebar, header, key bar, recent tabs list, new tab menu, dialogs and tooltips, follows what it does: `Hide ⌘B`, `New tab ⌘T`, `Move ↑↓`. |
+| F33-2 | What a key does starts with a capital letter, the rest lower case except names, such as `UI`. The menu bar and context menus keep macOS's own capitals in every word (`Bigger Text`). |
+| F33-3 | Modifiers are written in macOS's order: `⌃⌥⇧⌘` (`⇧⌘A`, `⌥⌘←→`). |
+| F33-4 | Where earlier criteria quote a hint the other way, such as `⌘T new tab` in F19-1, the hint reads this way; the keys and what they do are unchanged. |
+| F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
+| F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons show their label and key in the button's own color. |
+
+### Verification
+
+[tests/manual/f33-key-writing.md](../tests/manual/f33-key-writing.md) has the steps.

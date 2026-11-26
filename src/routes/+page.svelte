@@ -268,7 +268,7 @@
   }
 
   /** The active tab's font size keys, as the key bar lists them (F31-3). */
-  const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "font size" }];
+  const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "Font size" }];
 
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
@@ -277,24 +277,24 @@
     // The sidebar's hints are hidden, so moving between workspaces is listed.
     if (zoomed) {
       const hints: { keys: string; label: string }[] = [
-        { keys: "⌘T", label: "new tab" },
-        { keys: "⇧⌘R", label: "rename" },
-        { keys: "⌘W", label: "close" },
+        { keys: "⌘T", label: "New tab" },
+        { keys: "⇧⌘R", label: "Rename" },
+        { keys: "⌘W", label: "Close" },
       ];
-      if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
-      if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "workspaces" });
-      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "hide" }, { keys: "⇧⌘↵", label: "restore" });
+      if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
+      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
-    const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "new tab" }];
-    if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "rename" }, { keys: "⌘W", label: "close" });
+    const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
+    if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "Rename" }, { keys: "⌘W", label: "Close" });
     if (tabs > 1) {
-      hints.push({ keys: "⌥⌘←→", label: "tabs" }, { keys: "⌃Tab", label: "recent" });
-      hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "to right" } : { keys: "⇧⌘←", label: "to left" });
+      hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
-    if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "split" });
-    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "zoom" }, ...FONT_SIZE_HINTS);
-    hints.push({ keys: "⌘/", label: "hide" });
+    if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
+    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
+    hints.push({ keys: "⌘/", label: "Hide" });
     return hints;
   });
 
@@ -1246,9 +1246,9 @@
         <span>Quas</span>
         <span class="brand-keys">
           <span class="key-hint" title="Narrower (⌘[), wider (⌘]), default width (⌘\)">
-            width <kbd>⌘[</kbd><kbd>⌘]</kbd><kbd>⌘\</kbd>
+            Width <kbd>⌘[</kbd><kbd>⌘]</kbd><kbd>⌘\</kbd>
           </span>
-          <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">hide <kbd>⌘B</kbd></button>
+          <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">Hide <kbd>⌘B</kbd></button>
         </span>
       </div>
       <ul>
@@ -1266,7 +1266,7 @@
         {/each}
       </ul>
       {#if entries.length > 1}
-        <p class="key-hint nav-keys" title="Previous and next workspace">move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></p>
+        <p class="key-hint nav-keys" title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></p>
       {/if}
       <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
@@ -1290,7 +1290,7 @@
             {#if tab.group === 1}<span class="switch-group">right</span>{/if}
           </div>
         {/each}
-        <p class="switcher-keys"><kbd>⌃Tab</kbd> next <kbd>⌃⇧Tab</kbd> back</p>
+        <p class="switcher-keys">Next <kbd>⌃Tab</kbd> Back <kbd>⌃⇧Tab</kbd></p>
       </div>
     {/if}
     {#if current}
@@ -1306,8 +1306,8 @@
           </h1>
         </div>
         <div class="tools">
-          <button onclick={openAddRepositories}>Add repositories <kbd>⌘⇧A</kbd></button>
-          <button onclick={openRemoveRepositories}>Remove repositories <kbd>⌘⇧⌫</kbd></button>
+          <button onclick={openAddRepositories}>Add repositories <kbd>⇧⌘A</kbd></button>
+          <button onclick={openRemoveRepositories}>Remove repositories <kbd>⇧⌘⌫</kbd></button>
           <button onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
         </div>
         <!-- Below the buttons, so the list can use the header's full width. -->
@@ -1376,7 +1376,7 @@
                     <button
                       role="tab"
                       aria-selected={tab.id === currentTabs?.shown[group]}
-                      title="Double-click to rename (⌘⇧R)"
+                      title="Double-click to rename (⇧⌘R)"
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
@@ -1423,7 +1423,7 @@
           {#if tab}<span class="zoomed-tab">{current?.name} › {tabLabel(tab)}</span>{/if}
         {/if}
         {#each keyHints as hint (hint.label)}
-          <span class="hint"><kbd>{hint.keys}</kbd> {hint.label}</span>
+          <span class="hint">{hint.label} <kbd>{hint.keys}</kbd></span>
         {/each}
       </footer>
     {/if}
@@ -1437,11 +1437,11 @@
           onclick={() => pickTab(index)}
           onmousemove={() => tabMenu && (tabMenu.highlighted = index)}
         >
-          <kbd>{index + 1}</kbd>
           {kind.name}
+          <kbd>{index + 1}</kbd>
         </button>
       {/each}
-      <p class="tab-menu-keys"><kbd>↑↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close</p>
+      <p class="tab-menu-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Close <kbd>esc</kbd></p>
     </div>
   {/if}
 </div>
@@ -1556,9 +1556,15 @@
 
   .keybar .hint {
     flex-shrink: 0;
+    padding: 0 8px;
   }
 
-  .keybar kbd {
+  /* Keys in hint lines are brighter than what they do, so they read as keys
+     (F33-6); buttons show theirs in their own color. */
+  .keybar kbd,
+  .key-hint kbd,
+  .switcher-keys kbd,
+  .tab-menu-keys kbd {
     color: #b4b4b4;
   }
 
@@ -1631,7 +1637,7 @@
     gap: 2px;
   }
 
-  /* A shortcut with its name: "hide ⌘B". The keys read as keys next to a word. */
+  /* A shortcut with its name: "Hide ⌘B". The keys read as keys next to a word. */
   .key-hint {
     display: inline-flex;
     align-items: center;
@@ -1647,6 +1653,12 @@
 
   .key-hint kbd + kbd {
     margin-left: -1px;
+  }
+
+  /* Lined up with the names above it; .key-hint's padding would win otherwise. */
+  .key-hint.nav-keys {
+    margin: -12px 0 0;
+    padding-left: 8px;
   }
 
   .brand .hide {
@@ -1708,16 +1720,10 @@
     color: #8c8c8c;
   }
 
-  .hint {
-    margin: auto 0 0;
-    padding: 0 8px;
-    color: #8c8c8c;
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
   .new {
     color: #8c8c8c;
+    /* As the header's buttons (F33-5). */
+    font-size: 12px;
   }
 
   .groups {
@@ -1756,11 +1762,6 @@
     display: flex;
     align-items: stretch;
     border-bottom: 1px solid #222222;
-  }
-
-  .nav-keys {
-    margin: -12px 0 0;
-    padding-left: 8px;
   }
 
   .tabbar {
@@ -1847,6 +1848,11 @@
     padding: 6px 8px;
     border-radius: 5px;
     color: #e6e6e6;
+  }
+
+  /* The key follows what it does, at the right edge (F33-1). */
+  .tab-menu button kbd {
+    margin-left: auto;
   }
 
   .tab-menu button.highlighted {

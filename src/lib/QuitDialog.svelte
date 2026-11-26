@@ -97,7 +97,11 @@
   }
 
   .note {
-    color: #8c8c8c;
+    color: #6e6e6e;
+  }
+
+  .note kbd {
+    color: #b4b4b4;
   }
 
   kbd {

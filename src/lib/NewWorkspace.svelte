@@ -146,9 +146,9 @@
   </div>
   {#if errors.other}<p class="error other" role="alert">{errors.other}</p>{/if}
   {#snippet hints()}
-    <span><kbd>↑↓</kbd> move</span>
-    <span><kbd>→</kbd> open</span>
-    <span><kbd>↵</kbd> choose</span>
-    <span><kbd>⌫</kbd> up</span>
+    <span>Move <kbd>↑↓</kbd></span>
+    <span>Open <kbd>→</kbd></span>
+    <span>Choose <kbd>↵</kbd></span>
+    <span>Up <kbd>⌫</kbd></span>
   {/snippet}
 </Dialog>

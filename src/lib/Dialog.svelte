@@ -205,6 +205,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
+    /* Key hints read as everywhere else in the window (F33-5). */
+    font-size: 11px;
+  }
+
+  .keys :global(kbd) {
+    color: #b4b4b4;
   }
 
   .progress {
@@ -265,7 +271,8 @@
     color: #2a0f0c;
   }
 
-  .primary kbd {
+  /* A button's key takes the button's own color (F33-6). */
+  .actions button kbd {
     color: inherit;
   }
 
