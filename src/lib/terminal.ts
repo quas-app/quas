@@ -1,3 +1,4 @@
+import { isShiftEnter } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -106,6 +107,9 @@ export type KeptTerminal = {
   command?: string | null;
 };
 
+/** What ⇧↵ sends in an agent tab: ESC then ↵, as ⌥↵ does with Option as Meta (F34). */
+const NEW_LINE = "\x1b\r";
+
 /** Lines of scrollback a terminal holds and keeps (F23-1). */
 const SCROLLBACK = 1000;
 
@@ -178,7 +182,21 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   // Cmd combinations belong to the app and never reach the terminal. Returning
   // false also leaves Cmd+C and Cmd+V to the browser, which copies the
   // selection and pastes into the terminal.
-  term.attachCustomKeyEventHandler((event) => !event.metaKey);
+  term.attachCustomKeyEventHandler((event) => {
+    if (event.metaKey) return false;
+    // In an agent's input, ⇧↵ starts a new line: it is sent as ESC ↵, as
+    // ⌥↵ is, which Claude Code reads as a new line instead of submitting
+    // (F34). Shells keep ⇧↵ as ↵.
+    if (start.agent && isShiftEnter(event)) {
+      if (event.type === "keydown") {
+        // Nor does the hidden textarea get a line break of its own.
+        event.preventDefault();
+        if (id !== null) invoke("terminal_write", { id, data: NEW_LINE });
+      }
+      return false;
+    }
+    return true;
+  });
 
   let id: number | null = null;
   // Set when the program exits, which can happen before `terminal_open`

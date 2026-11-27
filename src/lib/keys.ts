@@ -53,3 +53,15 @@ export function moveToGroupShortcut(event: KeyboardEvent): 0 | 1 | null {
   if (event.code === "ArrowRight") return 1;
   return null;
 }
+
+/**
+ * ⇧↵ alone, typed rather than composed: a new line in an agent's input
+ * (F34). WebKit ends a composition before the keydown that commits it,
+ * which then comes with keyCode 229 rather than isComposing.
+ */
+export function isShiftEnter(
+  event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey" | "isComposing" | "keyCode">,
+): boolean {
+  const composed = event.isComposing || event.keyCode === 229;
+  return event.key === "Enter" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !composed;
+}

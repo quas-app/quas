@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isShiftEnter, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -91,5 +91,20 @@ describe("list arrows", () => {
     expect(arrowStep(press("ArrowUp", { key: "ArrowUp" }))).toBe(-1);
     expect(arrowStep(press("ArrowDown", { key: "ArrowDown", isComposing: true }))).toBe(0);
     expect(arrowStep(press("ArrowDown", { key: "ArrowDown", metaKey: true }))).toBe(0);
+  });
+});
+
+describe("a new line in an agent's input (F34)", () => {
+  const key = (init: Partial<KeyboardEvent>) =>
+    ({ key: "Enter", shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, isComposing: false, ...init }) as KeyboardEvent;
+
+  it("is ⇧↵ alone, not ↵ or other combinations, nor while composing", () => {
+    expect(isShiftEnter(key({ shiftKey: true }))).toBe(true);
+    expect(isShiftEnter(key({}))).toBe(false);
+    expect(isShiftEnter(key({ shiftKey: true, metaKey: true }))).toBe(false);
+    expect(isShiftEnter(key({ shiftKey: true, altKey: true }))).toBe(false);
+    expect(isShiftEnter(key({ shiftKey: true, isComposing: true }))).toBe(false);
+    expect(isShiftEnter(key({ shiftKey: true, keyCode: 229 }))).toBe(false);
+    expect(isShiftEnter(key({ key: "a", shiftKey: true }))).toBe(false);
   });
 });
