@@ -28,7 +28,7 @@ Expected: `exit` closes its tab. With no tabs, the workspace shows the "No tabs 
 
 ## F7-4 Moving through the bar
 
-With three tabs open, press `⌘⇧[` and `⌘⇧]` a few times, and click a tab.
+With three tabs open, press `⌘⌥←` and `⌘⌥→` a few times, and click a tab.
 
 Expected: the active tab moves left and right through the bar, wrapping at both ends, and a click activates the clicked tab.
 

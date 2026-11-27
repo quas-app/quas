@@ -311,7 +311,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | F7-1 | Each workspace has tabs, each a terminal in the workspace directory, shown in a tab bar under the header with the active tab marked. Selecting a workspace for the first time opens one tab, an agent tab since [F8](#f8-agent-tabs). |
 | F7-2 | `⌘T` opens a terminal tab and makes it active ([F16](#f16-choosing-a-new-tab-from-a-menu) made it open a menu instead). `⌘W`, or the tab's close button, closes the active tab and ends its program, and a neighboring tab becomes active. `⌘W` never closes the window. |
 | F7-3 | When a tab's program exits, the tab closes (for a failed agent, see F8-5). With no tabs left, the workspace shows a message pointing to `⌘T`. |
-| F7-4 | `⌘⇧]` and `⌘⇧[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. |
+| F7-4 | `⌘⌥→` and `⌘⌥←` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. (They were `⌘⇧]` and `⌘⇧[` until [F15](#f15-moving-between-tabs-with-arrows) added the arrows; the two did the same until the brackets were dropped, so moving between tabs has one pair of keys, and brackets are kept for sizes, as `⌘[ ⌘]` and `⌥⌘[ ⌥⌘]`.) |
 | F7-5 | `⌃Tab` moves through the tabs in the order they were last used, most recent first, while `⌃` is held: one press goes to the previously used tab, each further press goes one further back, and releasing `⌃` makes the tab reached the most recently used. So single presses alternate between the last two tabs. `⌃⇧Tab` goes the other way. Neither key reaches the terminal. Since [F21-3](#f21-recent-tabs-list) the tab reached is shown only when `⌃` is released, and the recent tabs list shows it while `⌃` is held. |
 | F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. Not shown since [F25](#f25-no-agent-status-shown). |
 | F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
@@ -620,7 +620,7 @@ Menu items for the other shortcuts.
 
 ### Goal
 
-Move to the tab beside the current one with keys that sit comfortably under the hand: `⌘⌥←` and `⌘⌥→`, as in Chrome and Safari. `⌘⇧[` `⌘⇧]` (F7) stay, and `⌃Tab` remains the quickest way back to the tab used before.
+Move to the tab beside the current one with keys that sit comfortably under the hand: `⌘⌥←` and `⌘⌥→`, as in Chrome and Safari. They have since replaced `⌘⇧[` `⌘⇧]` (F7-4), and `⌃Tab` remains the quickest way back to the tab used before.
 
 `⌃1`–`⌃9` to select tabs by number were tried and dropped: the keys are awkward to reach, and `⌃←` `⌃→` belong to macOS, which moves between Spaces with them by default.
 
@@ -636,10 +636,10 @@ Move to the tab beside the current one with keys that sit comfortably under the 
 
 | ID | Criterion |
 |---|---|
-| F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end, exactly as `⌘⇧]` and `⌘⇧[` do (F7): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
+| F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end (F7-4): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
 | F15-2 | The keys work with any input source and are never sent to the terminal. |
 | F15-3 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
-| F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌘⇧[` `⌘⇧]`, `⌃Tab`, or opening a new tab). |
+| F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌃Tab`, or opening a new tab). |
 
 ### Out of scope
 
@@ -712,7 +712,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 | F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. |
 | F17-2 | `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
-| F17-4 | `⌘⌥←` `⌘⌥→` `⌘⇧[` `⌘⇧]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
+| F17-4 | `⌘⌥←` `⌘⌥→` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
 | F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before (the dots are not shown since [F25](#f25-no-agent-status-shown)), for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
 | F17-6 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
 
