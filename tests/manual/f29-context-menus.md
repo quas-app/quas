@@ -46,3 +46,27 @@ Expected: the menu lists New Terminal and New Claude Code; a Claude Code tab ope
 2. Press `⌘N` and right-click the name field.
 
 Expected: step 1 opens no menu at all. Step 2 opens the text field's menu, with Cut, Copy and Paste.
+
+## F29-5, F29-6 Drawing and keys
+
+1. Right-click `Terminal`, the tab.
+2. Point at Zoom, then move away from the menu.
+3. Press `↓` until Close is highlighted, then `↑` once, then `↵`.
+
+Expected: the menu has the look of the new tab menu, with `⇧⌘R`, `⇧⌘↵` and `⌘W` at the right of their items. Step 2 highlights Zoom, and moving away clears the highlight. In step 3 the highlight skips the separator, and `↵` zooms `Terminal`; press `⇧⌘↵` to restore.
+
+## F29-6 Near the edges
+
+1. Make the window small, then right-click the terminal near its bottom right corner.
+
+Expected: the whole menu shows inside the window, to the left of and above the pointer.
+
+## F29-7 Closing
+
+1. Right-click the terminal, then press `esc` and type a letter.
+2. Right-click the terminal, then click the header.
+3. Right-click the terminal, then switch to another app with `⌘Tab` and back.
+4. Right-click the terminal, then right-click a tab.
+5. Right-click the terminal, then press `⌘T`.
+
+Expected: step 1 closes the menu, and the letter reaches the terminal. Steps 2 and 3 close it. Step 4 closes it and opens the tab's menu. Step 5 closes it and opens the new tab menu.
