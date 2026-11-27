@@ -31,8 +31,9 @@ describe("tab shortcuts (F7, F15, F16)", () => {
     expect(tabShortcut(press("KeyW", cmd))).toBe("close");
     expect(tabShortcut(press("KeyR", { ...cmd, shiftKey: true }))).toBe("rename");
     expect(tabShortcut(press("KeyR", cmd))).toBeNull();
-    expect(tabShortcut(press("BracketRight", { ...cmd, shiftKey: true }))).toBe("next");
-    expect(tabShortcut(press("BracketLeft", { ...cmd, shiftKey: true }))).toBe("previous");
+    // ⌘⇧] and ⌘⇧[ did the same until F7-4 kept only the arrows.
+    expect(tabShortcut(press("BracketRight", { ...cmd, shiftKey: true }))).toBeNull();
+    expect(tabShortcut(press("BracketLeft", { ...cmd, shiftKey: true }))).toBeNull();
     expect(tabShortcut(press("ArrowRight", { ...cmd, altKey: true }))).toBe("next");
     expect(tabShortcut(press("ArrowLeft", { ...cmd, altKey: true }))).toBe("previous");
   });
