@@ -34,6 +34,7 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 ## Later
 
+- Keep agents running across Quas restarts, such as a daemon that owns the terminals, so restarting Quas (D1, an update) does not stop them. For now they resume after the restart ([F20](requirements.md#f20-keeping-tabs-across-restarts), [F22](requirements.md#f22-agent-tabs-without-setup)).
 - Agent tabs for login shells without sh syntax, such as fish: the agent runs in `$SHELL -l -i -c` with a wrapper script written for sh, zsh and bash.
 
 - Diff view per repository.

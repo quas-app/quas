@@ -18,6 +18,8 @@ To try the app without touching your own repositories and workspaces, run it in 
 scripts/sandbox.sh
 ```
 
+To develop Quas in Quas, run it once with `npm run tauri dev` in a terminal outside Quas, such as Terminal.app, then choose Run This as Quas on a workspace of this repository: Quas restarts from that workspace's checkout and follows its changes from then on. Development builds have this and other features a packaged Quas does not; see [docs/development.md](docs/development.md).
+
 ## Workspaces
 
 Press `⌘N` in the app, or use the CLI (`quas help`). In the app, choose repositories by browsing to them: `↑` `↓` move, `→` opens a directory, `↵` chooses a repository. Each worktree gets a new branch from the repository's default branch; `→` on a repository lists its branches, to start from one of them instead.
