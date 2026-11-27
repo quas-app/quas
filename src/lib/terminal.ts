@@ -127,6 +127,9 @@ export type TerminalStart = {
   fontSize?: number;
 };
 
+/** How long a terminal's size stays shown after it last changed (F37). */
+const SIZE_SHOWN_MS = 800;
+
 /** The terminal's background. */
 const BACKGROUND = "#111111";
 
@@ -278,7 +281,23 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   // dragged edge (F27-5). The terminal resizes at most once a frame anyway.
   term.onResize(({ cols, rows }) => {
     if (id !== null) invoke("terminal_resize", { id, cols, rows });
+    showSize(cols, rows);
   });
+
+  // Its size in columns and rows shows in the middle while it changes, and
+  // fades once it has stayed put (F37). Not at the first fit.
+  const sizeLabel = document.createElement("div");
+  sizeLabel.className = "terminal-size";
+  sizeLabel.setAttribute("aria-hidden", "true");
+  container.append(sizeLabel);
+  let sizeTimer: ReturnType<typeof setTimeout> | undefined;
+  function showSize(cols: number, rows: number) {
+    if (id === null) return;
+    sizeLabel.textContent = `${cols} × ${rows}`;
+    sizeLabel.classList.add("shown");
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(() => sizeLabel.classList.remove("shown"), SIZE_SHOWN_MS);
+  }
 
   // Resizing the WebGL canvas clears it, and xterm draws it again only at
   // the next animation frame, so WebKit shows a blank frame at every resize:
@@ -318,6 +337,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       disposed = true;
       if (id !== null) invoke("terminal_close", { id });
       observer.disconnect();
+      clearTimeout(sizeTimer);
 
       term.dispose();
     },

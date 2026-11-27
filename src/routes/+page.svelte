@@ -2140,6 +2140,30 @@
     padding: 8px 0 0 12px;
   }
 
+  /* A terminal's columns and rows while its size changes (F37). */
+  .terminals :global(.terminal-size) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 4;
+    transform: translate(-50%, -50%);
+    padding: 10px 20px;
+    border: 1px solid #8ab4f8;
+    border-radius: 10px;
+    background: #1c2736;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font: 600 22px Menlo, monospace;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .terminals :global(.terminal-size.shown) {
+    opacity: 1;
+    transition: none;
+  }
+
   /* The terminal dropped files go to (F30-2). */
   .terminals :global(.pane.drop-target) {
     outline: 1px solid #8ab4f8;
