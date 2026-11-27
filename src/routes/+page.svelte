@@ -39,6 +39,9 @@
   import {
     addRepositories,
     createWorkspace,
+    repoStatuses,
+    describeStatus,
+    type RepoStatus,
     entryForShortcut,
     entryKey,
     isAddRepositoriesShortcut,
@@ -523,6 +526,57 @@
     if (!field) event.preventDefault();
   }
 
+  // Each repository's changes in the header (F38): read again shortly after
+  // anything may have changed them, never two reads at once, and only for
+  // the selected workspace.
+  let repoStates = $state<Record<string, RepoStatus>>({});
+  let gitTimer: ReturnType<typeof setTimeout> | undefined;
+  let gitReading = false;
+  let gitAgain = false;
+
+  /** Reads the selected workspace's repositories 0.3 seconds from now, once. */
+  function refreshGit() {
+    clearTimeout(gitTimer);
+    gitTimer = setTimeout(readGit, 300);
+  }
+
+  async function readGit() {
+    if (gitReading) {
+      gitAgain = true;
+      return;
+    }
+    const workspace = current?.workspace;
+    if (!workspace) return;
+    gitReading = true;
+    try {
+      const states = await repoStatuses(workspace.repos.map((repo) => repo.path));
+      const next: Record<string, RepoStatus> = {};
+      workspace.repos.forEach((repo, index) => {
+        const state = states[index];
+        if (state) next[repo.path] = state;
+      });
+      if (current?.workspace === workspace) repoStates = next;
+    } catch {
+      // The header shows no state until a read works.
+    } finally {
+      gitReading = false;
+      if (gitAgain) {
+        gitAgain = false;
+        refreshGit();
+      }
+    }
+  }
+
+  $effect(() => {
+    // Selecting a workspace reads it.
+    if (current) refreshGit();
+  });
+
+  /** Whether tab `id` belongs to the selected workspace. */
+  function inSelected(id: number | undefined): boolean {
+    return id !== undefined && panes.get(id)?.entry === selected;
+  }
+
   // Files dropped on a terminal type their paths into it (F30). The system
   // reports drags to the webview, not as DOM events, with positions in
   // physical pixels.
@@ -804,6 +858,9 @@
         onOutput: () => {
           const pane = panes.get(id);
           if (pane) pane.changed = true;
+        },
+        onCommandEnd: () => {
+          if (inSelected(id)) refreshGit();
         },
       },
     );
@@ -1226,6 +1283,7 @@
   }
 
   async function onFocus() {
+    refreshGit();
     restoreInputSourceOnReturn();
     await refresh();
     focusActive();
@@ -1240,6 +1298,7 @@
     // Terminal tabs are kept every few seconds while their output changes,
     // and all once more when the page goes away (F23-1).
     const keeping = setInterval(() => keepTerminals(), 5000);
+    const gitPoll = setInterval(refreshGit, 30_000);
     const keepAll = () => keepTerminals(true);
     addEventListener("pagehide", keepAll);
     invoke("terminal_prune", { keys: keptSessions() }).catch(() => {});
@@ -1267,6 +1326,8 @@
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
       if (tab?.agent && payload.session) tab.session = payload.session;
+      // An agent used a tool or ended its turn: files may have changed (F38-2).
+      if (inSelected(id)) refreshGit();
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     const stopQuit = listen("quit-requested", () => onQuitRequested());
@@ -1278,6 +1339,7 @@
     return () => {
       keepAll();
       clearInterval(keeping);
+      clearInterval(gitPoll);
       removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
@@ -1364,7 +1426,23 @@
         <!-- Below the buttons, so the list can use the header's full width. -->
         <p class="repos">
           {#each current.workspace.repos as repo (repo.name)}
-            <span>{repo.name} <span class="branch">({repo.branch})</span></span>
+            {@const state = repoStates[repo.path]}
+            <span class="repo" title={state ? describeStatus(state) : undefined}>
+              <span>{repo.name}</span>
+              <span class="branch">({repo.branch})</span>
+              {#if state}
+                <span class="git">
+                  {#if state.staged}<span class="staged">+{state.staged}</span>{/if}
+                  {#if state.modified}<span class="modified">~{state.modified}</span>{/if}
+                  {#if state.deleted}<span class="deleted">-{state.deleted}</span>{/if}
+                  {#if state.untracked}<span class="untracked">?{state.untracked}</span>{/if}
+                  {#if !state.upstream}<span class="unpushed">unpushed</span>{:else}
+                    {#if state.ahead}<span class="ahead">↑{state.ahead}</span>{/if}
+                    {#if state.behind}<span class="behind">↓{state.behind}</span>{/if}
+                  {/if}
+                </span>
+              {/if}
+            </span>
           {/each}
         </p>
       </header>
@@ -2118,13 +2196,49 @@
     margin: 6px 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 16px;
+    gap: 4px 28px;
     font-family: Menlo, monospace;
     font-size: 12px;
   }
 
   .branch {
     color: #8c8c8c;
+  }
+
+  /* A repository, its branch and its changes (F38), spaced as words. */
+  .repo {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .git {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: 4px;
+    font-size: 11px;
+  }
+
+  .git .staged {
+    color: #3fb950;
+  }
+
+  .git .modified {
+    color: #f2c94c;
+  }
+
+  .git .deleted {
+    color: #f85149;
+  }
+
+  .git .untracked {
+    color: #c8c8c8;
+  }
+
+  .git .unpushed,
+  .git .ahead,
+  .git .behind {
+    color: #58a6ff;
   }
 
   .terminals {

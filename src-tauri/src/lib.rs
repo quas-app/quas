@@ -391,6 +391,12 @@ async fn workspace_add(name: String, repos: Vec<String>, branch: Option<String>)
     .await
 }
 
+/// The state of each worktree at `paths`, in order; None where it cannot be read (F38).
+#[tauri::command]
+async fn repo_statuses(paths: Vec<String>) -> Vec<Option<quas_core::RepoStatus>> {
+    blocking(move || paths.iter().map(|path| quas_core::repo_status(std::path::Path::new(path)).ok()).collect()).await
+}
+
 /// Names of the workspace's repositories with uncommitted changes.
 #[tauri::command]
 async fn workspace_uncommitted(name: String) -> Result<Vec<String>, ActionError> {
@@ -571,6 +577,7 @@ pub fn run() {
             workspace_remove,
             workspace_remove_repos,
             workspace_name_problem,
+            repo_statuses,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

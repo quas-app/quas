@@ -68,6 +68,37 @@ export function listDirectory(path: string): Promise<DirEntry[]> {
   return invoke<DirEntry[]>("directory_list", { path });
 }
 
+/** What has changed in a worktree, and how its branch stands to its upstream (F38). */
+export type RepoStatus = {
+  staged: number;
+  modified: number;
+  deleted: number;
+  untracked: number;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+};
+
+export function repoStatuses(paths: string[]): Promise<(RepoStatus | null)[]> {
+  return invoke<(RepoStatus | null)[]>("repo_statuses", { paths });
+}
+
+/** A worktree's state in words, for a tooltip. */
+export function describeStatus(status: RepoStatus): string {
+  const parts = [
+    status.staged && `${status.staged} staged`,
+    status.modified && `${status.modified} modified`,
+    status.deleted && `${status.deleted} deleted`,
+    status.untracked && `${status.untracked} untracked`,
+  ].filter(Boolean);
+  if (!status.upstream) parts.push("not pushed yet");
+  else {
+    if (status.ahead) parts.push(`${status.ahead} ahead of ${status.upstream}`);
+    if (status.behind) parts.push(`${status.behind} behind ${status.upstream}`);
+  }
+  return parts.join(", ") || `clean, level with ${status.upstream}`;
+}
+
 /** Why a workspace action failed, and which input it is about. */
 export type ActionError = {
   kind: "name" | "branch" | "repository" | "uncommitted" | "other";

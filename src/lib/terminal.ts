@@ -96,6 +96,8 @@ export type TerminalEvents = {
   onExit?: (exitCode: number | null) => void;
   /** The program wrote output, changing what the terminal shows. */
   onOutput?: () => void;
+  /** A command ended and the shell is back at its prompt, as Quas's zsh integration reports (F38-2). */
+  onCommandEnd?: () => void;
 };
 
 /** What a terminal tab showed before a restart, and was running (F23, F24). */
@@ -179,6 +181,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   let typed: string | null = null;
   term.parser.registerOscHandler(SHELL_OSC, (payload) => {
     typed = reportedCommand(payload);
+    if (typed === null) events.onCommandEnd?.();
     return true;
   });
 

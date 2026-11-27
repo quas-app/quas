@@ -300,6 +300,66 @@ fn has_changes(repo: &RepoWorktree) -> bool {
     !git::run(&repo.path, ["status", "--porcelain"]).is_ok_and(|out| out.is_empty())
 }
 
+/// What has changed in a worktree, and how its branch stands to its
+/// upstream (F38).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+pub struct RepoStatus {
+    /// Files staged, other than deletions.
+    pub staged: u32,
+    /// Modified files not staged, conflicts included, other than deletions.
+    pub modified: u32,
+    /// Files deleted, staged or not.
+    pub deleted: u32,
+    pub untracked: u32,
+    /// The branch's upstream, None before it is pushed.
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+/// Reads the state of the worktree at `path`, without taking git's index
+/// lock, so it cannot make a git command running there fail (F38-3).
+pub fn repo_status(path: &Path) -> Result<RepoStatus> {
+    let output = git::run(path, ["--no-optional-locks", "status", "--porcelain=v2", "--branch"])?;
+    Ok(parse_status(&output))
+}
+
+/// Parses `git status --porcelain=v2 --branch`.
+fn parse_status(output: &str) -> RepoStatus {
+    let mut status = RepoStatus::default();
+    for line in output.lines() {
+        if let Some(upstream) = line.strip_prefix("# branch.upstream ") {
+            status.upstream = Some(upstream.to_owned());
+        } else if let Some(counts) = line.strip_prefix("# branch.ab ") {
+            for count in counts.split_whitespace() {
+                if let Some(ahead) = count.strip_prefix('+') {
+                    status.ahead = ahead.parse().unwrap_or(0);
+                } else if let Some(behind) = count.strip_prefix('-') {
+                    status.behind = behind.parse().unwrap_or(0);
+                }
+            }
+        } else if line.starts_with("1 ") || line.starts_with("2 ") {
+            let xy = line.as_bytes();
+            let (x, y) = (xy.get(2).copied().unwrap_or(b'.'), xy.get(3).copied().unwrap_or(b'.'));
+            if x == b'D' || y == b'D' {
+                status.deleted += 1;
+            } else {
+                if x != b'.' {
+                    status.staged += 1;
+                }
+                if y != b'.' {
+                    status.modified += 1;
+                }
+            }
+        } else if line.starts_with("u ") {
+            status.modified += 1;
+        } else if line.starts_with("? ") {
+            status.untracked += 1;
+        }
+    }
+    status
+}
+
 /// Names of the workspace's repositories whose worktrees have uncommitted
 /// changes, including untracked files.
 pub fn uncommitted(workspace: &Workspace) -> Vec<String> {
@@ -503,6 +563,50 @@ fn io_error(path: &Path, error: std::io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_the_state_of_a_worktree() {
+        let output = "# branch.oid abc\n# branch.head retry\n# branch.upstream origin/retry\n# branch.ab +2 -1\n\
+1 M. N... 100644 100644 100644 a b staged.rs\n\
+1 .M N... 100644 100644 100644 a b modified.rs\n\
+1 MM N... 100644 100644 100644 a b both.rs\n\
+2 R. N... 100644 100644 100644 a b R100 new.rs\told.rs\n\
+u UU N... 100644 100644 100644 100644 a b c conflict.rs\n\
+1 D. N... 100644 000000 000000 a b removed.rs\n\
+1 .D N... 100644 100644 000000 a b gone.rs\n\
+? new.txt\n? other.txt";
+        let status = parse_status(output);
+        assert_eq!(
+            status,
+            RepoStatus {
+                staged: 3,
+                modified: 3,
+                deleted: 2,
+                untracked: 2,
+                upstream: Some("origin/retry".into()),
+                ahead: 2,
+                behind: 1,
+            }
+        );
+        assert_eq!(parse_status("# branch.oid abc\n# branch.head retry"), RepoStatus::default());
+    }
+
+    #[test]
+    fn reads_a_real_worktree_without_its_lock() {
+        let dir = std::env::temp_dir().join(format!("quas-status-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| git::run(&dir, args).unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "init"]);
+        fs::write(dir.join("a.txt"), "a").unwrap();
+        fs::write(dir.join("b.txt"), "b").unwrap();
+        git(&["add", "a.txt"]);
+        let status = repo_status(&dir).unwrap();
+        assert_eq!((status.staged, status.modified, status.untracked, status.upstream), (1, 0, 1, None));
+        assert!(!dir.join(".git/index.lock").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn accepts_simple_names() {
