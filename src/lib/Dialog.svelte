@@ -15,6 +15,8 @@
     primary: string;
     /** The primary button's text while busy. */
     primaryBusy: string;
+    /** Keeps the primary action from running, while a known problem would only make it fail. */
+    blocked?: boolean;
     /** Marks a destructive primary action. */
     danger?: boolean;
     /** Inputs Tab cycles through, in order. */
@@ -27,8 +29,21 @@
     hints?: Snippet;
   };
 
-  let { label, busy, progress, primary, primaryBusy, danger = false, fields, onPrimary, onCancel, onKey, children, hints }: Props =
-    $props();
+  let {
+    label,
+    busy,
+    progress,
+    primary,
+    primaryBusy,
+    blocked = false,
+    danger = false,
+    fields,
+    onPrimary,
+    onCancel,
+    onKey,
+    children,
+    hints,
+  }: Props = $props();
 
   let dialog: HTMLDivElement;
 
@@ -61,7 +76,7 @@
       cancel();
     } else if (event.key === "Enter" && event.metaKey) {
       event.preventDefault();
-      onPrimary();
+      if (!blocked) onPrimary();
     }
   }
 </script>
@@ -91,7 +106,7 @@
       {/if}
       <span class="actions">
         <button class="secondary" tabindex="-1" onclick={cancel} disabled={busy}>Cancel <kbd>esc</kbd></button>
-        <button class="primary" class:danger tabindex="-1" onclick={onPrimary} disabled={busy}>
+        <button class="primary" class:danger tabindex="-1" onclick={onPrimary} disabled={busy || blocked}>
           {busy ? primaryBusy : primary} <kbd>⌘↵</kbd>
         </button>
       </span>

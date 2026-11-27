@@ -85,6 +85,7 @@
 </script>
 
 <Dialog
+  blocked={Boolean(branchWarning)}
   label="Add repositories to {workspace.name}"
   {busy}
   progress="Fetching and creating worktrees…"

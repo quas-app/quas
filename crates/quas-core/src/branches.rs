@@ -32,16 +32,17 @@ pub fn has_origin(repo: &Path) -> Result<bool> {
 /// `origin` as of the last fetch.
 pub fn check_new(repo: &Path, name: &str, branch: &str) -> Result<()> {
     let exists = |reference: String| git::succeeds(repo, ["show-ref", "--verify", "--quiet", &reference]);
-    let place = if exists(format!("refs/heads/{branch}")) {
-        "in"
+    let owner = if exists(format!("refs/heads/{branch}")) {
+        name.to_owned()
     } else if exists(format!("refs/remotes/origin/{branch}")) {
-        "on origin of"
+        format!("origin of {name}")
     } else {
         return Ok(());
     };
+    // Says what to change: a workspace always starts a new branch (F11).
     Err(Error::of(
         ErrorKind::Branch,
-        format!("branch {branch} already exists {place} {name}; a workspace starts a new branch"),
+        format!("{owner} already has a branch named {branch}; choose another name for the new branch"),
     ))
 }
 

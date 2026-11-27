@@ -470,8 +470,9 @@ A workspace is new work, so it starts clean: every worktree gets a new branch fr
 | Starts from each repository's default     |
 | branch, or the branch chosen with →.      |
 |   or, as soon as it is known:             |
-| branch retry already exists on origin of  |
-| admin-web; a workspace starts a new branch|
+| origin of admin-web already has a branch  |
+| named retry; choose another name for the  |
+| new branch                                |
 +-------------------------------------------+
 | ↑↓ move  → open  ↵ choose  ⌫ up           |
 +-------------------------------------------+
@@ -489,6 +490,7 @@ A workspace is new work, so it starts clean: every worktree gets a new branch fr
 | F11-3 | In the New workspace dialog the branch input comes after the repositories, so Tab moves name, repositories, branch. It reads "New branch" and says that it starts from each repository's default branch, or from the branch chosen with `→` ([F12](#f12-choosing-where-a-branch-starts)). |
 | F11-4 | While the dialog is filled in, a branch that already exists in a chosen repository, as far as the repository knows without fetching, or a branch name git does not accept, shows under the branch input. Creating still checks again after fetching, and a refusal shows there as in F5-4. |
 | F11-5 | When adding repositories to a workspace whose worktrees share a branch, that branch is shown but cannot be edited; otherwise the input asks for one. Warnings show as in F11-4. |
+| F11-6 | A branch that exists is named as `<repository> already has a branch named <branch>; choose another name for the new branch`, or `origin of <repository>`, and while such a warning shows as the dialog is filled in (F11-4), or the branch name is invalid, or the workspace name has a problem (F5-2), Create and `⌘↵` are disabled, as creating would only fail. With the branch left empty, the message adds that the new branch takes the workspace's name. |
 
 ### Out of scope
 

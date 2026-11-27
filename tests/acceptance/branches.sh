@@ -85,7 +85,7 @@ test_new_refuses_a_branch_that_exists_locally() {
   local message
   message=$(quas new retry "$TMP/repos/api" "$TMP/repos/web" 2>&1) && fail "accepted an existing branch"
   case "$message" in
-    *"branch retry already exists in web"*) ;;
+    *"web already has a branch named retry"*) ;;
     *) fail "unexpected message: $message" ;;
   esac
   [ ! -e "$QUAS_WORKSPACES_DIR/retry" ] || fail "workspace directory left behind"
@@ -99,7 +99,7 @@ test_new_refuses_a_branch_that_exists_on_origin() {
   local message
   message=$(quas new retry "$TMP/repos/api" "$TMP/repos/web" 2>&1) && fail "accepted a branch on origin"
   case "$message" in
-    *"branch retry already exists on origin of web"*) ;;
+    *"origin of web already has a branch named retry"*) ;;
     *) fail "unexpected message: $message" ;;
   esac
   has_branch "$TMP/repos/api" retry && fail "branch created in api"

@@ -41,7 +41,7 @@ Expected: focus goes name, repositories, branch. The branch reads "New branch", 
 Expected:
 
 - After step 1 the note under the branch is unchanged: `retry` exists nowhere.
-- After step 2 the note is replaced by "branch old-spike already exists in api-server; a workspace starts a new branch".
+- After step 2 the note is replaced by "api-server already has a branch named old-spike; choose another name for the new branch", and Create and `⌘↵` do nothing until it is gone (F11-6).
 - In step 3 `shared-fix` warns about "origin of admin-web", and `bad..name` says the name is invalid.
 - After step 4 the note is back.
 
@@ -50,7 +50,7 @@ Expected:
 1. In another shell, push `retry` to the remote of `docs-site`: `git -C "$base/seed/docs-site" push -q origin main:retry`.
 2. In the dialog, press `⌘↵`.
 
-Expected: no warning showed before `⌘↵`, since `docs-site` had not fetched it. Creating fetches, refuses with "branch retry already exists on origin of docs-site" under the branch, and creates nothing.
+Expected: no warning showed before `⌘↵`, since `docs-site` had not fetched it. Creating fetches, refuses with "origin of docs-site already has a branch named retry; choose another name for the new branch" under the branch, and creates nothing.
 
 ## F11-1 Creating
 

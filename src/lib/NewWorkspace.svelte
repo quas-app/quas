@@ -88,6 +88,7 @@
 </script>
 
 <Dialog
+  blocked={Boolean(branchWarning || errors.name)}
   label="New workspace"
   {busy}
   progress="Fetching and creating worktrees…"
@@ -139,7 +140,10 @@
       spellcheck="false"
     />
     {#if errors.branch || branchWarning}
-      <p class="error" id="workspace-branch-error">{errors.branch ?? branchWarning}</p>
+      <p class="error" id="workspace-branch-error">
+        {errors.branch ?? branchWarning}{#if !branch.trim() && !errors.branch}. With nothing typed here, the new branch takes
+          the workspace's name.{/if}
+      </p>
     {:else}
       <p class="note">Starts from each repository's default branch, or the branch chosen with →.</p>
     {/if}
