@@ -1261,3 +1261,25 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 ### Verification
 
 [tests/manual/f33-key-writing.md](../tests/manual/f33-key-writing.md) has the steps.
+
+## F34. A new line in an agent's input
+
+### Goal
+
+Write a prompt of several lines in Claude Code with `⇧↵`, as in its own terminal setup and in chat apps. The terminal sent `⇧↵` as `↵`, so Claude Code submitted the prompt instead.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F34-1 | In an agent tab, `⇧↵` sends `ESC` then `↵`, which Claude Code reads as a new line in its input, as `⌥↵` already does with Option as Meta. `↵` alone still submits. |
+| F34-2 | Terminal tabs keep `⇧↵` as `↵`, as shells read it. |
+| F34-3 | `⇧↵` while composing Korean ends the syllable as the input method does, then needs a second press for the new line. |
+
+### Out of scope
+
+Claude Code's extended keyboard reporting, and other agents' ways of starting a new line.
+
+### Verification
+
+`src/lib/keys.test.ts` checks which keys count as `⇧↵`. [tests/manual/f34-new-line.md](../tests/manual/f34-new-line.md) has the steps for the app.
