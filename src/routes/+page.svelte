@@ -876,8 +876,6 @@
   const KEPT_TABS = "quas.tabs:";
   // Settles once the agents are listed: kept tabs name their agents.
   let agentsLoaded: Promise<unknown> = Promise.resolve();
-  // Workspaces whose tabs are coming back, not kept until they have.
-  const restoring = new Set<string>();
 
   function readKept(entry: Entry) {
     try {
@@ -887,8 +885,14 @@
     }
   }
 
+  // Workspaces whose kept tabs are being brought back. Their tabs open one
+  // by one and get their names, groups and active tab only at the end, so
+  // keeping them meanwhile would overwrite what is kept with a half-restored
+  // state, lost for good if the page reloads before the end (F20-6).
+  const restoring = new Set<string>();
+
   // Keep a workspace's tabs whenever they change. Workspaces not yet
-  // brought back are left as they were kept.
+  // brought back, or being brought back, are left as they were kept.
   $effect(() => {
     for (const [key, state] of Object.entries(tabsByEntry)) {
       const entry = entries.find((candidate) => candidate.key === key);

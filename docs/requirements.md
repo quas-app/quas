@@ -817,6 +817,7 @@ Quitting Quas, or a restart while developing it, should not cost the tabs one ar
 | F20-3 | An agent tab with a kept session starts its agent resuming it, so Claude Code continues the conversation it had (`claude --resume <session>`). Without a session, or for an agent with no way to resume, it starts anew. Since [F22](#f22-agent-tabs-without-setup) every Claude Code tab has a session from the start. |
 | F20-4 | Only the first workspace selected comes back at start; the others come back when first selected, so starting Quas does not start every workspace's agents at once. |
 | F20-5 | Tabs are kept as a preference of the window, in the webview's storage like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
+| F20-6 | While a workspace's tabs are being brought back, what is kept for it stays as it was until they are all open and arranged, so a reload or restart in the middle loses no tab, name or group. |
 
 ### Out of scope
 

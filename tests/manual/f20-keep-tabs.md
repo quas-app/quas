@@ -31,3 +31,10 @@ Expected: until step 2 selects `login`, its Claude Code does not run (`ps -ax | 
 1. Remove `login` with `⌘⌫`, create a new workspace named `login` again, and select it.
 
 Expected: it starts with a single Claude Code tab, not with the tabs the old `login` had.
+
+## F20-6 Reload while restoring
+
+1. In a workspace, open several tabs, rename one and move one to the right group, then select another workspace and quit.
+2. Run the sandbox again, select that workspace, and reload the page with `⌘R` before every tab is open.
+
+Expected: once the reload settles, every tab comes back with its name and group.
