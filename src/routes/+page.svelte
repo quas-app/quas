@@ -48,6 +48,7 @@
     isNewWorkspaceShortcut,
     isRemoveRepositoriesShortcut,
     isRemoveWorkspaceShortcut,
+    isFocusSidebarShortcut,
     listAgents,
     listEntries,
     removeRepositories,
@@ -110,6 +111,50 @@
       // Still toggles; it is only not remembered.
     }
     focusActive();
+  }
+
+  // The sidebar's keyboard focus (F39): the highlighted entry's index while
+  // the sidebar has it, else null. The highlight moves without selecting.
+  let sidebarFocus = $state<number | null>(null);
+
+  /** Gives the sidebar keyboard focus, showing it if hidden (F39-1). */
+  function focusSidebar() {
+    if (entries.length === 0) return;
+    // A zoomed tab hides the sidebar; zooming ends first (F28-4).
+    zoomed = false;
+    if (sidebarHidden) {
+      sidebarHidden = false;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, "false");
+      } catch {
+        // Still shown; it is only not remembered.
+      }
+    }
+    sidebarFocus = Math.max(entries.findIndex((entry) => entry.key === selected), 0);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Handles a key while the sidebar has focus; false lets a ⌘ shortcut through (F39-2–F39-4). */
+  function onSidebarKey(event: KeyboardEvent): boolean {
+    if (sidebarFocus === null) return false;
+    if (event.isComposing) return true;
+    if (event.key === "Escape" || isFocusSidebarShortcut(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      focusActive();
+      return true;
+    }
+    if (event.metaKey) {
+      sidebarFocus = null;
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const last = entries.length - 1;
+    if (event.key === "ArrowUp") sidebarFocus = Math.min(Math.max(sidebarFocus - 1, 0), last);
+    else if (event.key === "ArrowDown") sidebarFocus = Math.min(sidebarFocus + 1, last);
+    else if (event.key === "Enter") select(entries[Math.min(sidebarFocus, last)]);
+    return true;
   }
 
   // The sidebar's width, dragged at its edge and remembered like whether it
@@ -305,6 +350,12 @@
   /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's, the groups' and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
+    // Other shortcuts end the sidebar's focus first (F39-4), and the
+    // keyboard goes back to the terminal.
+    if (sidebarFocus !== null) {
+      sidebarFocus = null;
+      focusActive();
+    }
     // The new tab menu sits where its button was; the layout may move it.
     tabMenu = null;
     const step = SIDEBAR_WIDTH.step;
@@ -815,6 +866,7 @@
   // it is still hidden, as it is right after opening a tab in a workspace
   // that had none.
   async function focusActive() {
+    sidebarFocus = null;
     await tick();
     const active = tabsByEntry[selected]?.active;
     // The rename input keeps the focus it took in the same update.
@@ -1145,6 +1197,7 @@
   }
 
   async function select(entry: Entry | undefined) {
+    sidebarFocus = null;
     selected = entry?.key ?? "";
     await tick();
     // A workspace comes back with the tabs it had (F20), or starts with an
@@ -1249,6 +1302,7 @@
     // A dialog and the rename input handle their own keys.
     if (dialog || renaming) return;
     if (tabMenu) return onTabMenuKey(event);
+    if (onSidebarKey(event)) return;
     const recentStep = recentTabStep(event);
     if (recentStep !== 0) {
       // Captured before the terminal sees it.
@@ -1262,6 +1316,7 @@
       [isAddRepositoriesShortcut, openAddRepositories],
       [isRemoveRepositoriesShortcut, openRemoveRepositories],
       [isRemoveWorkspaceShortcut, openRemoveWorkspace],
+      [isFocusSidebarShortcut, focusSidebar],
     ];
     const action = shortcuts.find(([matches]) => matches(event))?.[1];
     if (action) {
@@ -1301,6 +1356,8 @@
   function onMousedown(event: MouseEvent) {
     // A click outside the new tab menu closes it.
     if (tabMenu && !(event.target as Element).closest(".tab-menu, .new-tab")) closeTabMenu();
+    // A click outside the focused sidebar ends its focus (F39-3).
+    if (sidebarFocus !== null && !(event.target as Element).closest("nav")) sidebarFocus = null;
     if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
   }
 
@@ -1395,6 +1452,7 @@
           <li>
             <button
               class:selected={entry.key === selected}
+              class:highlighted={index === sidebarFocus}
               onclick={() => select(entry)}
               oncontextmenu={(event) => workspaceContextMenu(event, entry)}
             >
@@ -1404,8 +1462,13 @@
           </li>
         {/each}
       </ul>
-      {#if entries.length > 1}
-        <p class="key-hint nav-keys" title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></p>
+      {#if sidebarFocus !== null}
+        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Back <kbd>esc</kbd></p>
+      {:else if entries.length > 0}
+        <p class="key-hint nav-keys">
+          {#if entries.length > 1}<span title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></span>{/if}
+          <span title="Move between workspaces with the arrows">Focus <kbd>⇧⌘E</kbd></span>
+        </p>
       {/if}
       <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
@@ -1873,6 +1936,10 @@
 
   button.selected {
     background: #222222;
+  }
+
+  button.highlighted {
+    box-shadow: inset 0 0 0 1px #5a5a5a;
   }
 
   .name {

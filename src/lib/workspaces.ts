@@ -178,6 +178,11 @@ export function isRemoveRepositoriesShortcut(event: KeyboardEvent): boolean {
   return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "Backspace";
 }
 
+/** ⇧⌘E: give the sidebar keyboard focus, or take it back (F39). */
+export function isFocusSidebarShortcut(event: KeyboardEvent): boolean {
+  return event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyE";
+}
+
 /** ⌘⌫: remove the selected workspace. */
 export function isRemoveWorkspaceShortcut(event: KeyboardEvent): boolean {
   return isPlainCmd(event) && event.code === "Backspace";
