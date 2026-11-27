@@ -44,3 +44,10 @@ Expected: once the reload settles, every tab comes back with its name and group.
 1. Have a terminal tab in each group, the left one active, then quit Quas and start it again.
 
 Expected: only the left terminal's cursor blinks; the right one shows the outlined, unfocused cursor.
+
+## F20-8 Automatic titles stay
+
+1. In a workspace with a repository, open a repository terminal with `⌘T`, move it right with `⇧⌘→`, then click the left group's tab and open another repository terminal there, so the left shows `<repository> 2` and the right `<repository>`.
+2. Quit Quas and start it again.
+
+Expected: the left group still shows `<repository> 2` and the right one `<repository>`.

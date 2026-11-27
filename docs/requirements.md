@@ -824,6 +824,7 @@ Quitting Quas, or a restart while developing it, should not cost the tabs one ar
 | F20-5 | Tabs are kept as a preference of the window, in the webview's storage like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
 | F20-6 | While a workspace's tabs are being brought back, what is kept for it stays as it was until they are all open and arranged, so a reload or restart in the middle loses no tab, name or group. |
 | F20-7 | With tabs in both groups, only the active tab's terminal shows a focused, blinking cursor once they come back; the other group's shows the unfocused one, as at any other time. |
+| F20-8 | A tab has one name, set when it opens after what it runs and numbered then when another tab shows it (F8, F36-3), and changed only by renaming it (F18). Every tab's name is kept as shown and comes back as it was, so a terminal shown as `Mustafar 2` is `Mustafar 2` again, wherever its group puts it. Tabs kept by earlier versions, which kept what a tab ran and its name only when renamed, are named by the name they kept, or else after what they ran, numbered in order (F36-4), and rewritten that way, with nothing else, when Quas starts. |
 
 ### Out of scope
 
