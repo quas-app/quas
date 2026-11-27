@@ -768,12 +768,15 @@
     dropTarget = element;
   }
 
-  function onDrop(id: number | null, paths: string[]) {
+  async function onDrop(id: number | null, paths: string[]) {
     outlineDropTarget(null);
     const pane = id === null ? undefined : panes.get(id);
     if (id === null || !pane || paths.length === 0) return;
     activateTab(id);
-    pane.handle.paste(droppedText(paths));
+    // Files only Quas may read, such as a screenshot from its thumbnail,
+    // are copied where the tab's programs can read them (F30-4).
+    const readable = await invoke<string[]>("drop_paths", { paths }).catch(() => paths);
+    pane.handle.paste(droppedText(readable));
     pane.handle.focus();
   }
 
