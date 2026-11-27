@@ -15,7 +15,7 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 | ID | Criterion |
 |---|---|
 | F1-1 | Launching the app shows a terminal running the user's login shell (`$SHELL -l`) in the home directory. |
-| F1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set. |
+| F1-2 | When launched from Finder or the Dock, the shell's `PATH` matches the one in a regular terminal app. `TERM=xterm-256color` and `COLORTERM=truecolor` are set, and `TERM_PROGRAM=Quas` with `TERM_PROGRAM_VERSION` set to Quas's version. Variables naming the terminal Quas itself was started from, such as Terminal.app's `TERM_SESSION_ID`, are left out, so programs in a tab never take it for that terminal: zsh no longer restores a Terminal.app session in every tab, printing `Restored session: ...`, when Quas was started from Terminal.app, as while developing it. |
 | F1-3 | Running `claude` shows colors, cursor, input and screen updates the same as in a regular terminal app. |
 | F1-4 | Korean IME composition is shown in place, and the shell receives the text as shown: on macOS WebKit, a syllable being composed is sent and replaced with DEL as it grows. Double-width characters such as Hangul take the correct width. |
 | F1-5 | Resizing the window changes the terminal's rows and columns, and the running program redraws at the new size. |

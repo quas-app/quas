@@ -23,8 +23,10 @@ Expected: the prompt appears in the home directory, `pwd` prints it, and the she
 1. Build and open the bundled app from Finder, not from a terminal:
    `npm run tauri build -- --debug --bundles app`, then open `target/debug/bundle/macos/Quas.app` in Finder.
 2. Run `echo $TERM $COLORTERM $LANG; command -v claude brew`.
+3. Run `echo $TERM_PROGRAM $TERM_PROGRAM_VERSION ${TERM_SESSION_ID-unset}`.
+4. Quit it, start the development build from Terminal.app with `npm run tauri dev`, and open a terminal tab.
 
-Expected: `xterm-256color truecolor`, a UTF-8 `LANG`, and the same paths for `claude` and `brew` as in a regular terminal app.
+Expected: `xterm-256color truecolor`, a UTF-8 `LANG`, and the same paths for `claude` and `brew` as in a regular terminal app. Step 3 prints `Quas`, Quas's version and `unset`. In step 4 the new tab shows no `Restored session:` line.
 
 ## F1-3 Agent rendering
 
