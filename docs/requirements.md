@@ -1102,7 +1102,7 @@ Give one tab the whole window for a while, such as an agent's long answer or a w
 | F28-1 | `⇧⌘↵`, or View > Zoom Tab, with a tab open, hides the sidebar, the workspace's header, the tab bars and the other tab group, so the active tab's terminal fills the window above the key bar. Pressing it again brings the layout back as it was. The terminal fits each size, and keyboard focus stays in it. |
 | F28-2 | The key bar (F19) lists `⇧⌘↵` zoom with a tab open, before hiding the bar. While zoomed, it starts with the zoomed tab's workspace and name, as nothing else shows them, then lists the keys that work there: new tab, rename and close (which end zooming, F28-4), the tabs and recent with two or more tabs, `⌘↑↓` workspaces with two or more workspaces, hiding the bar, and `⇧⌘↵` restore last. Hidden with `⌘/`, it stays hidden. |
 | F28-3 | While zoomed, every way of moving between tabs and workspaces works, and the tab reached is shown zoomed. Moving the tab between groups and resizing the groups still act on the layout behind it, which stays zoomed. |
-| F28-4 | Zooming ends when a tab of the selected workspace closes, when a dialog, the new tab menu or renaming (F18) opens, or when the selected workspace has no tab. It is not remembered across restarts. |
+| F28-4 | Zooming ends when a tab of the selected workspace closes, when a dialog, the new tab menu or renaming (F18) opens, when the sidebar is focused with `⇧⌘E` (since [F39](#f39-moving-between-workspaces-from-the-sidebar)), or when the selected workspace has no tab. It is not remembered across restarts. |
 
 ### Out of scope
 
@@ -1403,3 +1403,27 @@ The state in the sidebar, diffs ([backlog](backlog.md)), and watching files for 
 ### Verification
 
 `cargo test --workspace` checks reading the state. [tests/manual/f38-repository-changes.md](../tests/manual/f38-repository-changes.md) has the steps for the app.
+
+## F39. Moving between workspaces from the sidebar
+
+### Goal
+
+Pick a workspace with the arrow keys alone, looking at the list before choosing, without opening the terminal of every workspace passed on the way as `⌘↑` `⌘↓` (F3-5) do.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F39-1 | `⇧⌘E` gives the sidebar keyboard focus, highlighting the selected workspace. A hidden sidebar is shown first, as with `⌘B` (F14-1), and a zoomed tab is restored first (F28-4). The terminal no longer has focus, so keys typed meanwhile reach no terminal. It does nothing while a dialog, the new tab menu or the rename input is open, or when there is no workspace. |
+| F39-2 | With the sidebar focused, `↑` and `↓` move the highlight to the previous and next workspace, stopping at the first and the last. Moving the highlight does not select the workspace, so its terminal is not started or shown. |
+| F39-3 | `↵` selects the highlighted workspace, as clicking it does, and focus goes to its terminal. `esc`, or `⇧⌘E` again, gives focus back to the selected workspace's terminal without changing the selection. Clicking anywhere outside the sidebar ends the sidebar's focus as well. |
+| F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing. |
+| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵ Back esc` instead. |
+
+### Out of scope
+
+Typing a workspace's name to find it, and acting on the highlighted workspace (its menu, removing it) from the keyboard.
+
+### Verification
+
+[tests/manual/f39-sidebar-focus.md](../tests/manual/f39-sidebar-focus.md) has the steps for the app.
