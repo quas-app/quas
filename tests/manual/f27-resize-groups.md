@@ -24,6 +24,14 @@ Expected: the key bar lists `⌥⌘[ ⌥⌘] ⌥⌘\ split`. Step 2 moves the li
 
 ## F27-4 Remembered
 
-1. Move the line left with `⌥⌘[`, select another workspace and move one of its tabs to the right with `⇧⌘→`, then restart the sandbox.
+1. Select another workspace and move one of its tabs to the right with `⇧⌘→`, so it has two groups too, and come back.
+2. Move the line left with `⌥⌘[`, select the other workspace again, then restart the sandbox.
 
 Expected: the other workspace's line is at the same place, and after the restart it still is.
+
+## F27-4 A new split starts half and half
+
+1. With two groups, move the line to the left with `⌥⌘[` twice.
+2. Move the right group's tabs back with `⇧⌘←` until it is gone, then move a tab right again with `⇧⌘→`.
+
+Expected: the new right group starts at half the width.

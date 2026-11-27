@@ -1059,7 +1059,10 @@
   /** Moves the active tab to the left (0) or right (1) group (F17). */
   async function moveToGroup(group: Group) {
     const state = tabsByEntry[selected];
+    const split = state?.tabs.some((tab) => tab.group === 1) ?? false;
     if (!state || !moveActiveToGroup(state, group)) return;
+    // A right group made anew starts half and half, whatever the last split was (F27-4).
+    if (!split && state.tabs.some((tab) => tab.group === 1)) saveGroupSplit(GROUP_SPLIT.even);
     // The right group's area appears with its first tab; show once it has.
     await tick();
     show();
