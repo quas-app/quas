@@ -344,7 +344,23 @@
   // tab" button. While it is open it takes every key.
   let tabMenu = $state<{ highlighted: number; left: number; top: number; group: Group } | null>(null);
   const newTabButtons: HTMLButtonElement[] = $state([]);
-  const tabKinds = $derived([{ name: "Terminal", agent: undefined as Agent | undefined }, ...agents.map((agent) => ({ name: agent.name, agent }))]);
+  /**
+   * What a new tab can run, as the new tab menu lists it: a terminal in each
+   * of the workspace's repositories first, as they are used most, then one
+   * in the workspace's directory, then each agent. `base` titles the tab.
+   */
+  type TabKind = { label: string; kind: string; base: string; agent?: Agent; cwd?: string; repo?: boolean };
+  const tabKinds = $derived<TabKind[]>([
+    ...(current?.workspace.repos ?? []).map((repo) => ({
+      label: repo.name,
+      kind: "terminal",
+      base: repo.name,
+      cwd: repo.path,
+      repo: true,
+    })),
+    { label: "Workspace", kind: "terminal", base: "Terminal" },
+    ...agents.map((agent) => ({ label: agent.name, kind: "agent", base: agent.name, agent })),
+  ]);
 
   // One tab filling the window (F28): a mode of the window, so moving to
   // another tab shows it zoomed too. Not remembered across restarts.
@@ -440,7 +456,11 @@
     if (!entry) return;
     popupMenu(
       event,
-      tabKinds.map((kind) => ({ text: `New ${kind.name}`, action: () => openTab(entry, kind.agent, group) })),
+      tabKinds.map((kind) => ({
+        // The menu bar's capitals, as context menus have them (F33-2).
+        text: kind.repo ? `New Terminal in ${kind.label}` : kind.agent ? `New ${kind.label}` : "New Workspace Terminal",
+        action: () => openKind(entry, kind, group),
+      })),
     );
   }
 
@@ -551,8 +571,13 @@
     const kind = tabKinds[index];
     const group = tabMenu?.group ?? 0;
     tabMenu = null;
-    if (kind && current) openTab(current, kind.agent, group);
+    if (kind && current) openKind(current, kind, group);
     else focusActive();
+  }
+
+  /** Opens a tab of `kind` in `entry`, in `group`. */
+  function openKind(entry: Entry, kind: TabKind, group: Group) {
+    openTab(entry, kind.agent, group, undefined, undefined, kind.cwd ? { cwd: kind.cwd, base: kind.base } : undefined);
   }
 
   function onTabMenuKey(event: KeyboardEvent) {
@@ -711,11 +736,18 @@
    * running in one, in `group` or the focused group, with `session` if given
    * (F20), else a new one (F22). Returns its id.
    */
-  async function openTab(entry: Entry, agent?: Agent, group?: Group, session?: string, fontSize?: number): Promise<number> {
+  async function openTab(
+    entry: Entry,
+    agent?: Agent,
+    group?: Group,
+    session?: string,
+    fontSize?: number,
+    place?: { cwd?: string; base: string },
+  ): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    const target = addTab(state, id, agent?.name ?? "Terminal", group, agent?.id);
+    const target = addTab(state, id, place?.base ?? agent?.name ?? "Terminal", group, agent?.id);
     const tab = state.tabs.find((candidate) => candidate.id === id);
     // Every tab gets a session id from the start: an agent tab's agent can
     // resume it before its hooks report one (F22-2), and a terminal tab's
@@ -742,7 +774,7 @@
     });
     const handle = mountTerminal(
       element,
-      { cwd: kept?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined, fontSize },
+      { cwd: kept?.cwd ?? place?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined, fontSize },
       {
         onStart: (shell) => {
           shells.set(shell, id);
@@ -902,7 +934,9 @@
       const ids: number[] = [];
       for (const tab of kept.tabs) {
         const agent = agents.find((candidate) => candidate.id === tab.agent);
-        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize);
+        // Its kept title's base, such as a repository's name (F35); its
+        // directory comes back with its screen (F24).
+        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize, { base: tab.base });
         ids.push(id);
         // An agent no longer listed runs a terminal, but stays kept as it was.
         const opened = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);
@@ -1430,14 +1464,18 @@
   </main>
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
-      {#each tabKinds as kind, index (kind.agent?.id ?? "terminal")}
+      {#each tabKinds as kind, index (kind.repo ? `repo:${kind.label}` : (kind.agent?.id ?? "terminal"))}
+        {#if index > 0 && !kind.repo && tabKinds[index - 1].repo}
+          <hr class="tab-menu-divider" />
+        {/if}
         <button
           role="menuitem"
           class:highlighted={index === tabMenu.highlighted}
           onclick={() => pickTab(index)}
           onmousemove={() => tabMenu && (tabMenu.highlighted = index)}
         >
-          {kind.name}
+          <span class="tab-menu-label">{kind.label}</span>
+          <span class="tab-menu-kind">{kind.kind}</span>
           <kbd>{index + 1}</kbd>
         </button>
       {/each}
@@ -1853,6 +1891,22 @@
   /* The key follows what it does, at the right edge (F33-1). */
   .tab-menu button kbd {
     margin-left: auto;
+  }
+
+  .tab-menu-label {
+    flex: 1;
+    text-align: left;
+  }
+
+  .tab-menu-kind {
+    font-size: 11px;
+    color: #6e6e6e;
+  }
+
+  .tab-menu-divider {
+    margin: 4px 8px;
+    border: 0;
+    border-top: 1px solid #242424;
   }
 
   .tab-menu button.highlighted {
