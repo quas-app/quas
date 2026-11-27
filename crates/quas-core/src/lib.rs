@@ -317,6 +317,21 @@ pub struct RepoStatus {
     pub behind: u32,
 }
 
+/// The repository the checkout at `path` has as `origin`, written the same
+/// way however the remote is: `github.com/gyuwon/quas` for
+/// `https://github.com/gyuwon/quas.git` and `git@github.com:gyuwon/quas`.
+pub fn origin(path: &Path) -> Option<String> {
+    git::run(path, ["remote", "get-url", "origin"]).ok().map(|url| remote_place(&url))
+}
+
+/// Host and path of a remote URL, without scheme, user and `.git`, lowercase.
+fn remote_place(url: &str) -> String {
+    let url = url.trim().trim_end_matches('/');
+    let url = url.strip_suffix(".git").unwrap_or(url).to_ascii_lowercase();
+    let place = url.split("://").last().unwrap_or(&url);
+    place.rsplit_once('@').map_or(place, |(_, host)| host).replacen(':', "/", 1)
+}
+
 /// Reads the state of the worktree at `path`, without taking git's index
 /// lock, so it cannot make a git command running there fail (F38-3).
 pub fn repo_status(path: &Path) -> Result<RepoStatus> {
@@ -563,6 +578,21 @@ fn io_error(path: &Path, error: std::io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writes_a_remote_the_same_way_however_it_is_given() {
+        for url in [
+            "https://github.com/gyuwon/quas.git",
+            "https://github.com/gyuwon/quas",
+            "git@github.com:gyuwon/quas.git",
+            "ssh://git@github.com/gyuwon/quas.git",
+            "https://github.com/Gyuwon/Quas/\n",
+        ] {
+            assert_eq!(remote_place(url), "github.com/gyuwon/quas", "{url}");
+        }
+        assert_eq!(remote_place("git@github.com:someone/quas.git"), "github.com/someone/quas");
+        assert_eq!(remote_place("https://gitlab.com/gyuwon/quas"), "gitlab.com/gyuwon/quas");
+    }
 
     #[test]
     fn parses_the_state_of_a_worktree() {

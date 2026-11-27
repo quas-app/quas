@@ -1,4 +1,6 @@
 mod agent;
+#[cfg(debug_assertions)]
+mod dev;
 mod input_source;
 mod kept;
 mod menu;
@@ -115,6 +117,46 @@ fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -
 #[tauri::command]
 fn terminal_close(terminals: State<Terminals>, id: u32) {
     terminals.sessions.lock().unwrap().remove(&id);
+}
+
+/// Which of `paths` are checkouts that can run as Quas: of the repository a
+/// development build was built from (D1-2). None in a packaged Quas.
+#[tauri::command]
+async fn dev_checkouts(paths: Vec<String>) -> Vec<String> {
+    #[cfg(debug_assertions)]
+    return blocking(move || dev::same_source(paths)).await;
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = paths;
+        Vec::new()
+    }
+}
+
+/// Runs `checkout` as Quas once this Quas has quit, which the page does
+/// right after (D1-3). Refused in a packaged Quas.
+#[tauri::command]
+fn dev_run_as_quas(checkout: String) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    return dev::run_as_quas(&checkout);
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = checkout;
+        Err("only development builds run a checkout as Quas".into())
+    }
+}
+
+/// Refuses to remove `dir`, named `what`, when it holds the checkout a
+/// development build was built from (D1-6).
+fn keep_source(dir: &std::path::Path, what: &str) -> Result<(), ActionError> {
+    #[cfg(debug_assertions)]
+    if dev::holds_source(dir) {
+        return Err(ActionError {
+            kind: ErrorKind::Other,
+            message: format!("Quas is running from {what}; run another as Quas first"),
+        });
+    }
+    let _ = (dir, what);
+    Ok(())
 }
 
 /// Opens `path` in Finder (F29-2).
@@ -406,13 +448,25 @@ async fn workspace_uncommitted(name: String) -> Result<Vec<String>, ActionError>
 /// Removes some repositories from a workspace like `quas rm <name> <repo>...`.
 #[tauri::command]
 async fn workspace_remove_repos(name: String, repos: Vec<String>, force: bool) -> Result<Workspace, ActionError> {
-    blocking(move || Ok(Workspaces::from_env()?.remove_repos(&name, &repos, force)?.0)).await
+    blocking(move || {
+        let workspaces = Workspaces::from_env()?;
+        for worktree in workspaces.get(&name)?.repos.iter().filter(|worktree| repos.contains(&worktree.name)) {
+            keep_source(&worktree.path, &worktree.name)?;
+        }
+        Ok(workspaces.remove_repos(&name, &repos, force)?.0)
+    })
+    .await
 }
 
 /// Removes a workspace like `quas rm`, with `--force` when `force` is set.
 #[tauri::command]
 async fn workspace_remove(name: String, force: bool) -> Result<(), ActionError> {
-    blocking(move || Ok(Workspaces::from_env()?.remove(&name, force).map(|_| ())?)).await
+    blocking(move || {
+        let workspaces = Workspaces::from_env()?;
+        keep_source(&workspaces.get(&name)?.path, "this workspace")?;
+        Ok(workspaces.remove(&name, force).map(|_| ())?)
+    })
+    .await
 }
 
 /// Why `name` cannot name a new workspace, or nothing when it can.
@@ -537,6 +591,9 @@ pub fn run() {
             // Terminals follow dragged edges at the display's full rate (F27-5).
             for window in app.webview_windows().values() {
                 refresh_rate::allow_full_rate(window);
+                // A development build says which checkout it runs (D1-1).
+                #[cfg(debug_assertions)]
+                let _ = window.set_title(&dev::title());
             }
             Ok(())
         })
@@ -559,6 +616,8 @@ pub fn run() {
             terminal_prune,
             quit_jobs,
             open_in_finder,
+            dev_checkouts,
+            dev_run_as_quas,
             clipboard_write,
             clipboard_read,
             quit_cancel,

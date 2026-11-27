@@ -472,7 +472,13 @@
   async function workspaceContextMenu(event: MouseEvent, entry: Entry) {
     event.preventDefault();
     if (entry.key !== selected) await select(entry);
+    // In a development build, a checkout of Quas's own repository can run
+    // as Quas (D1-2); a packaged Quas finds none.
+    const paths = entry.workspace.repos.map((repo) => repo.path);
+    const [checkout] = paths.length ? await invoke<string[]>("dev_checkouts", { paths }).catch(() => []) : [];
+    const runAs: MenuEntry[] = checkout ? [{ text: "Run This as Quas", action: () => runAsQuas(checkout) }, "separator"] : [];
     popupMenu(event, [
+      ...runAs,
       { text: "Add Repositories…", accelerator: "Shift+Cmd+A", action: openAddRepositories },
       { text: "Remove Repositories…", accelerator: "Shift+Cmd+Backspace", action: openRemoveRepositories },
       "separator",
@@ -481,6 +487,19 @@
       "separator",
       { text: "Remove Workspace…", accelerator: "Cmd+Backspace", action: openRemoveWorkspace },
     ]);
+  }
+
+  /**
+   * Runs Quas from `checkout` in place of this Quas, which quits at once,
+   * without asking; tabs come back as after any restart (D1-3).
+   */
+  async function runAsQuas(checkout: string) {
+    try {
+      await invoke("dev_run_as_quas", { checkout });
+    } catch (cause) {
+      return showError(cause);
+    }
+    await quit();
   }
 
   /** A terminal's menu: the clipboard, then its tab (F29-3). */
