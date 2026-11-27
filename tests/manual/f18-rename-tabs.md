@@ -11,7 +11,7 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Clau
 1. With `Terminal 2` active, press `⌘⇧R`, type `dev server`, press `↵`, then type `pwd` and `↵`.
 2. Double-click `Terminal`, type `review`, press `esc`.
 3. Double-click `Terminal` again, delete the text, press `↵`, then click in the terminal.
-4. Select `dev server` (click it, or `⌘⌥→`), press `⌘⇧R`, type `  logs  `, and click in the terminal.
+4. Select `dev server` (click it, or `⇧⌘]`), press `⌘⇧R`, type `  logs  `, and click in the terminal.
 
 Expected:
 
