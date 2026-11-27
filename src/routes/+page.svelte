@@ -1298,9 +1298,31 @@
     if (target !== null) activateTab(target);
   }
 
+  // The selected workspace, kept by its directory like tabs, so a restart
+  // comes back to it (F41).
+  const SELECTED_KEY = "quas.selectedWorkspace";
+
+  /** The kept workspace if it still exists, else the first (F41-1, F41-3). */
+  function startEntry(): Entry | undefined {
+    let cwd: string | null = null;
+    try {
+      cwd = localStorage.getItem(SELECTED_KEY);
+    } catch {
+      // Nothing kept; the first one.
+    }
+    return entries.find((entry) => entry.cwd === cwd) ?? entries[0];
+  }
+
   async function select(entry: Entry | undefined) {
     sidebarFocus = null;
     selected = entry?.key ?? "";
+    if (entry) {
+      try {
+        localStorage.setItem(SELECTED_KEY, entry.cwd);
+      } catch {
+        // Still selected; it is only not kept.
+      }
+    }
     await tick();
     // A workspace comes back with the tabs it had (F20), or starts with an
     // agent (docs/backlog.md has choosing which).
@@ -1328,7 +1350,7 @@
       delete tabsByEntry[key];
     }
     forgetRemoved(previous, entries);
-    if (!keys.has(selected)) await select(entries[0]);
+    if (!keys.has(selected)) await select(startEntry());
   }
 
   /** Opens a dialog once what it needs has loaded. */
@@ -1511,7 +1533,7 @@
       .then(refresh)
       .then(() => {
         if (agentError) error = agentError;
-        select(entries[0]);
+        select(startEntry());
       });
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
