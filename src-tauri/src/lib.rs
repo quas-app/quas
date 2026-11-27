@@ -516,6 +516,22 @@ fn agents_list() -> Vec<Agent> {
     agents::BUILT_IN.to_vec()
 }
 
+/// Variables naming the terminal Quas was started from, left out of tabs (F1-2).
+const INHERITED_TERMINAL_ENV: [&str; 4] = ["TERM_SESSION_ID", "ITERM_SESSION_ID", "LC_TERMINAL", "LC_TERMINAL_VERSION"];
+
+/// Makes a tab Quas's terminal for the programs in it (F1-2): never the
+/// terminal Quas was started from, such as Terminal.app while developing it,
+/// whose zsh would restore that terminal's session in every tab.
+fn terminal_env(command: &mut CommandBuilder) {
+    command.env("TERM", "xterm-256color");
+    command.env("COLORTERM", "truecolor");
+    command.env("TERM_PROGRAM", "Quas");
+    command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+    for name in INHERITED_TERMINAL_ENV {
+        command.env_remove(name);
+    }
+}
+
 /// What a tab runs: the user's login shell, or an agent inside it.
 ///
 /// Both run in a login shell, so they get the same PATH as a regular terminal
@@ -558,8 +574,7 @@ fn tab_command(
     // Agent hooks running in this terminal report here (agent.rs).
     command.env(hooks::TERMINAL_ENV, terminal.to_string());
     command.env(hooks::SOCKET_ENV, socket);
-    command.env("TERM", "xterm-256color");
-    command.env("COLORTERM", "truecolor");
+    terminal_env(&mut command);
     if std::env::var_os("LANG").is_none() {
         // Apps launched from Finder have no locale; without one, shells and
         // programs mishandle multibyte text such as Korean.
@@ -659,4 +674,21 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tab_is_quas_s_terminal_not_the_one_quas_started_from() {
+        let mut command = CommandBuilder::new("/bin/sh");
+        command.env("TERM_PROGRAM", "Apple_Terminal");
+        command.env("TERM_SESSION_ID", "EAFCF77F");
+        terminal_env(&mut command);
+        assert_eq!(command.get_env("TERM_PROGRAM").unwrap(), "Quas");
+        assert_eq!(command.get_env("TERM_PROGRAM_VERSION").unwrap(), env!("CARGO_PKG_VERSION"));
+        assert_eq!(command.get_env("TERM").unwrap(), "xterm-256color");
+        assert!(command.get_env("TERM_SESSION_ID").is_none());
+    }
 }
