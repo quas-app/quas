@@ -1151,7 +1151,7 @@ The mouse leads to the same actions as the keys, and teaches them: right-clickin
 
 ### Out of scope
 
-Opening the menus from the keyboard, as every item that changes something has a key of its own; menus elsewhere, such as the header.
+Opening the menus from the keyboard, as every item that changes something has a key of its own, until [F40](#f40-opening-context-menus-from-the-keyboard); menus elsewhere, such as the header.
 
 ### Verification
 
@@ -1419,8 +1419,8 @@ Pick a workspace with the arrow keys alone, looking at the list before choosing,
 | F39-1 | `⇧⌘E` gives the sidebar keyboard focus, highlighting the selected workspace. A hidden sidebar is shown first, as with `⌘B` (F14-1), and a zoomed tab is restored first (F28-4). The terminal no longer has focus, so keys typed meanwhile reach no terminal. It does nothing while a dialog, the new tab menu or the rename input is open, or when there is no workspace. |
 | F39-2 | With the sidebar focused, `↑` and `↓` move the highlight to the previous and next workspace, stopping at the first and the last. Moving the highlight does not select the workspace, so its terminal is not started or shown. |
 | F39-3 | `↵` selects the highlighted workspace, as clicking it does, and focus goes to its terminal. `esc`, or `⇧⌘E` again, gives focus back to the selected workspace's terminal without changing the selection. Clicking anywhere outside the sidebar ends the sidebar's focus as well. |
-| F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing. |
-| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵ Back esc` instead. |
+| F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing (except `⇧F10` since [F40](#f40-opening-context-menus-from-the-keyboard), F40-1). |
+| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵ Back esc` instead (with `Menu ⇧F10` since F40-4). |
 
 ### Out of scope
 
@@ -1429,3 +1429,26 @@ Typing a workspace's name to find it, and acting on the highlighted workspace (i
 ### Verification
 
 [tests/manual/f39-sidebar-focus.md](../tests/manual/f39-sidebar-focus.md) has the steps for the app.
+
+## F40. Opening context menus from the keyboard
+
+### Goal
+
+Reach the context menus (F29) without the mouse, so their items, such as Copy Path or Open in Finder, which have no key of their own, are a key press away, and the hands stay on the keyboard.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F40-1 | `⇧F10` opens the menu of what has keyboard focus: with a terminal focused, the terminal's menu (F29-3) at its text cursor; with the sidebar focused (F39), the highlighted workspace's menu (F29-2), below its entry, selecting it as right-clicking does; otherwise, with a tab open, the active tab's terminal menu. The menu is the one right-clicking opens there, placed inside the window (F29-6). The terminal does not get the key. |
+| F40-2 | A menu opened with `⇧F10` starts with its first item highlighted, so `↵` runs it. Otherwise it is used and closed as any context menu (F29-6, F29-7), and `⇧F10` again closes it. A menu opened with the sidebar focused, from the keyboard or by right-clicking, gives focus back to the sidebar when it closes, highlighting the selected workspace, unless its item moves focus, as a dialog does. |
+| F40-3 | `⇧F10` does nothing while a dialog, the new tab menu or the rename input is open, or with no tab open and the sidebar not focused. |
+| F40-4 | The key bar (F19) lists `⇧F10` Menu with a tab open, before Font size, zoomed too (F28-2). While the sidebar is focused, its hint reads `Move ↑↓ Open ↵ Menu ⇧F10 Back esc` (F39-5). |
+
+### Out of scope
+
+Opening a tab's menu (F29-1) or the tab bar's (F29-4) from the keyboard: their items have keys of their own.
+
+### Verification
+
+[tests/manual/f40-keyboard-context-menus.md](../tests/manual/f40-keyboard-context-menus.md) has the steps for the app.
