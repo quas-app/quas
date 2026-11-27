@@ -10,14 +10,14 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Clau
 
 1. With `Terminal 2` active, press `⌘⇧R`, type `dev server`, press `↵`, then type `pwd` and `↵`.
 2. Double-click `Terminal`, type `review`, press `esc`.
-3. Double-click `Terminal` again, delete the text, press `↵`.
+3. Double-click `Terminal` again, delete the text, press `↵`, then click in the terminal.
 4. Select `dev server` (click it, or `⌘⌥→`), press `⌘⇧R`, type `  logs  `, and click in the terminal.
 
 Expected:
 
 - In step 1 an input replaces the title with `Terminal 2` selected; afterwards the tab reads `dev server`, and `pwd` runs in its terminal.
 - In step 2 the tab becomes active, and `esc` leaves it named `Terminal`.
-- In step 3 it stays `Terminal`, its automatic title.
+- In step 3 `↵` leaves the input open, and the click keeps `Terminal`.
 - In step 4 the tab reads `logs`, without the spaces.
 
 ## F18-3 Keys go to the input

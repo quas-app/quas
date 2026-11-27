@@ -733,7 +733,7 @@ Tell tabs apart by what they are for, such as "dev server" or "review", instead 
  ⌘⇧R, or double-click a tab:
  Claude Code x | [dev server_____] | Terminal 3 x |  + ⌘T
                   ^ the title, selected; ↵ keeps, esc cancels,
-                    empty brings back the automatic title
+                    empty: ↵ does nothing (F36)
 ```
 
 ### Acceptance criteria
@@ -741,9 +741,9 @@ Tell tabs apart by what they are for, such as "dev server" or "review", instead 
 | ID | Criterion |
 |---|---|
 | F18-1 | `⌘⇧R`, or double-clicking a tab's title, puts an input in place of the active or clicked tab's title, holding its title selected. The tab becomes active. |
-| F18-2 | `↵`, or leaving the input, sets the typed name, trimmed, as the tab's title. `esc` keeps the title it had. An empty name brings back the automatic title of F8, numbered again among the other open tabs, so it may differ from the one it had. Either way the tab's terminal gets the keyboard focus again. |
+| F18-2 | `↵`, or leaving the input, sets the typed name, trimmed, as the tab's title. `esc` keeps the title it had. An empty name brought back the automatic title of F8; since [F36](#f36-unique-tab-names-within-a-workspace) `↵` on an empty name, or a name another tab shows (F36-2), does nothing, the input staying open, and leaving the input keeps the title it had. When the input closes, the tab's terminal gets the keyboard focus again. |
 | F18-3 | While the input is open, keys go to it, not to the terminal or to other shortcuts. Korean composes in it as in any input. |
-| F18-4 | A renamed tab keeps its name when it moves between groups (F17) and when other tabs open or close. Automatic titles of other tabs do not count it when numbering. |
+| F18-4 | A renamed tab keeps its name when it moves between groups (F17) and when other tabs open or close. Its old automatic number is freed; since [F36](#f36-unique-tab-names-within-a-workspace) its name still counts when other tabs are numbered (F36-3). |
 
 ### Out of scope
 
@@ -1320,3 +1320,31 @@ Agents started in one repository, and remembering which kind of tab was opened l
 ### Verification
 
 [tests/manual/f35-repository-terminals.md](../tests/manual/f35-repository-terminals.md) has the steps.
+
+## F36. Unique tab names within a workspace
+
+### Goal
+
+Two tabs of one workspace could show the same name: two tabs renamed `server` (F18), or a tab renamed `matrix` beside a new terminal in `matrix` (F35), whose automatic title did not count renamed tabs. With ⌃Tab's list (F21), the quit question (F26) and the zoomed key bar (F28) naming tabs, each name now tells one tab.
+
+### Behavior
+
+```
+ renamed to a name another tab shows       refused, the input stays open
+   server | [server_]                 ->     "Another tab is named server" under it
+ a new tab whose title a name has taken
+   matrix (renamed) | + matrix        ->     matrix | matrix 2
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F36-1 | Within a workspace, no two tabs show the same name, counting automatic titles and names given (F18) alike. Tabs of different workspaces may. |
+| F36-2 | While a tab is renamed, a name another tab of the workspace shows is marked as typed, with "Another tab is named …" under the input; `↵` then does nothing, and `esc` or leaving the input keeps the old name. A tab's own name is not taken. |
+| F36-3 | A new tab's automatic title gets the smallest number no name shown in the workspace uses, given or automatic: a terminal in `matrix` beside a tab renamed `matrix` is `matrix 2`. Closed and renamed tabs still free their numbers (F8, F18). |
+| F36-4 | Tabs kept with clashing names (F20) come back numbered in their order, the first keeping its name. |
+
+### Verification
+
+`src/lib/tabs.test.ts` checks the names. [tests/manual/f36-unique-tab-names.md](../tests/manual/f36-unique-tab-names.md) has the steps for the app.
