@@ -332,7 +332,7 @@
         { keys: "⇧⌘R", label: "Rename" },
         { keys: "⌘W", label: "Close" },
       ];
-      if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
       hints.push(MENU_HINT, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
@@ -340,7 +340,7 @@
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
     if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "Rename" }, { keys: "⌘W", label: "Close" });
     if (tabs > 1) {
-      hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
