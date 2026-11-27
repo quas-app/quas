@@ -405,19 +405,20 @@
   /**
    * What a new tab can run, as the new tab menu lists it: a terminal in each
    * of the workspace's repositories first, as they are used most, then one
-   * in the workspace's directory, then each agent. `base` titles the tab.
+   * in the workspace's directory, then each agent. `name` is what a new tab
+   * of the kind is named after (F8).
    */
-  type TabKind = { label: string; kind: string; base: string; agent?: Agent; cwd?: string; repo?: boolean };
+  type TabKind = { label: string; kind: string; name: string; agent?: Agent; cwd?: string; repo?: boolean };
   const tabKinds = $derived<TabKind[]>([
     ...(current?.workspace.repos ?? []).map((repo) => ({
       label: repo.name,
       kind: "terminal",
-      base: repo.name,
+      name: repo.name,
       cwd: repo.path,
       repo: true,
     })),
-    { label: "Workspace", kind: "terminal", base: "Terminal" },
-    ...agents.map((agent) => ({ label: agent.name, kind: "agent", base: agent.name, agent })),
+    { label: "Workspace", kind: "terminal", name: "Terminal" },
+    ...agents.map((agent) => ({ label: agent.name, kind: "agent", name: agent.name, agent })),
   ]);
 
   // One tab filling the window (F28): a mode of the window, so moving to
@@ -808,7 +809,7 @@
 
   /** Opens a tab of `kind` in `entry`, in `group`. */
   function openKind(entry: Entry, kind: TabKind, group: Group) {
-    openTab(entry, kind.agent, group, undefined, undefined, kind.cwd ? { cwd: kind.cwd, base: kind.base } : undefined);
+    openTab(entry, kind.agent, group, undefined, undefined, kind.cwd ? { cwd: kind.cwd, name: kind.name } : undefined);
   }
 
   function onTabMenuKey(event: KeyboardEvent) {
@@ -997,12 +998,12 @@
     group?: Group,
     session?: string,
     fontSize?: number,
-    place?: { cwd?: string; base: string },
+    place?: { cwd?: string; name: string },
   ): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
     const id = nextTab++;
-    const target = addTab(state, id, place?.base ?? agent?.name ?? "Terminal", group, agent?.id);
+    const target = addTab(state, id, place?.name ?? agent?.name ?? "Terminal", group, agent?.id);
     const tab = state.tabs.find((candidate) => candidate.id === id);
     // Every tab gets a session id from the start: an agent tab's agent can
     // resume it before its hooks report one (F22-2), and a terminal tab's
@@ -1066,6 +1067,25 @@
       return readKeptTabs(JSON.parse(localStorage.getItem(KEPT_TABS + entry.cwd) ?? "null"));
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Rewrites tabs older versions kept, with each tab's `base`, as today's
+   * names (F20-8).
+   */
+  function rewriteOldKeptTabs() {
+    try {
+      const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "");
+      for (const key of keys) {
+        if (!key.startsWith(KEPT_TABS)) continue;
+        const raw = localStorage.getItem(key) ?? "";
+        if (!raw.includes('"base"')) continue;
+        const kept = readKeptTabs(JSON.parse(raw));
+        if (kept) localStorage.setItem(key, JSON.stringify(kept));
+      }
+    } catch {
+      // Left as they were; they read the same way.
     }
   }
 
@@ -1196,9 +1216,8 @@
       const ids: number[] = [];
       for (const tab of kept.tabs) {
         const agent = agents.find((candidate) => candidate.id === tab.agent);
-        // Its kept title's base, such as a repository's name (F35); its
-        // directory comes back with its screen (F24).
-        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize, { base: tab.base });
+        // Its kept name (F20-8); its directory comes back with its screen (F24).
+        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize, { name: tab.name });
         ids.push(id);
         // An agent no longer listed runs a terminal, but stays kept as it was.
         const opened = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);
@@ -1526,6 +1545,7 @@
   }
 
   onMount(() => {
+    rewriteOldKeptTabs();
     // Terminal tabs are kept every few seconds while their output changes,
     // and all once more when the page goes away (F23-1).
     const keeping = setInterval(() => keepTerminals(), 5000);

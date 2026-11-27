@@ -38,7 +38,7 @@ function groups(state: Tabs): [number[], number[]] {
 describe("titles (F8)", () => {
   it("numbers tabs with the same name, reusing freed numbers", () => {
     const state = three();
-    expect(state.tabs.map((tab) => tab.title)).toEqual(["Claude Code", "Terminal", "Terminal 2"]);
+    expect(state.tabs.map((tab) => tab.name)).toEqual(["Claude Code", "Terminal", "Terminal 2"]);
     removeTab(state, 2);
     expect(tabTitle("Terminal", state.tabs)).toBe("Terminal");
     expect(tabTitle("Terminal 2", state.tabs)).toBe("Terminal 2 2");
@@ -106,7 +106,7 @@ describe("renaming (F18)", () => {
     expect(renameTab(three(), 9, "x")).toBe(false);
   });
 
-  it("keeps an automatic title confirmed unchanged automatic", () => {
+  it("keeps a name confirmed unchanged, its number taken", () => {
     const state = three();
     renameTab(state, 3, "Terminal 2");
     addTab(state, 4, "Terminal");
@@ -293,7 +293,7 @@ describe("keeping tabs across restarts (F20)", () => {
   function restore(kept: ReturnType<typeof keepTabs>): Tabs {
     const state = emptyTabs();
     const ids = kept.tabs.map((tab, index) => {
-      addTab(state, 10 + index, tab.base, tab.group, tab.agent);
+      addTab(state, 10 + index, tab.name, tab.group, tab.agent);
       return 10 + index;
     });
     arrangeKept(state, ids, kept);
@@ -303,9 +303,9 @@ describe("keeping tabs across restarts (F20)", () => {
   it("keeps what each tab runs, its group, name and session, and the active and shown tabs", () => {
     expect(keepTabs(arranged())).toEqual({
       tabs: [
-        { base: "Claude Code", group: 0, agent: "claude", session: "s1" },
-        { base: "Terminal", group: 0 },
-        { base: "Terminal", group: 1, name: "dev server" },
+        { name: "Claude Code", group: 0, agent: "claude", session: "s1" },
+        { name: "Terminal", group: 0 },
+        { name: "dev server", group: 1 },
       ],
       active: 1,
       shown: [1, 2],
@@ -339,6 +339,40 @@ describe("keeping tabs across restarts (F20)", () => {
     expect(readKeptTabs({ tabs: [{ group: 0 }] })).toBeNull();
   });
 
+  it("brings names back as they were, not numbered again (F20-8)", () => {
+    // Left: Claude Code and a terminal opened second; right: the first terminal.
+    const state = emptyTabs();
+    addTab(state, 1, "Claude Code", undefined, "claude");
+    addTab(state, 2, "Terminal");
+    moveActiveToGroup(state, 1);
+    activate(state, 1);
+    addTab(state, 3, "Terminal", 0);
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal 2", "Terminal"]);
+
+    const back = restore(readKeptTabs(JSON.parse(JSON.stringify(keepTabs(state))))!);
+    expect(groups(back)).toEqual([[10, 11], [12]]);
+    expect(back.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal 2", "Terminal"]);
+    // A new terminal is numbered past them.
+    addTab(back, 13, "Terminal");
+    expect(tabLabel(back.tabs.find((tab) => tab.id === 13)!)).toBe("Terminal 3");
+  });
+
+  it("names tabs older versions kept by what they ran, numbered in order, without it (F20-8)", () => {
+    const kept = readKeptTabs({
+      tabs: [
+        { base: "Mustafar", group: 1, session: "b" },
+        { base: "Claude Code", group: 0, agent: "claude", name: "Claude Code" },
+        { base: "Mustafar", group: 0, session: "a" },
+      ],
+    })!;
+    expect(kept.tabs).toEqual([
+      { name: "Claude Code", group: 0, agent: "claude" },
+      { name: "Mustafar", group: 0, session: "a" },
+      { name: "Mustafar 2", group: 1, session: "b" },
+    ]);
+    expect(JSON.stringify(kept)).not.toContain("base");
+  });
+
   it("numbers clashing labels kept before they had to be unique (F36)", () => {
     const kept = readKeptTabs({
       tabs: [
@@ -352,7 +386,7 @@ describe("keeping tabs across restarts (F20)", () => {
 
   it("repairs odd kept states: no left group, positions out of range", () => {
     const kept = readKeptTabs({ tabs: [{ base: "Terminal", group: 1 }], active: 7, shown: [3, "x"] });
-    expect(kept).toEqual({ tabs: [{ base: "Terminal", group: 0 }], active: null, shown: [null, null] });
+    expect(kept).toEqual({ tabs: [{ name: "Terminal", group: 0 }], active: null, shown: [null, null] });
     const state = restore(kept!);
     expect(state.active).toBe(10);
     expect(state.shown).toEqual([10, null]);

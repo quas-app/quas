@@ -11,12 +11,12 @@ export type Group = 0 | 1;
 
 export type Tab = {
   id: number;
-  /** What the tab runs, such as "Terminal": the base of its automatic title. */
-  base: string;
-  /** The automatic title: `base`, numbered when other tabs have it (F8). */
-  title: string;
-  /** A name given by the user, shown instead of the title (F18). */
-  name?: string;
+  /**
+   * Its name, set when it opens after what it runs, such as "Terminal",
+   * numbered when another tab shows that (F8, F36), and changed only by
+   * renaming it (F18).
+   */
+  name: string;
   group: Group;
   /** Id of the agent it runs; a terminal when undefined. */
   agent?: string;
@@ -63,9 +63,9 @@ export function focusedGroup(state: Tabs): Group {
   return state.tabs.find((tab) => tab.id === state.active)?.group ?? 0;
 }
 
-/** What the tab bar shows for a tab: its name, or else its automatic title. */
+/** What the tab bar shows for a tab: its name. */
 export function tabLabel(tab: Tab): string {
-  return tab.name ?? tab.title;
+  return tab.name;
 }
 
 /**
@@ -82,12 +82,12 @@ export function uniqueLabel(wanted: string, taken: Iterable<string>): string {
 }
 
 /**
- * The automatic title for a tab running `base`, among `tabs`: `base`, or
- * `base` numbered when another tab shows that label, its name or its title
- * (F8, F36). Closed tabs free their numbers, and so do renamed ones (F18).
+ * The name a new tab gets among `tabs`: `wanted`, such as "Terminal", or
+ * `wanted` numbered when another tab shows that name (F8, F36). Closed tabs
+ * free their numbers, and so do renamed ones (F18).
  */
-export function tabTitle(base: string, tabs: Tab[]): string {
-  return uniqueLabel(base, tabs.map(tabLabel));
+export function tabTitle(wanted: string, tabs: Tab[]): string {
+  return uniqueLabel(wanted, tabs.map(tabLabel));
 }
 
 /** Marks the tab as the most recently used one. */
@@ -96,16 +96,16 @@ export function remember(state: Tabs, id: number) {
 }
 
 /**
- * Adds tab `id`, titled after `base`, in `group` or the focused group, and
+ * Adds tab `id`, named after `named` (tabTitle), in `group` or the focused group, and
  * makes it active. A right group is only made by moving a tab there, so a
  * tab meant for a right group that does not exist goes to the focused one.
  * Returns the group it went to.
  */
-export function addTab(state: Tabs, id: number, base: string, group?: Group, agent?: string): Group {
+export function addTab(state: Tabs, id: number, named: string, group?: Group, agent?: string): Group {
   const focused = focusedGroup(state);
   const wanted = group ?? focused;
   const target = wanted === 1 && !state.tabs.some((tab) => tab.group === 1) ? focused : wanted;
-  const tab: Tab = { id, base, title: tabTitle(base, state.tabs), group: target };
+  const tab: Tab = { id, name: tabTitle(named, state.tabs), group: target };
   if (agent !== undefined) tab.agent = agent;
   // Last of its group: before the right group's tabs when added to the left.
   const firstRight = state.tabs.findIndex((other) => other.group === 1);
@@ -208,15 +208,12 @@ export function nameProblem(state: Tabs, id: number, name: string): string | und
 export function renameTab(state: Tabs, id: number, name: string): boolean {
   const tab = state.tabs.find((candidate) => candidate.id === id);
   if (!tab || name.trim() === "" || nameProblem(state, id, name)) return false;
-  const trimmed = name.trim();
-  // Confirming the automatic title unchanged keeps it automatic.
-  if (tab.name === undefined && trimmed === tab.title) return true;
-  tab.name = trimmed;
+  tab.name = name.trim();
   return true;
 }
 
-/** One tab as kept across restarts (F20): what it runs and how it was arranged. */
-export type KeptTab = { base: string; group: Group; agent?: string; name?: string; session?: string; fontSize?: number };
+/** One tab as kept across restarts (F20): its name, what it runs and how it was arranged. */
+export type KeptTab = { name: string; group: Group; agent?: string; session?: string; fontSize?: number };
 
 /** A workspace's tabs as kept across restarts, the active and shown ones by position. */
 export type KeptTabs = { tabs: KeptTab[]; active: number | null; shown: [number | null, number | null] };
@@ -229,9 +226,9 @@ export function keepTabs(state: Tabs): KeptTabs {
   };
   return {
     tabs: state.tabs.map((tab) => {
-      const kept: KeptTab = { base: tab.base, group: tab.group };
+      // Its name as shown, so it comes back as it was (F20-8).
+      const kept: KeptTab = { name: tab.name, group: tab.group };
       if (tab.agent !== undefined) kept.agent = tab.agent;
-      if (tab.name !== undefined) kept.name = tab.name;
       if (tab.session !== undefined) kept.session = tab.session;
       if (tab.fontSize !== undefined) kept.fontSize = tab.fontSize;
       return kept;
@@ -244,6 +241,8 @@ export function keepTabs(state: Tabs): KeptTabs {
 /**
  * Kept tabs read back from storage, or null when `value` is not a usable
  * kept state: storage may hold anything, such as what an older version kept.
+ * Older versions kept a tab's `base`, what it ran, and its name only when
+ * renamed; such a tab is named after its `base`, numbered in order (F20-8).
  */
 export function readKeptTabs(value: unknown): KeptTabs | null {
   if (!value || typeof value !== "object") return null;
@@ -251,11 +250,11 @@ export function readKeptTabs(value: unknown): KeptTabs | null {
   if (!Array.isArray(kept.tabs) || kept.tabs.length === 0) return null;
   const text = (item: unknown) => (typeof item === "string" && item ? item : undefined);
   const tabs: KeptTab[] = [];
-  for (const item of kept.tabs as Partial<KeptTab>[]) {
-    const base = text(item?.base);
-    if (!base) return null;
-    const tab: KeptTab = { base, group: item.group === 1 ? 1 : 0 };
-    for (const key of ["agent", "name", "session"] as const) {
+  for (const item of kept.tabs as (Partial<KeptTab> & { base?: unknown })[]) {
+    const name = text(item?.name) ?? text(item?.base);
+    if (!name) return null;
+    const tab: KeptTab = { name, group: item.group === 1 ? 1 : 0 };
+    for (const key of ["agent", "session"] as const) {
       const field = text(item[key]);
       if (field) tab[key] = field;
     }
@@ -268,6 +267,13 @@ export function readKeptTabs(value: unknown): KeptTabs | null {
   // The left group comes first and is never empty.
   if (!tabs.some((tab) => tab.group === 0)) for (const tab of tabs) tab.group = 0;
   tabs.sort((a, b) => a.group - b.group);
+  // Names kept before they had to be unique, or taken from `base`, may
+  // clash: later tabs get a number (F36-4).
+  const seen: string[] = [];
+  for (const tab of tabs) {
+    tab.name = uniqueLabel(tab.name, seen);
+    seen.push(tab.name);
+  }
   const index = (item: unknown) =>
     typeof item === "number" && Number.isInteger(item) && item >= 0 && item < tabs.length ? item : null;
   const shown = Array.isArray(kept.shown) ? kept.shown : [];
@@ -286,19 +292,13 @@ export function arrangeKept(state: Tabs, ids: number[], kept: KeptTabs) {
     if (!tab) return;
     tab.group = kept.tabs[index].group;
     const { name, fontSize } = kept.tabs[index];
-    if (name !== undefined) tab.name = name;
+    // A tab's name was settled when it opened or was renamed, so it comes
+    // back as it was, not numbered again in the order tabs are restored (F20-8).
+    tab.name = name;
     if (fontSize !== undefined) tab.fontSize = fontSize;
   });
   // Keep the order the tabs were kept in, left group first.
   state.tabs.sort((a, b) => a.group - b.group || ids.indexOf(a.id) - ids.indexOf(b.id));
-  // Names kept before labels had to be unique may clash: later tabs get
-  // a number (F36).
-  const seen: string[] = [];
-  for (const tab of state.tabs) {
-    if (tab.name !== undefined) tab.name = uniqueLabel(tab.name, seen);
-    else tab.title = uniqueLabel(tab.base, seen);
-    seen.push(tabLabel(tab));
-  }
   const id = (index: number | null) => (index === null ? undefined : ids[index]);
   const inGroup = (group: Group, candidate: number | undefined) =>
     candidate !== undefined && byId.get(candidate)?.group === group ? candidate : undefined;
