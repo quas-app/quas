@@ -11,7 +11,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
-  import { moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+  import { moveToGroupShortcut, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
@@ -318,6 +318,9 @@
   /** The active tab's font size keys, as the key bar lists them (F31-3). */
   const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "Font size" }];
 
+  /** The key opening the focused terminal's context menu (F40-4). */
+  const MENU_HINT = { keys: "⇧F10", label: "Menu" };
+
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
@@ -331,7 +334,7 @@
       ];
       if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
-      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
+      hints.push(MENU_HINT, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
@@ -341,7 +344,7 @@
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
-    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
+    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, MENU_HINT, ...FONT_SIZE_HINTS);
     hints.push({ keys: "⌘/", label: "Hide" });
     return hints;
   });
@@ -463,14 +466,27 @@
   type MenuEntry = { text: string; key?: string; action: () => void } | "separator";
 
   /** The open context menu, where it is, and the highlighted item's index, if any. */
-  let contextMenu = $state<{ entries: MenuEntry[]; left: number; top: number; highlighted: number | null } | null>(null);
+  let contextMenu = $state<{
+    entries: MenuEntry[];
+    left: number;
+    top: number;
+    highlighted: number | null;
+    /** Opened with the sidebar focused (F39), which gets focus back on closing (F40-2). */
+    sidebar: boolean;
+  } | null>(null);
   let contextMenuElement = $state<HTMLElement | undefined>();
 
   /** Opens a menu at the pointer, inside the window (F29-6). */
-  async function popupMenu(event: MouseEvent, entries: MenuEntry[]) {
+  function popupMenu(event: MouseEvent, entries: MenuEntry[], sidebar = false) {
     event.preventDefault();
     event.stopPropagation();
-    contextMenu = { entries, left: event.clientX, top: event.clientY, highlighted: null };
+    openMenu(entries, event.clientX, event.clientY, false, sidebar);
+  }
+
+  /** Opens a menu at (`left`, `top`), moved inside the window, with the first item highlighted if `first` (F40-2). */
+  async function openMenu(entries: MenuEntry[], left: number, top: number, first: boolean, sidebar = false) {
+    const highlighted = first ? entries.findIndex((entry) => entry !== "separator") : -1;
+    contextMenu = { entries, left, top, highlighted: highlighted < 0 ? null : highlighted, sidebar };
     // Keys typed while it is open reach no terminal.
     (document.activeElement as HTMLElement | null)?.blur();
     await tick();
@@ -481,12 +497,41 @@
     contextMenu.top = Math.max(Math.min(contextMenu.top, innerHeight - height - margin), margin);
   }
 
+  /**
+   * ⇧F10: the menu of what has keyboard focus, the first item highlighted
+   * (F40): the highlighted workspace's below its entry with the sidebar
+   * focused, else the active terminal's at its text cursor. Again, it closes.
+   */
+  async function openMenuFromKeyboard() {
+    if (contextMenu) return closeContextMenu();
+    if (sidebarFocus !== null) {
+      const entry = entries[sidebarFocus];
+      const place = document.querySelectorAll("nav li button")[sidebarFocus]?.getBoundingClientRect();
+      if (!entry || !place) return;
+      sidebarFocus = null;
+      if (entry.key !== selected) await select(entry);
+      return openMenu(await workspaceMenu(entry), place.left, place.bottom, true, true);
+    }
+    const id = currentTabs?.active;
+    const pane = id != null ? panes.get(id) : undefined;
+    const items = id != null ? terminalMenu(id) : null;
+    if (!pane || !items) return;
+    // xterm keeps its input at the text cursor, for input methods.
+    const cursor = pane.element.querySelector(".xterm-helper-textarea")?.getBoundingClientRect();
+    const place = cursor && cursor.height > 0 ? cursor : pane.element.getBoundingClientRect();
+    openMenu(items, place.left, place.bottom, true);
+  }
+
   /** Closes the menu, giving focus back unless `refocus` is false (F29-7). */
   function closeContextMenu(refocus = true) {
     if (!contextMenu) return;
+    const { sidebar } = contextMenu;
     contextMenu = null;
-    // A focused sidebar keeps its focus (F29-7, F39).
-    if (refocus && sidebarFocus === null) focusActive();
+    if (!refocus) return;
+    // Back to the sidebar it was opened from, on the selected workspace.
+    if (sidebar && !sidebarHidden && entries.length > 0) {
+      sidebarFocus = Math.max(entries.findIndex((entry) => entry.key === selected), 0);
+    } else if (sidebarFocus === null) focusActive();
   }
 
   /** Closes the menu, then runs the item, which may move focus itself (F29-7). */
@@ -566,13 +611,19 @@
   /** A workspace's menu, once it is selected, as its dialogs act on the selected one (F29-2). */
   async function workspaceContextMenu(event: MouseEvent, entry: Entry) {
     event.preventDefault();
+    const sidebar = sidebarFocus !== null;
     if (entry.key !== selected) await select(entry);
+    popupMenu(event, await workspaceMenu(entry), sidebar);
+  }
+
+  /** The items of a workspace's menu (F29-2). */
+  async function workspaceMenu(entry: Entry): Promise<MenuEntry[]> {
     // In a development build, a checkout of Quas's own repository can run
     // as Quas (D1-2); a packaged Quas finds none.
     const paths = entry.workspace.repos.map((repo) => repo.path);
     const [checkout] = paths.length ? await invoke<string[]>("dev_checkouts", { paths }).catch(() => []) : [];
     const runAs: MenuEntry[] = checkout ? [{ text: "Run This as Quas", action: () => runAsQuas(checkout) }, "separator"] : [];
-    popupMenu(event, [
+    return [
       ...runAs,
       { text: "Add Repositories…", key: "⇧⌘A", action: openAddRepositories },
       { text: "Remove Repositories…", key: "⇧⌘⌫", action: openRemoveRepositories },
@@ -581,7 +632,7 @@
       { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
       "separator",
       { text: "Remove Workspace…", key: "⌘⌫", action: openRemoveWorkspace },
-    ]);
+    ];
   }
 
   /**
@@ -599,10 +650,16 @@
 
   /** A terminal's menu: the clipboard, then its tab (F29-3). */
   function terminalContextMenu(event: MouseEvent, id: number) {
+    const items = terminalMenu(id);
+    if (items) popupMenu(event, items);
+  }
+
+  /** The items of a terminal's menu, or null when it has none (F29-3). */
+  function terminalMenu(id: number): MenuEntry[] | null {
     const handle = panes.get(id)?.handle;
-    if (!handle) return;
+    if (!handle) return null;
     const selection = handle.selection();
-    popupMenu(event, [
+    return [
       ...(selection
         ? [{ text: "Copy", key: "⌘C", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
         : []),
@@ -626,7 +683,7 @@
       { text: "Actual Size", key: "⌘0", action: () => changeFontSize(id, 0) },
       "separator",
       { text: "Close Tab", key: "⌘W", action: () => closeTab(id) },
-    ]);
+    ];
   }
 
   /**
@@ -1346,6 +1403,14 @@
   function onKeydown(event: KeyboardEvent) {
     // A dialog and the rename input handle their own keys.
     if (dialog || renaming) return;
+    if (isContextMenuKey(event)) {
+      // The terminal never gets it (F40-1); with the new tab menu open it does nothing (F40-3).
+      event.preventDefault();
+      event.stopPropagation();
+      // A held key repeats; one menu is enough.
+      if (!tabMenu && !event.repeat) openMenuFromKeyboard();
+      return;
+    }
     if (onContextMenuKey(event)) return;
     if (tabMenu) return onTabMenuKey(event);
     if (onSidebarKey(event)) return;
@@ -1513,7 +1578,7 @@
         {/each}
       </ul>
       {#if sidebarFocus !== null}
-        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Back <kbd>esc</kbd></p>
+        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Menu <kbd>⇧F10</kbd> Back <kbd>esc</kbd></p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
           {#if entries.length > 1}<span title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></span>{/if}

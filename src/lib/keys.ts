@@ -9,6 +9,11 @@ export function arrowStep(event: KeyboardEvent): number {
   return 0;
 }
 
+/** ⇧F10: open the context menu of what has keyboard focus (F40-1). */
+export function isContextMenuKey(event: KeyboardEvent): boolean {
+  return event.code === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+}
+
 export type TabAction = "new" | "rename" | "close" | "next" | "previous";
 
 /**

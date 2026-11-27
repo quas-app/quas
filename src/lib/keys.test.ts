@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isShiftEnter, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -106,5 +106,15 @@ describe("a new line in an agent's input (F34)", () => {
     expect(isShiftEnter(key({ shiftKey: true, isComposing: true }))).toBe(false);
     expect(isShiftEnter(key({ shiftKey: true, keyCode: 229 }))).toBe(false);
     expect(isShiftEnter(key({ key: "a", shiftKey: true }))).toBe(false);
+  });
+});
+
+describe("the context menu key (F40-1)", () => {
+  it("is ⇧F10 alone", () => {
+    expect(isContextMenuKey(press("F10", { shiftKey: true }))).toBe(true);
+    expect(isContextMenuKey(press("F10"))).toBe(false);
+    expect(isContextMenuKey(press("F10", { shiftKey: true, metaKey: true }))).toBe(false);
+    expect(isContextMenuKey(press("F10", { shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(isContextMenuKey(press("F10", { shiftKey: true, altKey: true }))).toBe(false);
   });
 });
