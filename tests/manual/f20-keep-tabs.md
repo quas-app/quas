@@ -38,3 +38,9 @@ Expected: it starts with a single Claude Code tab, not with the tabs the old `lo
 2. Run the sandbox again, select that workspace, and reload the page with `⌘R` before every tab is open.
 
 Expected: once the reload settles, every tab comes back with its name and group.
+
+## F20-7 One focused cursor
+
+1. Have a terminal tab in each group, the left one active, then quit Quas and start it again.
+
+Expected: only the left terminal's cursor blinks; the right one shows the outlined, unfocused cursor.
