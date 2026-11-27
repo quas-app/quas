@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { Menu, MenuItem, PredefinedMenuItem, type MenuItemOptions } from "@tauri-apps/api/menu";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
@@ -350,6 +349,7 @@
   /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's, the groups' and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
+    closeContextMenu();
     // Other shortcuts end the sidebar's focus first (F39-4), and the
     // keyboard goes back to the terminal.
     if (sidebarFocus !== null) {
@@ -458,18 +458,62 @@
     focusActive();
   }
 
-  // Context menus (F29): the system's own, listing what can be done where
-  // the pointer is, each item with its key.
-  type MenuEntry = MenuItemOptions | "separator";
+  // Context menus (F29), drawn by the page (ADR 0015): an item has its
+  // text, its key as F33 writes keys, and what it does.
+  type MenuEntry = { text: string; key?: string; action: () => void } | "separator";
 
+  /** The open context menu, where it is, and the highlighted item's index, if any. */
+  let contextMenu = $state<{ entries: MenuEntry[]; left: number; top: number; highlighted: number | null } | null>(null);
+  let contextMenuElement = $state<HTMLElement | undefined>();
+
+  /** Opens a menu at the pointer, inside the window (F29-6). */
   async function popupMenu(event: MouseEvent, entries: MenuEntry[]) {
     event.preventDefault();
     event.stopPropagation();
-    const items = await Promise.all(
-      entries.map((entry) => (entry === "separator" ? PredefinedMenuItem.new({ item: "Separator" }) : MenuItem.new(entry))),
-    );
-    const menu = await Menu.new({ items });
-    await menu.popup();
+    contextMenu = { entries, left: event.clientX, top: event.clientY, highlighted: null };
+    // Keys typed while it is open reach no terminal.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await tick();
+    if (!contextMenu || !contextMenuElement) return;
+    const { width, height } = contextMenuElement.getBoundingClientRect();
+    const margin = 4;
+    contextMenu.left = Math.max(Math.min(contextMenu.left, innerWidth - width - margin), margin);
+    contextMenu.top = Math.max(Math.min(contextMenu.top, innerHeight - height - margin), margin);
+  }
+
+  /** Closes the menu, giving focus back unless `refocus` is false (F29-7). */
+  function closeContextMenu(refocus = true) {
+    if (!contextMenu) return;
+    contextMenu = null;
+    // A focused sidebar keeps its focus (F29-7, F39).
+    if (refocus && sidebarFocus === null) focusActive();
+  }
+
+  /** Closes the menu, then runs the item, which may move focus itself (F29-7). */
+  function runMenuItem(index: number) {
+    const entry = contextMenu?.entries[index];
+    closeContextMenu();
+    if (entry && entry !== "separator") entry.action();
+  }
+
+  /** Handles a key while a menu is open; false lets a ⌘ shortcut through after closing it (F29-6, F29-7). */
+  function onContextMenuKey(event: KeyboardEvent): boolean {
+    if (!contextMenu) return false;
+    if (event.metaKey && !["Meta", "Shift", "Alt", "Control"].includes(event.key)) {
+      closeContextMenu();
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.isComposing) return true;
+    const { entries, highlighted } = contextMenu;
+    const items = entries.flatMap((entry, index) => (entry === "separator" ? [] : [index]));
+    const at = highlighted === null ? -1 : items.indexOf(highlighted);
+    if (event.key === "Escape") closeContextMenu();
+    else if (event.key === "ArrowDown") contextMenu.highlighted = items[at < 0 ? 0 : Math.min(at + 1, items.length - 1)] ?? null;
+    else if (event.key === "ArrowUp") contextMenu.highlighted = items[at < 0 ? items.length - 1 : Math.max(at - 1, 0)] ?? null;
+    else if (event.key === "Enter" && highlighted !== null) runMenuItem(highlighted);
+    return true;
   }
 
   /** A tab's menu: rename, move to the other group, zoom, close (F29-1). */
@@ -479,12 +523,12 @@
     const many = (currentTabs?.tabs.length ?? 0) > 1;
     const other: Group = tab.group === 0 ? 1 : 0;
     popupMenu(event, [
-      { text: "Rename", accelerator: "Shift+Cmd+R", action: () => startRename(tab.id) },
+      { text: "Rename", key: "⇧⌘R", action: () => startRename(tab.id) },
       ...(many
         ? [
             {
               text: other === 1 ? "Move to Right" : "Move to Left",
-              accelerator: other === 1 ? "Shift+Cmd+Right" : "Shift+Cmd+Left",
+              key: other === 1 ? "⇧⌘→" : "⇧⌘←",
               action: () => {
                 activateTab(tab.id);
                 moveToGroup(other);
@@ -492,9 +536,9 @@
             },
           ]
         : []),
-      { text: "Zoom", accelerator: "Shift+Cmd+Enter", action: () => zoomTab(tab.id) },
+      { text: "Zoom", key: "⇧⌘↵", action: () => zoomTab(tab.id) },
       "separator",
-      { text: "Close", accelerator: "Cmd+W", action: () => closeTab(tab.id) },
+      { text: "Close", key: "⌘W", action: () => closeTab(tab.id) },
     ]);
   }
 
@@ -530,13 +574,13 @@
     const runAs: MenuEntry[] = checkout ? [{ text: "Run This as Quas", action: () => runAsQuas(checkout) }, "separator"] : [];
     popupMenu(event, [
       ...runAs,
-      { text: "Add Repositories…", accelerator: "Shift+Cmd+A", action: openAddRepositories },
-      { text: "Remove Repositories…", accelerator: "Shift+Cmd+Backspace", action: openRemoveRepositories },
+      { text: "Add Repositories…", key: "⇧⌘A", action: openAddRepositories },
+      { text: "Remove Repositories…", key: "⇧⌘⌫", action: openRemoveRepositories },
       "separator",
       { text: "Open in Finder", action: () => invoke("open_in_finder", { path: entry.cwd }).catch(showError) },
       { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
       "separator",
-      { text: "Remove Workspace…", accelerator: "Cmd+Backspace", action: openRemoveWorkspace },
+      { text: "Remove Workspace…", key: "⌘⌫", action: openRemoveWorkspace },
     ]);
   }
 
@@ -560,11 +604,11 @@
     const selection = handle.selection();
     popupMenu(event, [
       ...(selection
-        ? [{ text: "Copy", accelerator: "Cmd+C", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
+        ? [{ text: "Copy", key: "⌘C", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
         : []),
       {
         text: "Paste",
-        accelerator: "Cmd+V",
+        key: "⌘V",
         action: () =>
           invoke<string>("clipboard_read")
             .then((text) => {
@@ -575,13 +619,13 @@
       },
       { text: "Select All", action: () => handle.selectAll() },
       "separator",
-      { text: "Zoom Tab", accelerator: "Shift+Cmd+Enter", action: () => zoomTab(id) },
+      { text: "Zoom Tab", key: "⇧⌘↵", action: () => zoomTab(id) },
       "separator",
-      { text: "Bigger Text", accelerator: "Cmd+Equal", action: () => changeFontSize(id, 1) },
-      { text: "Smaller Text", accelerator: "Cmd+Minus", action: () => changeFontSize(id, -1) },
-      { text: "Actual Size", accelerator: "Cmd+0", action: () => changeFontSize(id, 0) },
+      { text: "Bigger Text", key: "⌘=", action: () => changeFontSize(id, 1) },
+      { text: "Smaller Text", key: "⌘-", action: () => changeFontSize(id, -1) },
+      { text: "Actual Size", key: "⌘0", action: () => changeFontSize(id, 0) },
       "separator",
-      { text: "Close Tab", accelerator: "Cmd+W", action: () => closeTab(id) },
+      { text: "Close Tab", key: "⌘W", action: () => closeTab(id) },
     ]);
   }
 
@@ -869,8 +913,9 @@
     sidebarFocus = null;
     await tick();
     const active = tabsByEntry[selected]?.active;
-    // The rename input keeps the focus it took in the same update.
-    if (!dialog && !renaming && active != null) panes.get(active)?.handle.focus();
+    // The rename input keeps the focus it took in the same update, and an
+    // open context menu keeps keys from the terminal (F29-6).
+    if (!dialog && !renaming && !contextMenu && active != null) panes.get(active)?.handle.focus();
   }
 
   /**
@@ -1301,6 +1346,7 @@
   function onKeydown(event: KeyboardEvent) {
     // A dialog and the rename input handle their own keys.
     if (dialog || renaming) return;
+    if (onContextMenuKey(event)) return;
     if (tabMenu) return onTabMenuKey(event);
     if (onSidebarKey(event)) return;
     const recentStep = recentTabStep(event);
@@ -1356,6 +1402,9 @@
   function onMousedown(event: MouseEvent) {
     // A click outside the new tab menu closes it.
     if (tabMenu && !(event.target as Element).closest(".tab-menu, .new-tab")) closeTabMenu();
+    // A click outside the context menu closes it; a right-click then opens
+    // the menu where it is, if any (F29-7).
+    if (contextMenu && !(event.target as Element).closest(".context-menu")) closeContextMenu();
     // A click outside the focused sidebar ends its focus (F39-3).
     if (sidebarFocus !== null && !(event.target as Element).closest("nav")) sidebarFocus = null;
     if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
@@ -1373,6 +1422,7 @@
   }
 
   function onBlur() {
+    closeContextMenu(false);
     finishSwitch();
     rememberInputSourceOnLeave();
   }
@@ -1655,6 +1705,36 @@
       {renaming.problem}
     </p>
   {/if}
+  {#if contextMenu}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="context-menu"
+      role="menu"
+      tabindex="-1"
+      bind:this={contextMenuElement}
+      style:left="{contextMenu.left}px"
+      style:top="{contextMenu.top}px"
+      onmousedown={(event) => event.preventDefault()}
+      onmouseleave={() => contextMenu && (contextMenu.highlighted = null)}
+    >
+      {#each contextMenu.entries as entry, index (index)}
+        {#if entry === "separator"}
+          <hr class="tab-menu-divider" />
+        {:else}
+          <button
+            role="menuitem"
+            class:highlighted={index === contextMenu.highlighted}
+            onclick={() => runMenuItem(index)}
+            onmousemove={() => contextMenu && (contextMenu.highlighted = index)}
+          >
+            <span class="tab-menu-label">{entry.text}</span>
+            {#if entry.key}<span class="context-menu-key">{entry.key}</span>{/if}
+          </button>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
       {#each tabKinds as kind, index (kind.repo ? `repo:${kind.label}` : (kind.agent?.id ?? "terminal"))}
@@ -1758,7 +1838,8 @@
   main > .empty,
   .group > .empty,
   .switcher > *,
-  .tab-menu > * {
+  .tab-menu > *,
+  .context-menu > * {
     zoom: var(--ui-zoom, 1);
   }
 
@@ -2067,7 +2148,8 @@
     white-space: nowrap;
   }
 
-  .tab-menu {
+  .tab-menu,
+  .context-menu {
     position: fixed;
     z-index: 5;
     min-width: 200px;
@@ -2078,7 +2160,8 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
 
-  .tab-menu button {
+  .tab-menu button,
+  .context-menu button {
     gap: 10px;
     padding: 6px 8px;
     border-radius: 5px;
@@ -2106,8 +2189,18 @@
     border-top: 1px solid #242424;
   }
 
-  .tab-menu button.highlighted {
+  .tab-menu button.highlighted,
+  .context-menu button.highlighted {
     background: #262626;
+  }
+
+  .context-menu {
+    z-index: 6;
+  }
+
+  .context-menu-key {
+    font-size: 11px;
+    color: #6e6e6e;
   }
 
   .tab-menu-keys {
