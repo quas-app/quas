@@ -1366,3 +1366,37 @@ See how many columns and rows a terminal gets while resizing it, such as to give
 ### Verification
 
 [tests/manual/f37-terminal-size.md](../tests/manual/f37-terminal-size.md) has the steps.
+
+## F38. Changes in each repository
+
+### Goal
+
+See at a glance which repositories of a workspace have changes, and whether their branch is ahead of or behind its remote, while agents edit files and commit. The header's list of repositories (F3) now shows each one's state, updated as soon as something may have changed it.
+
+### Layout
+
+```
+retry
+api-server (retry) +2 ~3 -1 ?1 ↑2   admin-web (retry) ↓1   docs-site (retry) unpushed
+                   │  │  │  │  └ commits ahead of its upstream
+                   │  │  │  └ untracked files
+                   │  │  └ deleted files
+                   │  └ modified files, not staged
+                   └ staged files
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F38-1 | After each repository's name and branch in the header, the selected workspace shows its counts of staged (`+`, deletions aside), modified (`~`, conflicts included, deletions aside), deleted (`-`, staged or not) and untracked (`?`) files, and the commits its branch is ahead of (`↑`) and behind (`↓`) its upstream, each only when not zero. A branch without upstream shows `unpushed`. A clean repository level with its upstream shows nothing more. Hovering shows the same in words. |
+| F38-2 | The state is read again shortly after an agent of the workspace uses a tool or ends its turn (F4 events), after a command ends in one of its terminals (F24's integration), when the workspace is selected, when the window comes back to the front, and every 30 seconds while it is selected. Reads asked within 0.3 seconds of each other are one read. |
+| F38-3 | Reading never takes git's index lock (`git --no-optional-locks status`), so it cannot make an agent's or the user's git command fail. Only the selected workspace is read. |
+
+### Out of scope
+
+The state in the sidebar, diffs ([backlog](backlog.md)), and watching files for changes nothing reports.
+
+### Verification
+
+`cargo test --workspace` checks reading the state. [tests/manual/f38-repository-changes.md](../tests/manual/f38-repository-changes.md) has the steps for the app.
