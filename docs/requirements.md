@@ -1283,3 +1283,40 @@ Claude Code's extended keyboard reporting, and other agents' ways of starting a 
 ### Verification
 
 `src/lib/keys.test.ts` checks which keys count as `⇧↵`. [tests/manual/f34-new-line.md](../tests/manual/f34-new-line.md) has the steps for the app.
+
+## F35. Terminals in a repository
+
+### Goal
+
+Most terminals are for one repository: its git, its build, its tests, its server. They opened in the workspace's directory, so each began with a `cd` and was renamed by hand after its repository. The new tab menu now opens a terminal in each repository directly, named after it, while a terminal in the workspace's directory, for work across repositories and tools such as testbed, stays one step away.
+
+### Layout
+
+```
+ ⌘T
++------------------------------------+
+| 1  matrix                 terminal |  <- a terminal in each repository's
+| 2  release                terminal |     worktree, the most used, first
+| ---------------------------------- |
+| 3  Workspace              terminal |  <- in the workspace's directory
+| 4  Claude Code               agent |
+| Move ↑↓ Open ↵ Close esc           |
++------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F35-1 | The new tab menu (F16) lists a terminal in each of the workspace's repositories first, in their order, then a terminal in the workspace's directory, then each agent, with a divider after the repositories' terminals and the first item highlighted. Each item shows where it opens, then what it is, dim: `terminal` or `agent`. Digits pick them as before. |
+| F35-2 | A repository's terminal starts its shell in that repository's worktree and is titled after the repository, numbered when another tab has the same title (F8): `matrix`, `matrix 2`. |
+| F35-3 | The tab bar's context menu (F29-4) lists the same: New Terminal in each repository, New Workspace Terminal, and New for each agent. |
+| F35-4 | A repository's terminal comes back after a restart titled after its repository, and in the directory its shell was in (F24-2). Agents still start in the workspace's directory, seeing every repository. |
+
+### Out of scope
+
+Agents started in one repository, and remembering which kind of tab was opened last to highlight it.
+
+### Verification
+
+[tests/manual/f35-repository-terminals.md](../tests/manual/f35-repository-terminals.md) has the steps.
