@@ -898,7 +898,13 @@
       const tab = pane.entry === selected ? state?.tabs.find((candidate) => candidate.id === id) : undefined;
       const visible = !!tab && state?.shown[tab.group] === id;
       const host = tab ? hosts[tab.group] : undefined;
-      if (visible && host && pane.element.parentElement !== host) host.append(pane.element);
+      if (visible && host && pane.element.parentElement !== host) {
+        // WebKit drops the focus of a moved element without a blur event, so
+        // its terminal would keep showing a focused cursor beside the one
+        // that has the focus: let it go first (F20-7).
+        if (pane.element.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+        host.append(pane.element);
+      }
       pane.element.hidden = !visible;
     }
     const active = state?.active;
