@@ -583,9 +583,17 @@ fn tab_command(
     command
 }
 
+/// What is kept of the window across restarts (F42).
+const WINDOW_STATE: tauri_plugin_window_state::StateFlags = tauri_plugin_window_state::StateFlags::SIZE
+    .union(tauri_plugin_window_state::StateFlags::POSITION)
+    .union(tauri_plugin_window_state::StateFlags::MAXIMIZED)
+    .union(tauri_plugin_window_state::StateFlags::FULLSCREEN);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // The window comes back where it was, as big as it was (F42).
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
         .manage(Terminals::default())
         .menu(menu::build)
         .manage(Quit::default())
@@ -597,6 +605,12 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
+            // Kept as it changes, not only when Quas quits, which a restart
+            // by tauri dev never lets it do (F42-1).
+            if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                use tauri_plugin_window_state::AppHandleExt;
+                let _ = window.app_handle().save_window_state(WINDOW_STATE);
+            }
             // Closing the window quits Quas, so it asks as Quit does.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && !window.app_handle().state::<Quit>().confirmed.load(Ordering::SeqCst)
