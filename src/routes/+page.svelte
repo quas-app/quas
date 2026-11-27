@@ -29,6 +29,7 @@
     remember,
     removeTab,
     renameTab,
+    nameProblem,
     tabLabel,
     type Group,
     type Tab,
@@ -594,7 +595,17 @@
 
   // Renaming a tab (F18): the input replacing its title, and what it holds.
   // While it is open, keys go to it.
-  let renaming = $state<{ id: number; value: string } | null>(null);
+  /** The tab being renamed, what is typed, and why it cannot be its name (F36-2). */
+  let renaming = $state<{ id: number; value: string; problem?: string; at?: { left: number; top: number } } | null>(null);
+
+  /** Checks the typed name as it changes, placing the problem under the input. */
+  function onRenameInput(event: Event) {
+    if (!renaming || !currentTabs) return;
+    const input = event.currentTarget as HTMLInputElement;
+    const place = input.getBoundingClientRect();
+    renaming.at = { left: place.left, top: place.bottom + 4 };
+    renaming.problem = nameProblem(currentTabs, renaming.id, renaming.value);
+  }
 
   /** Opens the rename input on the tab, making it active. */
   function startRename(id: number) {
@@ -609,6 +620,11 @@
   /** Sets the typed name, or with `keep` false the old one stays; focus returns to the terminal. */
   function finishRename(keep: boolean) {
     if (!renaming) return;
+    // Checked again now: the tab with that name may have closed since.
+    if (currentTabs) renaming.problem = nameProblem(currentTabs, renaming.id, renaming.value);
+    // A taken name keeps the input open with its problem shown; an empty
+    // one is not set, and the tab keeps its name (F18-2).
+    if (keep && renaming.problem) return;
     const { id, value } = renaming;
     renaming = null;
     if (keep && currentTabs) renameTab(currentTabs, id, value);
@@ -619,7 +635,8 @@
     if (event.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      finishRename(true);
+      // ↵ on an empty name does nothing; esc or leaving keeps the old one.
+      if (renaming?.value.trim()) finishRename(true);
     } else if (event.key === "Escape") {
       event.preventDefault();
       finishRename(false);
@@ -1401,7 +1418,10 @@
                       bind:value={renaming.value}
                       use:selectAll
                       onkeydown={onRenameKey}
-                      onblur={() => finishRename(true)}
+                      oninput={onRenameInput}
+                      onblur={() => finishRename(!renaming?.problem)}
+                      class:invalid={renaming.problem}
+                      aria-invalid={renaming.problem ? "true" : undefined}
                       size={Math.max(renaming.value.length, 8)}
                       autocomplete="off"
                       spellcheck="false"
@@ -1462,6 +1482,12 @@
       </footer>
     {/if}
   </main>
+  {#if renaming?.problem && renaming.at}
+    <!-- Under the rename input, which the tab bar would clip (F36-2). -->
+    <p class="rename-problem" role="alert" style:left="{renaming.at.left}px" style:top="{renaming.at.top}px">
+      {renaming.problem}
+    </p>
+  {/if}
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
       {#each tabKinds as kind, index (kind.repo ? `repo:${kind.label}` : (kind.agent?.id ?? "terminal"))}
@@ -1938,6 +1964,23 @@
   .tab button:hover {
     background: transparent;
     color: #e6e6e6;
+  }
+
+  .rename.invalid {
+    border-color: #c25a5a;
+  }
+
+  .rename-problem {
+    position: fixed;
+    z-index: 5;
+    margin: 0;
+    padding: 4px 8px;
+    border: 1px solid #5a2f2f;
+    border-radius: 5px;
+    background: #241818;
+    color: #e8a0a0;
+    font-size: 11px;
+    pointer-events: none;
   }
 
   .rename {

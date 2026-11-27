@@ -69,21 +69,25 @@ export function tabLabel(tab: Tab): string {
 }
 
 /**
- * `base` when no open tab has that title, else `base` with the smallest
- * number no open tab uses: "Terminal", "Terminal 2", ... Closed tabs free
- * their numbers, and so do renamed ones (F18).
+ * `wanted` when no label in `taken` is the same, else `wanted` with the
+ * smallest number from 2 that makes it different: "server", "server 2", ...
+ * Tab labels stay unique within a workspace (F36).
+ */
+export function uniqueLabel(wanted: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(wanted)) return wanted;
+  let number = 2;
+  while (used.has(`${wanted} ${number}`)) number++;
+  return `${wanted} ${number}`;
+}
+
+/**
+ * The automatic title for a tab running `base`, among `tabs`: `base`, or
+ * `base` numbered when another tab shows that label, its name or its title
+ * (F8, F36). Closed tabs free their numbers, and so do renamed ones (F18).
  */
 export function tabTitle(base: string, tabs: Tab[]): string {
-  const used = new Set(
-    tabs
-      .filter((tab) => tab.name === undefined)
-      .map((tab) =>
-        tab.title === base ? 1 : tab.title.startsWith(`${base} `) ? Number(tab.title.slice(base.length + 1)) : 0,
-      ),
-  );
-  let number = 1;
-  while (used.has(number)) number++;
-  return number === 1 ? base : `${base} ${number}`;
+  return uniqueLabel(base, tabs.map(tabLabel));
 }
 
 /** Marks the tab as the most recently used one. */
@@ -188,24 +192,26 @@ export function cycleTarget(state: Tabs, step: number): number | null {
   return order[(index + step + order.length) % order.length].id;
 }
 
+/** Why tab `id` cannot be named `name`, trimmed: one another tab of the workspace shows (F36-2). */
+export function nameProblem(state: Tabs, id: number, name: string): string | undefined {
+  const trimmed = name.trim();
+  if (trimmed !== "" && state.tabs.some((other) => other.id !== id && tabLabel(other) === trimmed)) {
+    return `Another tab is named ${trimmed}`;
+  }
+  return undefined;
+}
+
 /**
- * Names the tab `name`, trimmed (F18). An empty name brings back its
- * automatic title, numbered again among the other tabs. Returns whether the
- * tab exists.
+ * Names the tab `name`, trimmed (F18). An empty name, or one another tab
+ * shows (nameProblem), changes nothing. Returns whether the tab was renamed.
  */
 export function renameTab(state: Tabs, id: number, name: string): boolean {
   const tab = state.tabs.find((candidate) => candidate.id === id);
-  if (!tab) return false;
+  if (!tab || name.trim() === "" || nameProblem(state, id, name)) return false;
   const trimmed = name.trim();
-  if (trimmed) {
-    // Confirming the automatic title unchanged keeps it automatic, so its
-    // number stays taken.
-    if (tab.name === undefined && trimmed === tab.title) return true;
-    tab.name = trimmed;
-    return true;
-  }
-  delete tab.name;
-  tab.title = tabTitle(tab.base, state.tabs.filter((other) => other.id !== id));
+  // Confirming the automatic title unchanged keeps it automatic.
+  if (tab.name === undefined && trimmed === tab.title) return true;
+  tab.name = trimmed;
   return true;
 }
 
@@ -285,6 +291,14 @@ export function arrangeKept(state: Tabs, ids: number[], kept: KeptTabs) {
   });
   // Keep the order the tabs were kept in, left group first.
   state.tabs.sort((a, b) => a.group - b.group || ids.indexOf(a.id) - ids.indexOf(b.id));
+  // Names kept before labels had to be unique may clash: later tabs get
+  // a number (F36).
+  const seen: string[] = [];
+  for (const tab of state.tabs) {
+    if (tab.name !== undefined) tab.name = uniqueLabel(tab.name, seen);
+    else tab.title = uniqueLabel(tab.base, seen);
+    seen.push(tabLabel(tab));
+  }
   const id = (index: number | null) => (index === null ? undefined : ids[index]);
   const inGroup = (group: Group, candidate: number | undefined) =>
     candidate !== undefined && byId.get(candidate)?.group === group ? candidate : undefined;

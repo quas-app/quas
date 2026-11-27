@@ -3,6 +3,7 @@ import {
   activate,
   addTab,
   arrangeKept,
+  nameProblem,
   changedFontSize,
   keepTabs,
   readKeptTabs,
@@ -44,6 +45,40 @@ describe("titles (F8)", () => {
   });
 });
 
+describe("unique labels within a workspace (F36)", () => {
+  it("refuses a name another tab shows, leaving the tab as it was", () => {
+    const state = three();
+    renameTab(state, 2, "server");
+    expect(nameProblem(state, 3, " server ")).toBe("Another tab is named server");
+    expect(renameTab(state, 3, "server")).toBe(false);
+    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "server", "Terminal 2"]);
+    expect(nameProblem(state, 1, "Terminal 2")).toBeDefined();
+    expect(nameProblem(state, 2, "server")).toBeUndefined();
+  });
+
+  it("leaves the name as it was for an empty one, which is no problem to show", () => {
+    const state = three();
+    expect(nameProblem(state, 3, "   ")).toBeUndefined();
+    expect(renameTab(state, 3, "")).toBe(false);
+    expect(tabLabel(state.tabs[2])).toBe("Terminal 2");
+  });
+
+  it("numbers an automatic title another tab's name has taken", () => {
+    const state = emptyTabs();
+    addTab(state, 1, "Terminal");
+    renameTab(state, 1, "matrix");
+    addTab(state, 2, "matrix");
+    expect(state.tabs.map(tabLabel)).toEqual(["matrix", "matrix 2"]);
+  });
+
+  it("keeps a tab's own name when it is set again", () => {
+    const state = three();
+    renameTab(state, 3, "logs");
+    renameTab(state, 3, "logs");
+    expect(tabLabel(state.tabs[2])).toBe("logs");
+  });
+});
+
 describe("renaming (F18)", () => {
   it("shows a trimmed name instead of the title", () => {
     const state = three();
@@ -58,13 +93,6 @@ describe("renaming (F18)", () => {
     expect(tabLabel(state.tabs[3])).toBe("Terminal 2");
   });
 
-  it("brings back an automatic title, numbered again, for an empty name", () => {
-    const state = three();
-    renameTab(state, 3, "dev server");
-    addTab(state, 4, "Terminal");
-    renameTab(state, 3, "   ");
-    expect(state.tabs.map(tabLabel)).toEqual(["Claude Code", "Terminal", "Terminal 3", "Terminal 2"]);
-  });
 
   it("keeps the name when the tab moves between groups", () => {
     const state = three();
@@ -309,6 +337,17 @@ describe("keeping tabs across restarts (F20)", () => {
     expect(readKeptTabs(null)).toBeNull();
     expect(readKeptTabs({ tabs: [] })).toBeNull();
     expect(readKeptTabs({ tabs: [{ group: 0 }] })).toBeNull();
+  });
+
+  it("numbers clashing labels kept before they had to be unique (F36)", () => {
+    const kept = readKeptTabs({
+      tabs: [
+        { base: "Terminal", group: 0, name: "server" },
+        { base: "Terminal", group: 0, name: "server" },
+        { base: "server", group: 0 },
+      ],
+    })!;
+    expect(restore(kept).tabs.map(tabLabel)).toEqual(["server", "server 2", "server 3"]);
   });
 
   it("repairs odd kept states: no left group, positions out of range", () => {
