@@ -1348,3 +1348,21 @@ Two tabs of one workspace could show the same name: two tabs renamed `server` (F
 ### Verification
 
 `src/lib/tabs.test.ts` checks the names. [tests/manual/f36-unique-tab-names.md](../tests/manual/f36-unique-tab-names.md) has the steps for the app.
+
+## F37. A terminal's size while it changes
+
+### Goal
+
+See how many columns and rows a terminal gets while resizing it, such as to give a program the 80 or 120 columns it wants, as terminal apps show it.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F37-1 | Whenever a terminal's columns or rows change, by dragging an edge (F14, F27), a key, zooming (F28), its font size (F31) or the window, `<columns> × <rows>`, such as `120 × 40`, shows in the middle of it, over its text. |
+| F37-2 | It follows each change and fades 0.8 seconds after the last one. It does not show when a terminal first opens, nor for a terminal whose size does not change. |
+| F37-3 | It never takes the pointer or the keyboard: clicks and typing reach the terminal as before. |
+
+### Verification
+
+[tests/manual/f37-terminal-size.md](../tests/manual/f37-terminal-size.md) has the steps.
