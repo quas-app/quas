@@ -1181,10 +1181,11 @@ Hand an agent a screenshot, or a shell a file, by dragging it from Finder or the
 | F30-1 | Dropping files on a terminal, of an agent tab or a terminal tab, makes its tab active and types their paths into it, as a paste: each path whole, with a backslash before spaces and other characters a shell would read, separated by spaces and followed by one. Nothing is sent: `↵` stays the user's. |
 | F30-2 | While files are dragged over a terminal, it is outlined, and the outline follows the pointer from one terminal to another. Dropping anywhere else, or leaving the window, does nothing. |
 | F30-3 | Any file or directory can be dropped, several at once, in the order the system gives them. |
+| F30-4 | A file dropped from where the system lets only the app it was dropped on read it, such as a screenshot dragged from its thumbnail, which stays in the system's `TemporaryItems` folder until it is saved, is copied by Quas, keeping its name, into a folder of its own under the user's temporary folder (`$TMPDIR/quas-drops/`), and the copy's path is typed instead, so the tab's programs, such as Claude Code, can read it. Other files and directories are typed as they are, and so is a file Quas cannot copy. |
 
 ### Out of scope
 
-Copying dropped files anywhere, dropping text or images that are not files, such as from a browser, and dropping on the sidebar. Pasting a copied image with `⌃V` is Claude Code's own and reaches it as any key does.
+Copying dropped files from anywhere but the system's `TemporaryItems` (F30-4), dropping text or images that are not files, such as from a browser, and dropping on the sidebar. Pasting a copied image with `⌃V` is Claude Code's own and reaches it as any key does.
 
 ### Verification
 
