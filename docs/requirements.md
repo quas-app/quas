@@ -1454,3 +1454,22 @@ Opening a tab's menu (F29-1) or the tab bar's (F29-4) from the keyboard: their i
 ### Verification
 
 [tests/manual/f40-keyboard-context-menus.md](../tests/manual/f40-keyboard-context-menus.md) has the steps for the app.
+
+## F41. Keeping the selected workspace across restarts
+
+### Goal
+
+Quitting Quas, or a restart while developing it, should come back to the workspace one was in, not the first one, with its tabs as F20 brings them back.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F41-1 | Quas keeps which workspace is selected whenever the selection changes. When it starts, or the page reloads, it selects that workspace instead of the first one, and its tabs come back (F20-2). |
+| F41-2 | Only that workspace's tabs come back at start; the first workspace is not started on the way (F20-4). |
+| F41-3 | If the kept workspace no longer exists, the first workspace is selected, as before. |
+| F41-4 | The selection is kept as a preference of the window, in the webview's storage, by the workspace's directory, as tabs are (F20-5). |
+
+### Verification
+
+[tests/manual/f41-keep-selected-workspace.md](../tests/manual/f41-keep-selected-workspace.md) has the steps for the app.
