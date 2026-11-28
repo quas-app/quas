@@ -322,7 +322,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 
 ### Out of scope
 
-Renaming or reordering tabs, split panes, keeping tabs across app restarts, choosing what a workspace starts with (see the [backlog](backlog.md)).
+Renaming or reordering tabs (since [F18](#f18-renaming-tabs) and [F45](#f45-moving-tabs-with-keys)), split panes, keeping tabs across app restarts, choosing what a workspace starts with (see the [backlog](backlog.md)).
 
 ### Verification
 
@@ -717,7 +717,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 | ID | Criterion |
 |---|---|
 | F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. |
-| F17-2 | `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
+| F17-2 | _Since [F45](#f45-moving-tabs-with-keys), the keys move the tab one place, crossing to the other group only from its end._ `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
 | F17-4 | `⇧⌘[` `⇧⌘]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
 | F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before (the dots are not shown since [F25](#f25-no-agent-status-shown)), for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
@@ -789,7 +789,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 
 | ID | Criterion |
 |---|---|
-| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⇧⌘[ ]` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌘/`. |
+| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⇧⌘[ ]` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs (since [F45](#f45-moving-tabs-with-keys) `Move ⇧⌘← →`); the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌘/`. |
 | F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit scroll sideways, as the tab bars do, without a scroll bar. |
 | F19-3 | `⌘/`, or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
 | F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
@@ -1569,3 +1569,40 @@ Read back through a terminal's or Claude Code's earlier output without reaching 
 
 [tests/manual/f44-keyboard-scrolling.md](../tests/manual/f44-keyboard-scrolling.md) has the steps.
 
+## F45. Moving tabs with keys
+
+### Goal
+
+Put tabs in the order wanted, without closing and opening them again. The keys that moved a tab to the other group (F17-2) move it one place at a time instead, and cross to the other group at the end of its own, so one pair of keys does both.
+
+```
+left group [A B C], A active, ⇧⌘→ pressed four times:
+
+ [B A C]
+ [B C A]
+ [B C] | [A]        from the end of the left group into the right group
+ [B C] | [A]        the end of the right group: nothing
+
+one group [A B C], A active, ⇧⌘←:
+
+ [A] | [B C]        A stays, the others go right; ⇧⌘→ puts them back
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F45-1 | `⇧⌘→` moves the active tab one place right in its group, and `⇧⌘←` one place left. The tab stays active and shown, keeps running, and keeps its name and input source. |
+| F45-2 | From the last place of the left group, `⇧⌘→` moves the tab into the right group, which appears if there is none, as its first tab; from the first place of the right group, `⇧⌘←` moves it into the left group as its last, as F17-2 moved it. The group it leaves shows its most recently used other tab, and disappears when empty. |
+| F45-6 | With a single group, `⇧⌘←` on its first tab splits the other way: the tab stays alone in the left group, active, and the other tabs move, in their order, into a new right group, which shows the most recently used of them and starts half and half (F27-4). `⇧⌘→` then puts them back as one group in the order they had (F45-2). |
+| F45-3 | With two groups, `⇧⌘←` on the first tab of the left group and `⇧⌘→` on the last tab of the right group do nothing, and so does either key with a single tab. |
+| F45-4 | The keys work with any input source and never reach the terminal. The new order is kept across restarts (F20). |
+| F45-5 | With two or more tabs, the key bar (F19) lists `Move ⇧⌘← →` in place of `To right ⇧⌘→` and `To left ⇧⌘←`. The tab's context menu keeps `Move to Right` and `Move to Left`, which move it to the other group at once (F29). |
+
+### Out of scope
+
+Dragging tabs, in a tab bar or onto the other group.
+
+### Verification
+
+`src/lib/tabs.test.ts` checks the moves. [tests/manual/f45-move-tabs.md](../tests/manual/f45-move-tabs.md) has the steps.

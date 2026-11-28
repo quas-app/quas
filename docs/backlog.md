@@ -4,7 +4,7 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 ## Tab groups
 
-- **Reorder tabs within a group.** Tabs stay in the order they were opened ([F7](requirements.md#f7-tabs)), and moving between groups puts a tab where the groups meet ([F17](requirements.md#f17-tab-groups)). Move the active tab one place left or right within its group with keys, such as `⌃⇧⌘←` `⌃⇧⌘→` (to be checked against the keys taken), and by dragging a tab in the tab bar; dragging onto the other group could move it there at that place. Show the keys in the key bar ([F19](requirements.md#f19-key-bar)) and the tab's context menu ([F29](requirements.md#f29-context-menus)), and keep the order across restarts, as [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps it already.
+- **Drag tabs.** Tabs move one place at a time with `⇧⌘←` `⇧⌘→` ([F45](requirements.md#f45-moving-tabs-with-keys)). Drag a tab in the tab bar to put it at another place, and onto the other group to move it there at that place, keeping the order across restarts, as [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps it already.
 
 ## Starting workspaces
 

@@ -10,7 +10,7 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Clau
 
 1. With `Terminal 2` active, press `⌘⇧→`.
 2. Press `⌘⇧←`.
-3. Press `⌘⇧→` again, then press `⇧⌘[` twice to select `Claude Code` and press `⌘⇧→`.
+3. Press `⌘⇧→` again, then press `⇧⌘[` twice to select `Claude Code` and press `⌘⇧→` twice: once to pass `Terminal` (F45), once into the right group.
 
 Expected:
 
