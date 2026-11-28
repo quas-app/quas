@@ -373,6 +373,47 @@ fn quit_restarting(app: AppHandle) {
     app.exit(0);
 }
 
+/// Puts the window where it was left (F42-2): its kept position, size and
+/// full screen, then, when it was zoomed, filling the screen at once rather
+/// than by the system's animated zoom (F42-4).
+fn restore_place(window: &tauri::WebviewWindow) {
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
+    let _ = window.restore_state(WINDOW_STATE.difference(StateFlags::MAXIMIZED));
+    let app = window.app_handle();
+    let Ok(dir) = app.path().app_config_dir() else { return };
+    let kept = std::fs::read(dir.join(app.filename())).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let zoomed = kept.and_then(|kept| kept.get(window.label())?.get("maximized")?.as_bool()).unwrap_or(false);
+    if zoomed {
+        fills_screen(window);
+    }
+}
+
+/// Makes the window fill its screen but the menu bar and Dock, as zooming
+/// does, without animating.
+#[cfg(target_os = "macos")]
+fn fills_screen(window: &tauri::WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSRect;
+    let Ok(ns_window) = window.ns_window() else { return };
+    let ns_window = ns_window as *mut AnyObject;
+    // SAFETY: the window's NSWindow, alive as long as the window, on the main
+    // thread during setup; screen may be nil, checked before use.
+    unsafe {
+        let screen: *mut AnyObject = msg_send![ns_window, screen];
+        if screen.is_null() {
+            return;
+        }
+        let frame: NSRect = msg_send![screen, visibleFrame];
+        let _: () = msg_send![ns_window, setFrame: frame, display: true];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fills_screen(window: &tauri::WebviewWindow) {
+    let _ = window.maximize();
+}
+
 /// Shows and hides the window without the system growing it into place
 /// or shrinking it away (F42-4).
 #[cfg(target_os = "macos")]
@@ -729,7 +770,11 @@ const WINDOW_STATE: tauri_plugin_window_state::StateFlags = tauri_plugin_window_
 pub fn run() {
     tauri::Builder::default()
         // The window comes back where it was, as big as it was (F42).
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).build())
+        .plugin(
+            // The window's place is restored in setup, not as the window is
+            // made: zooming it as the plugin does is animated (F42-4).
+            tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).skip_initial_state("main").build(),
+        )
         .manage(Terminals::default())
         .menu(menu::build)
         .manage(Quit::default())
@@ -778,6 +823,7 @@ pub fn run() {
                 let _ = window.set_title(&dev::title(&app.package_info().name));
                 // Made hidden, so it shows only now, at its kept place and
                 // size, without the system's animation (F42-4).
+                restore_place(window);
                 appears_at_once(window);
                 let _ = window.show();
             }
