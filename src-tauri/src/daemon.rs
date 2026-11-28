@@ -33,7 +33,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -285,6 +285,9 @@ pub fn run(path: &Path, limits: Limits) -> io::Result<()> {
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    // Which file is this quasd's, to remove it as it ends unless another
+    // quasd made the path its own since.
+    let ours = std::fs::metadata(path)?.ino();
     let daemon = Arc::new(Daemon::default());
     let hooks = hooks_path(path);
     let _ = std::fs::remove_file(&hooks);
@@ -306,9 +309,8 @@ pub fn run(path: &Path, limits: Limits) -> io::Result<()> {
         }
     });
     daemon.supervise(limits);
-    // Another quasd may have taken the path since; it is only ours to remove
-    // while nothing answers there.
-    if UnixStream::connect(path).is_err() {
+    // Our own listener still answers there, so the file says whose it is.
+    if std::fs::metadata(path).is_ok_and(|metadata| metadata.ino() == ours) {
         let _ = std::fs::remove_file(path);
         let _ = std::fs::remove_file(&hooks);
     }
@@ -1025,6 +1027,15 @@ mod tests {
         thread::sleep(Duration::from_millis(200));
         let mut again = quasd.app();
         assert_eq!(next_hook(&mut again), r#"{"terminal":"a","event":"Stop","session":"s2"}"#);
+    }
+
+    #[test]
+    fn quasd_ending_removes_its_sockets() {
+        let quasd = Quasd::start("removes");
+        drop(quasd.app());
+        assert!(quasd.returned_within(Duration::from_secs(3)));
+        assert!(!quasd.path.exists(), "its socket is left behind");
+        assert!(!hooks_path(&quasd.path).exists(), "its hook socket is left behind");
     }
 
     #[test]
