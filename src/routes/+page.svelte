@@ -26,6 +26,8 @@
     focusedGroup as groupWithFocus,
     moveActive,
     moveActiveToGroup,
+    placeTab,
+    splitOff,
     remember,
     removeTab,
     renameTab,
@@ -1312,6 +1314,92 @@
     show();
   }
 
+  // Carrying a tab with the pointer (F46): where it would go, as it moves.
+  type TabDrop =
+    | { kind: "place"; group: Group; index: number; before: number | null }
+    | { kind: "split"; side: Group }
+    | { kind: "join"; group: Group };
+  let carried = $state<{ id: number; drop: TabDrop | null } | null>(null);
+
+  /** Starts carrying the tab once the pointer moves a few pixels; until then a press stays a click. */
+  function startTabDrag(event: PointerEvent, id: number) {
+    if (event.button !== 0 || (event.target as Element).closest(".close-tab, input")) return;
+    const start = { x: event.clientX, y: event.clientY };
+    const move = (moved: PointerEvent) => {
+      if (!carried) {
+        if (Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < 4) return;
+        carried = { id, drop: null };
+        document.body.classList.add("carrying");
+      }
+      carried.drop = tabDropAt(id, moved.clientX, moved.clientY);
+    };
+    const end = (dropping: boolean) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", drop);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      const was = carried;
+      carried = null;
+      document.body.classList.remove("carrying");
+      if (dropping && was?.drop) dropTab(was.id, was.drop);
+    };
+    const drop = () => end(true);
+    const cancel = () => end(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", drop);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
+  }
+
+  /** Where tab `id` would go, dropped at the point, or null where nothing would move (F46). */
+  function tabDropAt(id: number, x: number, y: number): TabDrop | null {
+    const state = tabsByEntry[selected];
+    const tab = state?.tabs.find((candidate) => candidate.id === id);
+    const under = document.elementFromPoint(x, y);
+    if (!state || !tab || !under) return null;
+    const bar = under.closest<HTMLElement>(".tabbar[data-group]");
+    if (bar) {
+      const group = Number(bar.dataset.group) as Group;
+      const own = state.tabs.filter((candidate) => candidate.group === group);
+      const others = own.filter((candidate) => candidate !== tab);
+      const over = under.closest<HTMLElement>(".tab[data-tab]");
+      let index = others.length;
+      if (over) {
+        const target = others.find((candidate) => candidate.id === Number(over.dataset.tab));
+        if (!target) return null;
+        // It takes the tab's place, which moves toward where it came from.
+        index = others.indexOf(target) + (tab.group === group && own.indexOf(tab) < own.indexOf(target) ? 1 : 0);
+      }
+      if (tab.group === group && own.indexOf(tab) === index) return null;
+      return { kind: "place", group, index, before: others[index]?.id ?? null };
+    }
+    const area = under.closest<HTMLElement>(".terminals[data-group]");
+    if (!area) return null;
+    if (!state.tabs.some((candidate) => candidate.group === 1)) {
+      if (state.tabs.length < 2) return null;
+      const rect = area.getBoundingClientRect();
+      return { kind: "split", side: x < rect.left + rect.width / 2 ? 0 : 1 };
+    }
+    const group = Number(area.dataset.group) as Group;
+    return group === tab.group ? null : { kind: "join", group };
+  }
+
+  function dropTab(id: number, drop: TabDrop) {
+    return moveWith((state) =>
+      drop.kind === "split"
+        ? splitOff(state, id, drop.side)
+        : placeTab(state, id, drop.group, drop.kind === "join" ? Infinity : drop.index),
+    );
+  }
+
+  /** The part of a group's terminals a carried tab would go to, as left and width in percent. */
+  function dropZone(group: Group): { left: number; width: number } | null {
+    const drop = carried?.drop;
+    if (drop?.kind === "split" && group === 0) return { left: drop.side === 0 ? 0 : 50, width: 50 };
+    if (drop?.kind === "join" && drop.group === group) return { left: 0, width: 100 };
+    return null;
+  }
+
   /** Shows the tab; `used` false leaves the recent order alone, for ⌃Tab. */
   function activateTab(id: number, used = true) {
     const state = tabsByEntry[selected];
@@ -1781,14 +1869,21 @@
               role="tablist"
               tabindex="-1"
               aria-label="Tabs{group === 1 ? ' on the right' : ''}"
+              data-group={group}
               oncontextmenu={(event) => tabBarContextMenu(event, group)}
             >
-              {#each tabs as tab (tab.id)}
+              {#each tabs as tab, place (tab.id)}
+                {@const drop = carried?.drop?.kind === "place" && carried.drop.group === group ? carried.drop : null}
                 <div
                   class="tab"
                   class:shown={tab.id === currentTabs?.shown[group]}
                   class:active={tab.id === currentTabs?.active}
+                  class:carried={tab.id === carried?.id}
+                  class:drop-before={drop?.before === tab.id}
+                  class:drop-after={drop && drop.before === null && place === tabs.length - 1}
+                  data-tab={tab.id}
                   role="presentation"
+                  onpointerdown={(event) => startTabDrag(event, tab.id)}
                   oncontextmenu={(event) => tabContextMenu(event, tab)}
                 >
                   {#if renaming?.id === tab.id}
@@ -1844,7 +1939,16 @@
               <p>Press <kbd>⌘T</kbd> to open a tab.</p>
             </div>
           {/if}
-          <div class="terminals" hidden={tabs.length === 0} bind:this={hosts[group]}></div>
+          <div class="terminals" hidden={tabs.length === 0} data-group={group} bind:this={hosts[group]}></div>
+          {#if dropZone(group)}
+            {@const zone = dropZone(group)!}
+            <div
+              class="drop-zone"
+              style:top="{hosts[group]?.offsetTop ?? 0}px"
+              style:left="{zone.left}%"
+              style:width="{zone.width}%"
+            ></div>
+          {/if}
         </section>
       {/each}
     </div>
@@ -2090,6 +2194,46 @@
     background: #8c8c8c;
   }
 
+  /* Carrying a tab (F46). */
+  :global(body.carrying),
+  :global(body.carrying *) {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+
+  .tab.carried {
+    opacity: 0.4;
+  }
+
+  /* Where a carried tab would go: a line before or after a tab. */
+  .tab.drop-before::before,
+  .tab.drop-after::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    width: 2px;
+    background: #8ab4f8;
+  }
+
+  .tab.drop-before::before {
+    left: -2px;
+  }
+
+  .tab.drop-after::after {
+    right: -2px;
+  }
+
+  .drop-zone {
+    position: absolute;
+    bottom: 0;
+    z-index: 3;
+    background: rgba(138, 180, 248, 0.12);
+    outline: 1px solid #8ab4f8;
+    outline-offset: -1px;
+    pointer-events: none;
+  }
+
   :global(body.resizing) {
     cursor: col-resize;
     user-select: none;
@@ -2223,6 +2367,7 @@
   }
 
   .group {
+    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
@@ -2264,6 +2409,7 @@
   }
 
   .tab {
+    position: relative;
     display: flex;
     align-items: center;
     /* Tabs keep their width; a narrow bar scrolls instead of squeezing them

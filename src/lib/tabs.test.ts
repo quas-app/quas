@@ -12,6 +12,8 @@ import {
   focusedGroup,
   moveActive,
   moveActiveToGroup,
+  placeTab,
+  splitOff,
   removeTab,
   renameTab,
   tabLabel,
@@ -469,3 +471,76 @@ describe("moving tabs with keys (F45)", () => {
     expect(state.active).toBe(1);
   });
 });
+
+describe("dragging tabs (F46)", () => {
+  it("puts a tab at a place in its group, making it active", () => {
+    const state = three();
+    expect(placeTab(state, 1, 0, 2)).toBe(true);
+    expect(groups(state)).toEqual([[2, 3, 1], []]);
+    expect(state.active).toBe(1);
+    expect(state.shown).toEqual([1, null]);
+    expect(placeTab(state, 1, 0, 1)).toBe(true);
+    expect(groups(state)).toEqual([[2, 1, 3], []]);
+  });
+
+  it("does nothing where the tab already is", () => {
+    const state = three();
+    activate(state, 1);
+    expect(placeTab(state, 3, 0, 2)).toBe(false);
+    expect(state.active).toBe(1);
+    expect(placeTab(state, 3, 0, 9)).toBe(false);
+  });
+
+  it("moves a tab into the other group at a place, dropping a group left empty", () => {
+    const state = three();
+    moveActiveToGroup(state, 1);
+    activate(state, 2);
+    moveActiveToGroup(state, 1);
+    // Left: 1. Right: 2, 3.
+    expect(placeTab(state, 3, 0, 0)).toBe(true);
+    expect(groups(state)).toEqual([[3, 1], [2]]);
+    expect(state.shown).toEqual([3, 2]);
+    expect(placeTab(state, 2, 0, 9)).toBe(true);
+    expect(groups(state)).toEqual([[3, 1, 2], []]);
+    expect(state.active).toBe(2);
+  });
+
+  it("makes a right group for a tab put there", () => {
+    const state = three();
+    activate(state, 2);
+    activate(state, 1);
+    expect(placeTab(state, 3, 1, 0)).toBe(true);
+    expect(groups(state)).toEqual([[1, 2], [3]]);
+    expect(state.shown).toEqual([1, 3]);
+    expect(state.active).toBe(3);
+  });
+
+  it("splits a single group with the tab alone on either side", () => {
+    const right = three();
+    activate(right, 1);
+    expect(splitOff(right, 2, 1)).toBe(true);
+    expect(groups(right)).toEqual([[1, 3], [2]]);
+    expect(right.active).toBe(2);
+    expect(right.shown).toEqual([1, 2]);
+
+    const left = three();
+    activate(left, 1);
+    expect(splitOff(left, 2, 0)).toBe(true);
+    expect(groups(left)).toEqual([[2], [1, 3]]);
+    expect(left.active).toBe(2);
+    // The right group shows the most recently used of the others.
+    expect(left.shown).toEqual([2, 1]);
+  });
+
+  it("splits nothing with two groups or a single tab", () => {
+    const state = three();
+    moveActiveToGroup(state, 1);
+    expect(splitOff(state, 1, 0)).toBe(false);
+    const single = emptyTabs();
+    addTab(single, 1, "Terminal");
+    expect(splitOff(single, 1, 1)).toBe(false);
+    expect(splitOff(single, 1, 0)).toBe(false);
+    expect(groups(single)).toEqual([[1], []]);
+  });
+});
+

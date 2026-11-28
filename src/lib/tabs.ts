@@ -203,9 +203,55 @@ export function moveActive(state: Tabs, step: number): boolean {
   const other: Group = step > 0 ? 1 : 0;
   if (other !== tab.group) return moveActiveToGroup(state, other);
   // The first tab of a single group stays alone on the left (F45-6).
-  if (step > 0 || state.tabs.some((candidate) => candidate.group === 1)) return false;
+  return step < 0 && splitOff(state, tab.id, 0);
+}
+
+/**
+ * Puts tab `id` at place `index` of `group`'s other tabs, last when past
+ * them, making the right group if needed, and makes it active (F46-2). The
+ * group it leaves shows its most recently used other tab, and disappears
+ * when empty. Returns whether it moved.
+ */
+export function placeTab(state: Tabs, id: number, group: Group, index: number): boolean {
+  const tab = state.tabs.find((candidate) => candidate.id === id);
+  if (!tab) return false;
+  const others = state.tabs.filter((candidate) => candidate.group === group && candidate !== tab);
+  const at = Math.max(0, Math.min(index, others.length));
+  const old = tab.group;
+  if (old === group && state.tabs.filter((candidate) => candidate.group === group).indexOf(tab) === at) return false;
+  state.tabs.splice(state.tabs.indexOf(tab), 1);
+  tab.group = group;
+  const before = others[at];
+  const firstRight = state.tabs.findIndex((candidate) => candidate.group === 1);
+  const place = before ? state.tabs.indexOf(before) : group === 0 && firstRight >= 0 ? firstRight : state.tabs.length;
+  state.tabs.splice(place, 0, tab);
+  state.active = id;
+  state.shown[group] = id;
+  if (old !== group) {
+    state.shown[old] =
+      state.recent.find((other) => other !== id && state.tabs.some((candidate) => candidate.id === other && candidate.group === old)) ?? null;
+  }
+  remember(state, id);
+  mergeEmptyGroup(state);
+  return true;
+}
+
+/**
+ * Splits a single group of two or more tabs: tab `id` goes alone into the
+ * right group (1), or stays alone in the left one (0) with the others moved
+ * right in their order, showing the most recently used of them (F45-6,
+ * F46-3). Returns whether it split.
+ */
+export function splitOff(state: Tabs, id: number, side: Group): boolean {
+  const tab = state.tabs.find((candidate) => candidate.id === id);
+  if (!tab || state.tabs.length < 2 || state.tabs.some((candidate) => candidate.group === 1)) return false;
+  if (side === 1) return placeTab(state, id, 1, 0);
+  state.tabs.splice(state.tabs.indexOf(tab), 1);
+  state.tabs.unshift(tab);
   for (const candidate of state.tabs) if (candidate !== tab) candidate.group = 1;
-  state.shown = [tab.id, state.recent.find((id) => id !== tab.id) ?? null];
+  state.active = id;
+  state.shown = [id, state.recent.find((other) => other !== id) ?? null];
+  remember(state, id);
   return true;
 }
 
