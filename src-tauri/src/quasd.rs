@@ -82,8 +82,6 @@ impl Quasd {
     }
 
     /// Ends every program, as Quas quits (F43-6).
-    // Quitting sends it once it asks first (F43-6); tests end with it.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn quit(&self) {
         if let Some(app) = self.0.app.lock().unwrap().as_mut() {
             daemon::trace(|| "the app quits: every program ends".into());

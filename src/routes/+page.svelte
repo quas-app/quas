@@ -646,7 +646,10 @@
     } catch (cause) {
       return showError(cause);
     }
-    await quit();
+    // A restart, not a quit: programs run on for the next Quas (F43, D1-3).
+    quitting = true;
+    await keepTerminals(true);
+    await invoke("quit_restarting");
   }
 
   /** A terminal's menu: the clipboard, then its tab (F29-3). */
@@ -1177,17 +1180,31 @@
       const workspace = entries.find((entry) => entry.key === pane.entry)?.name ?? "";
       terminals.set(pane.shell, { workspace, tab: tabLabel(tab), command: pane.handle.command() ?? "" });
     }
+    // Agents in the middle of a turn, which quitting ends (F43-6, F26-1).
+    const agents: Running[] = [];
+    for (const [id, pane] of panes) {
+      const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
+      if (!tab?.agent || !workingAgents.has(id)) continue;
+      const workspace = entries.find((entry) => entry.key === pane.entry)?.name ?? "";
+      agents.push({ workspace, tab: tabLabel(tab), command: "working on a prompt" });
+    }
     const jobs = await invoke<[number, string][]>("quit_jobs", { ids: [...terminals.keys()] }).catch(() => []);
-    if (jobs.length === 0) return quit();
+    if (jobs.length === 0 && agents.length === 0) return quit();
     // The line as typed, when the shell reported it, else the job's process.
     dialog = {
       kind: "quit",
-      running: jobs.map(([shell, command]) => {
-        const running = terminals.get(shell)!;
-        return { ...running, command: running.command || command };
-      }),
+      running: [
+        ...agents,
+        ...jobs.map(([shell, command]) => {
+          const running = terminals.get(shell)!;
+          return { ...running, command: running.command || command };
+        }),
+      ],
     };
   }
+
+  /** Agent tabs whose agent is in the middle of a turn, as its hooks report (F26-1). */
+  const workingAgents = new Set<number>();
 
   // Set once quitting is decided: programs ending then were ended by it,
   // and their tabs stay as they are kept (F20, F26).
@@ -1583,9 +1600,12 @@
       });
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
-    const stopListening = listen<{ terminal: number; session?: string | null }>("agent-status", ({ payload }) => {
+    const stopListening = listen<{ terminal: number; status: string; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
+      // Quitting asks while an agent is in the middle of a turn (F26-1).
+      if (payload.status === "working") workingAgents.add(id);
+      else workingAgents.delete(id);
       const tab = Object.values(tabsByEntry)
         .flatMap((state) => state.tabs)
         .find((tab) => tab.id === id);

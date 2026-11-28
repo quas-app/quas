@@ -10,6 +10,7 @@ mod process;
 mod pty;
 mod quasd;
 mod refresh_rate;
+mod system_quit;
 mod zsh;
 
 use std::collections::HashMap;
@@ -316,8 +317,15 @@ fn request_quit(app: &AppHandle) {
     let _ = app.emit("quit-requested", ());
 }
 
+/// Whether quitting was confirmed, so Quas may end now (F26, F43-7).
+fn quit_confirmed(app: &AppHandle) -> bool {
+    app.state::<Quit>().confirmed.load(Ordering::SeqCst)
+}
+
 fn quit_now(app: &AppHandle) {
     app.state::<Quit>().confirmed.store(true, Ordering::SeqCst);
+    // Quitting ends every program, quasd's included (F43-6).
+    app.state::<quasd::Quasd>().quit();
     app.exit(0);
 }
 
@@ -355,6 +363,14 @@ fn quit_cancel(app: AppHandle) {
 #[tauri::command]
 fn quit_confirm(app: AppHandle) {
     quit_now(&app);
+}
+
+/// Ends this Quas for another to show its tabs, as Run This as Quas does:
+/// unlike quitting, programs in quasd run on (F43, D1-3).
+#[tauri::command]
+fn quit_restarting(app: AppHandle) {
+    app.state::<Quit>().confirmed.store(true, Ordering::SeqCst);
+    app.exit(0);
 }
 
 /// Where terminal tabs' screens are kept (F23).
@@ -776,6 +792,7 @@ pub fn run() {
             clipboard_read,
             quit_cancel,
             quit_confirm,
+            quit_restarting,
             workspaces_list,
             agents_list,
             input_source::input_source_current,
@@ -796,10 +813,12 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             match event {
-                tauri::RunEvent::ExitRequested { code: None, api, .. } if !app.state::<Quit>().confirmed.load(Ordering::SeqCst) => {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } if !quit_confirmed(app) => {
                     api.prevent_exit();
                     request_quit(app);
                 }
+                // The delegate is set by now: quitting from the Dock asks too (F43-7).
+                tauri::RunEvent::Ready => system_quit::install(app),
                 _ => {}
             }
         });
