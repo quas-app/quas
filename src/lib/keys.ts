@@ -66,6 +66,17 @@ export function lineScrollStep(event: KeyboardEvent): number {
   return 0;
 }
 
+/**
+ * How many pages `PageUp` or `PageDown` (`fn↑` `fn↓`), with or without `⇧`,
+ * scroll a terminal by: -1 up, 1 down, else 0 (F44-2).
+ */
+export function pageScrollStep(event: KeyboardEvent): number {
+  if (event.metaKey || event.ctrlKey || event.altKey) return 0;
+  if (event.code === "PageUp") return -1;
+  if (event.code === "PageDown") return 1;
+  return 0;
+}
+
 /** How much faster holding ⇧↑ or ⇧↓ gets: every this many milliseconds, a line more (F44-5). */
 const SPEED_UP_MS = 200;
 /** The most lines one key repeat scrolls (F44-5). */

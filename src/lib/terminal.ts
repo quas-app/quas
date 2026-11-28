@@ -1,4 +1,4 @@
-import { isShiftEnter, lineScrollStep, linesPerRepeat } from "$lib/keys";
+import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -216,6 +216,17 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
         // Held down, it speeds up from where the press began (F44-5).
         if (!event.repeat) scrollHeldSince = event.timeStamp;
         term.scrollLines(lines * linesPerRepeat(event.timeStamp - scrollHeldSince));
+      }
+      return false;
+    }
+    // PageUp PageDown scroll a page, as in Terminal.app, rather than reach a
+    // shell, where zsh in vi mode takes their escape for its command mode
+    // (F44-2); a program with a screen of its own gets them.
+    const pages = pageScrollStep(event);
+    if (pages && term.buffer.active.type === "normal") {
+      if (event.type === "keydown") {
+        event.preventDefault();
+        term.scrollPages(pages);
       }
       return false;
     }

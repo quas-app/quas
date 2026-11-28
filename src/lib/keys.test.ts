@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, linesPerRepeat, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, linesPerRepeat, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -154,5 +154,20 @@ describe("holding ⇧↑ or ⇧↓ (F44-5)", () => {
   it("scrolls at most 10 lines per repeat", () => {
     expect(linesPerRepeat(1800)).toBe(10);
     expect(linesPerRepeat(60_000)).toBe(10);
+  });
+});
+
+describe("scrolling a page (F44-2)", () => {
+  it("is PageUp and PageDown, with or without ⇧", () => {
+    expect(pageScrollStep(press("PageUp", { key: "PageUp" }))).toBe(-1);
+    expect(pageScrollStep(press("PageDown", { key: "PageDown" }))).toBe(1);
+    expect(pageScrollStep(press("PageUp", { key: "PageUp", shiftKey: true }))).toBe(-1);
+  });
+
+  it("is not with ⌘, ⌥ or ⌃, nor another key", () => {
+    expect(pageScrollStep(press("PageUp", { key: "PageUp", metaKey: true }))).toBe(0);
+    expect(pageScrollStep(press("PageDown", { key: "PageDown", altKey: true }))).toBe(0);
+    expect(pageScrollStep(press("PageDown", { key: "PageDown", ctrlKey: true }))).toBe(0);
+    expect(pageScrollStep(press("Home", { key: "Home" }))).toBe(0);
   });
 });
