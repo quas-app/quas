@@ -1657,14 +1657,14 @@ Know when an agent in a tab not being looked at needs an answer or has finished 
 ```
  sidebar                                  tab bar
  quas                       ⌘1            ● Claude Code ×   ✓ Claude Code 2 ×   Terminal ×
-   ┃ Claude Code            now          a card per notification, its bar in its
-   ┃ ● Bash: npm test                     kind's color: amber, blue, gray once read
+   │ Claude Code            now │        a card per notification, tinted with its
+   │ ● Bash: npm test           │        kind's color while unread: amber, blue
                                           ● needs input, ✓ done: in the kind's color
-   ┃ Claude Code 2           3m          while unread, gray once read; what it is
-   ┃ ✓ Tests pass; the fix is in place.   about on up to two lines (F47-9)
+   │ Claude Code 2           3m │        while unread, gray once read; what it is
+   │ ✓ Tests pass; the fix is in place. about on up to two lines (F47-9)
  login                      ⌘2
-   ┃ Claude Code             12m  ×    <- read: dim, gray, × on pointing, until
-   ┃ ✓ Hello                                 removed
+   │ Claude Code             12m │    <- read: dim, gray, until removed with ⌫
+   │ ✓ Hello                    │       or its menu
  kryo-to-jackson            ⌘3
 
  Dock: Quas's icon shows the number of unread notifications
@@ -1677,13 +1677,15 @@ Know when an agent in a tab not being looked at needs an answer or has finished 
 |---|---|
 | F47-1 | An agent tab notifies when its agent needs input, on a permission request or a notification waiting for the user, and when it ends a turn, done or failed (F4's `PermissionRequest`, `Notification`, `Stop`, `StopFailure`). Starting, resuming or ending a session notifies nothing. The hook messages carry their event to the page for this; the hooks themselves are unchanged (F25-2). |
 | F47-2 | A tab keeps every notification it has not read, so none is missed, and of those read only its latest, so the list stays short: a new one is added, and once a tab's notifications are read, the older ones go. A tab is looked at while it is the active tab, with the keyboard focus, of the selected workspace and the window has the focus: shown in the other group (F17) is not enough. A notification for the tab being looked at is kept too, read at once (F47-4), so a turn that ends just as the tab is left is still listed. |
-| F47-3 | The sidebar lists each workspace's notifications under its entry, newest first, each a card set apart from the next by a gap, with a bar at its left in its kind's color: amber for needs input, blue for done, gray once read. Its first line has the tab's name, and at its end how long ago, as `now`, `3m`, `2h` or `4d`, kept up to date; below it, its kind's icon, `●` for needs input or `✓` for done, then what it is about (F47-9), on up to two lines beside the icon, or, for a notification kept without it, `Needs input` or `Done`. The workspace's entry itself shows no mark. |
+| F47-3 | The sidebar lists each workspace's notifications under its entry, newest first, each a card set apart from the next by a gap, tinted with its kind's color while unread: amber for needs input, blue for done. (A bar at its left showed the kind until F47-10.) Its first line has the tab's name, and at its end how long ago, as `now`, `3m`, `2h` or `4d`, kept up to date; below it, its kind's icon, `●` for needs input or `✓` for done, then what it is about (F47-9), on up to two lines beside the icon, or, for a notification kept without it, `Needs input` or `Done`. The workspace's entry itself shows no mark. |
 | F47-4 | A notification is unread until its tab is looked at: an unread one shows its icon in its kind's color, amber or blue, in the sidebar and before its tab's name in the tab bar, and its card is lighter, its tab's name bright; read, its card is dim with the icon gray, and the tab bar shows none. An agent that works again, such as after a permission is given, makes its tab's notification read. |
-| F47-5 | Clicking a notification, or `↵` on it, selects its workspace and tab and makes its notifications read. With the sidebar focused (`⇧⌘E`), `↑` and `↓` move through the workspaces and their notifications in the order shown, and `⌫` removes the highlighted notification; while one is highlighted, the hint under the list reads `Move ↑↓ Open ↵ Remove ⌫`. Pointing at a notification shows `×`, which removes it. A workspace's menu (F29-2) has Clear Notifications, with notifications to clear. |
+| F47-5 | Clicking a notification, or `↵` on it, selects its workspace and tab and makes its notifications read. With the sidebar focused (`⇧⌘E`), `↑` and `↓` move through the workspaces and their notifications in the order shown, and `⌫` removes the highlighted notification; while one is highlighted, the hint under the list reads `Move ↑↓ Open ↵ Remove ⌫`. Right-clicking a notification opens a menu with Open and Remove Notification. (Pointing at one showed `×` until F47-11.) A workspace's menu (F29-2) has Clear Notifications, with notifications to clear. |
 | F47-6 | Closing a tab removes its notifications, and removing a workspace removes its notifications. Notifications, read or not, are kept across restarts, for the tabs that come back (F20). |
 | F47-7 | Quas's Dock icon shows the number of unread notifications, and nothing when there are none. |
 | F47-8 | While Quas is not the active app, each new notification also shows in macOS's Notification Center, titled with the workspace and the tab and saying `Needs input` or `Done`. Clicking it brings Quas to the front with that workspace and tab selected, making it read. |
 | F47-9 | A notification says what it is about, in one line: for needs input, what the agent asks, such as `Claude needs your permission to use Bash`, or for a permission request the tool and what it would act on, such as `Bash: npm test`; for done, the first line of the agent's last answer. The line is the first that is not empty, cut to 120 characters with `…`. The sidebar shows it in the notification's card under its tab's name (F47-3), with the whole line on pointing; Notification Center shows it as the message, under `Needs input` or `Done`. Notifications kept from before have no line. |
+| F47-10 | A card has no bar at its left: the bar ran into the keyboard's frame (F47-5) and repeated what the icon and the tint already show. |
+| F47-11 | A card shows no `×`: its room kept the time short of the right edge, out of line with the keys of the workspaces above. Its time ends where their keys do. |
 
 ### Out of scope
 

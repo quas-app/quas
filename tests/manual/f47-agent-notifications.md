@@ -29,8 +29,8 @@ Expected:
 
 Expected:
 
-- In step 1 `quas` lists a card under its entry: a blue bar at its left, `Claude Code` and `now` on the first line, and under it `✓` in blue before the answer's first line. The tab bar shows `✓` before `Claude Code`, and the entry `quas` shows no mark. A needs-input notification has an amber bar and `●` in amber instead. Two notifications are apart, with a gap between their cards.
-- After step 2 the time read `2m` before the tab was selected; once selected, the card is dim with a gray bar and a gray `✓`, and the tab bar shows no mark.
+- In step 1 `quas` lists a card under its entry: tinted blue, with no bar at its left, `Claude Code` and `now` on the first line, and under it `✓` in blue before the answer's first line. The tab bar shows `✓` before `Claude Code`, and the entry `quas` shows no mark. A needs-input notification is tinted amber, with `●` in amber, instead. Two notifications are apart, with a gap between their cards.
+- After step 2 the time read `2m` before the tab was selected; once selected, the card is dim, untinted, with a gray `✓`, and the tab bar shows no mark.
 - In step 3 the read notification stays, dim.
 - In step 4 the notification stays unread although `Claude Code` is shown in the right group: only the tab with the focus is looked at. Clicking in `Claude Code` reads it.
 
@@ -39,7 +39,7 @@ Expected:
 1. In `login`'s `Claude Code`, send `Say hi`, then select `quas` before it answers.
 2. Click the `login` notification in the sidebar.
 3. Make another notification in `login`, select `quas`, press `⇧⌘E`, move to it with `↓`, and press `↵`.
-4. With the sidebar focused, highlight a read notification and press `⌫`; point at another and click its `×`.
+4. With the sidebar focused, highlight a read notification and press `⌫`; right-click another and choose Remove Notification.
 5. Right-click `quas` and choose Clear Notifications.
 
 Expected: step 2 selects `login` and its `Claude Code` and makes the notification read, and so does step 3. In step 3 `↑` `↓` move through the workspaces and their notifications in the order shown, and the hint under the list adds `Remove ⌫` while a notification is highlighted. Step 4 removes both. After step 5 `quas` lists none, and its menu no longer offers Clear Notifications.
