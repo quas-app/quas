@@ -1127,7 +1127,7 @@ Zooming several tabs side by side, and macOS full screen (`⌃⌘F`), which work
 
 ### Goal
 
-The mouse leads to the same actions as the keys: right-clicking a tab, a workspace, a terminal or the tab bar opens a menu of what can be done there. A few actions that have no key, such as opening a workspace in Finder, are found there too.
+The mouse leads to the same actions as the keys, and teaches them: right-clicking a tab, a workspace, a terminal or the tab bar opens a menu of what can be done there, each item with its key. A few actions that have no key, such as opening a workspace in Finder, are found there too.
 
 ### Layout
 
@@ -1156,10 +1156,11 @@ The mouse leads to the same actions as the keys: right-clicking a tab, a workspa
 | F29-2 | Right-clicking a workspace in the sidebar selects it and opens a menu with Add Repositories…, Remove Repositories…, Open in Finder, Copy Path and Remove Workspace…. The dialogs are those of their keys; Open in Finder opens its directory, and Copy Path copies the directory's path. |
 | F29-3 | Right-clicking a terminal opens a menu with Copy (only with a selection), Paste, Select All, Zoom Tab and Close Tab, acting on that terminal's tab. Paste pastes as `⌘V` does. |
 | F29-4 | Right-clicking the tab bar around its tabs opens a menu with New Terminal and one item per agent, as the new tab menu (F16), opening the tab in that group. |
-| F29-5 | The menus are drawn by Quas, in the look of the new tab menu (F16), each item showing its name only: the key bar (F19) and the menu bar show the keys, so a menu stays short and quick to read. (Items showed their keys at their right until F29-8; the menus were the system's own until [ADR 0015](decisions/0015-drawn-context-menus.md).) The webview's own menu, with Reload and Inspect Element, opens nowhere: right-clicking anywhere else opens no menu, except in text fields, which keep the system's menu for cutting, copying and pasting. |
+| F29-5 | The menus are drawn by Quas, in the look of the new tab menu (F16), with each item's key at its right (F29-9). (The menus were the system's own until [ADR 0015](decisions/0015-drawn-context-menus.md).) The webview's own menu, with Reload and Inspect Element, opens nowhere: right-clicking anywhere else opens no menu, except in text fields, which keep the system's menu for cutting, copying and pasting. |
 | F29-6 | A menu opens with its top left corner at the pointer, moved left or up as far as needed to stay inside the window. Pointing at an item highlights it, moving the pointer off the menu clears the highlight, and clicking an item runs it. `↑` and `↓` move the highlight, starting from none and skipping separators, `↵` runs the highlighted item, and `esc` closes the menu. Keys typed meanwhile reach no terminal. |
 | F29-7 | Running an item, `esc`, clicking outside the menu, or the window going to the back closes it, and keyboard focus goes back where it was, unless the item moves it, as Rename does. Right-clicking elsewhere closes it and opens the menu there, if any. A `⌘` shortcut closes it and then does what it does. |
-| F29-8 | No item of a context menu shows a key, including the new tab menu's items in the tab bar's menu (F29-4); the new tab menu (F16) keeps its numbers. |
+| F29-8 | _Replaced by F29-9: the keys came back._ No item of a context menu shows a key, including the new tab menu's items in the tab bar's menu (F29-4); the new tab menu (F16) keeps its numbers. |
+| F29-9 | Each item that has a key shows it at its right, written as F33 writes keys (`⇧⌘R`) and as bright as keys in hints (F33-6), as the items did before F29-8: without them the menus no longer taught the keys. Move to Right and Move to Left show none, since `⇧⌘→` `⇧⌘←` move a tab one place and reach the other group only from the end of its own (F45); the tab bar's menu shows no numbers, which belong to the new tab menu (F16). |
 
 ### Out of scope
 
