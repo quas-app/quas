@@ -212,13 +212,24 @@
     notices = markRead(notices, notice.terminal);
   }
 
-  // The highlighted notification, shown whole beside the sidebar (F47-12).
-  const popupRow = $derived(sidebarFocus === null ? null : sidebarRows[sidebarFocus]);
+  // The notification pointed at, else the highlighted one, shown whole
+  // beside the sidebar (F47-12).
+  let pointedRow = $state<number | null>(null);
+  let unpointing: ReturnType<typeof setTimeout> | undefined;
+  const popupIndex = $derived(pointedRow ?? sidebarFocus);
+  const popupRow = $derived(popupIndex === null ? null : sidebarRows[popupIndex]);
   let popupTop = $state(0);
   let popupLeft = $state(0);
 
+  /** Points at notification row `row`, or, with null, leaves it a moment later, time to reach its popup. */
+  function pointNotice(row: number | null) {
+    clearTimeout(unpointing);
+    if (row !== null) pointedRow = row;
+    else unpointing = setTimeout(() => (pointedRow = null), 150);
+  }
+
   $effect(() => {
-    const row = sidebarFocus;
+    const row = popupIndex;
     if (!popupRow?.notice || row === null) return;
     // Level with the card, once it is drawn.
     tick().then(() => {
@@ -243,6 +254,8 @@
 
   function dismissNotice(notice: Notice) {
     notices = removeNotice(notices, notice);
+    // The rows after it move up; the pointer is no longer on what it was.
+    pointedRow = null;
     if (sidebarFocus !== null) sidebarFocus = Math.min(sidebarFocus, sidebarRows.length - 1);
   }
 
@@ -1960,7 +1973,8 @@
               >
                 <button
                   class="notice-open"
-                  title={notice.detail}
+                  onmouseenter={() => pointNotice(noticeRow)}
+                  onmouseleave={() => pointNotice(null)}
                   onclick={() => openNotice(entry, notice)}
                   oncontextmenu={(event) => noticeContextMenu(event, entry, notice)}
                 >
@@ -2237,6 +2251,8 @@
       style:top="{popupTop}px"
       style:max-width="calc(100vw - {popupLeft}px - 16px)"
       style:max-height="calc(100vh - {popupTop}px - 12px)"
+      onmouseenter={() => clearTimeout(unpointing)}
+      onmouseleave={() => pointNotice(null)}
     >
       <div class="notice-popup-head">
         <span class="notice-popup-where">{popupRow.entry.name} · {noticeTabName(popupRow.entry, notice)}</span>
