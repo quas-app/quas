@@ -52,3 +52,44 @@ Open a workspace holding Quas's own source in Quas, let its agent change the cod
 ### Verification
 
 [tests/manual/d1-quas-in-quas.md](../tests/manual/d1-quas-in-quas.md) has the steps.
+
+## D2. A second Quas for testing
+
+### Goal
+
+Try a change in a running Quas, quitting it, restarting it, crashing it, while the Quas in use goes on untouched. Run from a checkout like any development build, the second Quas has a store, sockets and workspaces of its own, so nothing one does reaches the other.
+
+### Behavior
+
+```
+ scripts/test-quas.sh start      in any checkout of Quas
+   sandbox      ~/quas-test: four repositories, workspace "retry"
+   tauri dev    Vite on port 1430, identifier com.example.quas.test
+   log          <checkout>/target/test-quas.log
+ ┌─ Quas Test — dev: <checkout> ───────────────┐   ┌─ Quas — dev: … ─────────┐
+ │ its own store, kept screens, quasd, hooks   │   │ the Quas in use, as is  │
+ └─────────────────────────────────────────────┘   └─────────────────────────┘
+ scripts/test-quas.sh status     the test Quas's process, if running
+ scripts/test-quas.sh stop       stops its tauri dev, and it
+ scripts/ui.sh …                 points, clicks, types and takes screenshots
+                                 in one process's window, and nowhere else
+ touch src/app.html              reloads its page, as Vite reloads it
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| D2-1 | `scripts/test-quas.sh start` runs `npm run tauri dev` from the checkout it is in, in the background and in a session of its own, with Vite on port 1430 (`QUAS_TEST_PORT` to change it), the identifier `com.example.quas.test`, the product name `Quas Test`, and workspaces in the sandbox `~/quas-test` (`QUAS_TEST_SANDBOX` to change it), made on first use as `scripts/sandbox.sh` makes its own. It leaves out the environment variables of an agent it was started from (`CLAUDE*`), so the agents in its tabs run as in the Quas in use. It writes to `<checkout>/target/test-quas.log`, and refuses to start while one runs. |
+| D2-2 | The test Quas's window title is `Quas Test — dev: <checkout>`. Its webview store, kept screens and the sockets it listens on are its own, so it neither reads nor changes the Quas in use's tabs, sizes or selected workspace. |
+| D2-3 | `scripts/test-quas.sh status` prints the test Quas's process id, or nothing; `stop` stops its `tauri dev` and everything it started, and nothing else. |
+| D2-4 | Run This as Quas in the test Quas (D1) stops the `tauri dev` serving the test Quas's port, not port 1420, and starts the next one as a test Quas again. |
+| D2-5 | `scripts/ui.sh` acts on one process's window only, found in the window list as soon as it shows: `check` says whether the terminal has the permissions it needs, `window <pid>` prints the window's position and size, `click <pid> left|right <x> <y>` clicks at a point of the window, `key <pid> <key> [modifiers]` presses a key, and `shot <pid> <file>` saves a screenshot of the window. Clicking and pressing first bring that process to the front and do nothing unless it is in front, so input never goes elsewhere. It needs macOS's Accessibility and Screen Recording permissions for the terminal it runs in. |
+
+### Out of scope
+
+Running tests in the test Quas by themselves; the steps are the manual checks' and whoever runs them.
+
+### Verification
+
+[tests/manual/d2-test-quas.md](../tests/manual/d2-test-quas.md) has the steps.
