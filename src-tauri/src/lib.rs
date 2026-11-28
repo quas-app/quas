@@ -630,7 +630,7 @@ pub fn run() {
                 refresh_rate::allow_full_rate(window);
                 // A development build says which checkout it runs (D1-1).
                 #[cfg(debug_assertions)]
-                let _ = window.set_title(&dev::title());
+                let _ = window.set_title(&dev::title(&app.package_info().name));
             }
             Ok(())
         })

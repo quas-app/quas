@@ -12,15 +12,16 @@ pub fn source() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
-/// The window title naming the checkout, with the home directory as `~` (D1-1).
-pub fn title() -> String {
+/// The window title naming the checkout, with the home directory as `~`,
+/// after the product's name, `Quas`, or `Quas Test` for a test Quas (D1-1, D2-2).
+pub fn title(product: &str) -> String {
     let source = source().display().to_string();
     let home = std::env::var("HOME").unwrap_or_default();
     let shown = match source.strip_prefix(&home) {
         Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
         _ => source,
     };
-    format!("Quas — dev: {shown}")
+    format!("{product} — dev: {shown}")
 }
 
 /// Which of `paths` are checkouts of the repository this Quas was built
@@ -77,7 +78,8 @@ mod tests {
 
     #[test]
     fn names_the_source_in_the_title() {
-        assert!(title().starts_with("Quas — dev: "));
-        assert!(title().ends_with(source().file_name().unwrap().to_str().unwrap()));
+        assert!(title("Quas").starts_with("Quas — dev: "));
+        assert!(title("Quas Test").starts_with("Quas Test — dev: "));
+        assert!(title("Quas").ends_with(source().file_name().unwrap().to_str().unwrap()));
     }
 }

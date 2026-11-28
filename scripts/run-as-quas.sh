@@ -34,7 +34,9 @@ for _ in $(seq 1 150); do
 done
 
 # The current `tauri dev`: the process group of whatever serves Vite's port.
-vite=$(lsof -nP -tiTCP:1420 -sTCP:LISTEN | head -1 || true)
+# A test Quas (D2) serves another port, and starts the next one alike.
+port=${QUAS_DEV_PORT:-1420}
+vite=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN | head -1 || true)
 if [ -n "$vite" ]; then
   # Vite may be ending by itself as Quas quits.
   group=$(ps -o pgid= -p "$vite" 2>/dev/null | tr -d ' ' || true)
@@ -42,7 +44,7 @@ if [ -n "$vite" ]; then
     echo "stopping tauri dev in process group $group"
     kill -TERM -- "-$group" 2>/dev/null || true
     for _ in $(seq 1 50); do
-      lsof -nP -tiTCP:1420 -sTCP:LISTEN >/dev/null 2>&1 || break
+      lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || break
       sleep 0.2
     done
   fi
@@ -51,7 +53,7 @@ fi
 start() {
   echo "starting tauri dev in $1"
   cd "$1"
-  nohup npm run tauri dev </dev/null >>"$log" 2>&1 &
+  nohup npm run tauri dev ${QUAS_TAURI_CONFIG:+-- --config "$QUAS_TAURI_CONFIG"} </dev/null >>"$log" 2>&1 &
   disown
 }
 
