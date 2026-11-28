@@ -2185,6 +2185,13 @@
     color: #8c8c8c;
   }
 
+  /* A button's key reads as a key, as bright as in hints (F33-6). */
+  .tools button kbd,
+  .new kbd,
+  .new-tab kbd {
+    color: #b4b4b4;
+  }
+
   .new {
     color: #8c8c8c;
     /* As the header's buttons (F33-5). */
