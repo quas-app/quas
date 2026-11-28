@@ -11,7 +11,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
-  import { moveToGroupShortcut, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
+  import { moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
@@ -24,6 +24,7 @@
     FONT_SIZE,
     emptyTabs,
     focusedGroup as groupWithFocus,
+    moveActive,
     moveActiveToGroup,
     remember,
     removeTab,
@@ -342,7 +343,7 @@
     if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "Rename" }, { keys: "⌘W", label: "Close" });
     if (tabs > 1) {
       hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
-      hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
+      hints.push({ keys: "⇧⌘← →", label: "Move" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
     if (tabs > 0) hints.push(...SCROLL_HINTS, { keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
@@ -1291,10 +1292,19 @@
   }
 
   /** Moves the active tab to the left (0) or right (1) group (F17). */
-  async function moveToGroup(group: Group) {
+  function moveToGroup(group: Group) {
+    return moveWith((state) => moveActiveToGroup(state, group));
+  }
+
+  /** Moves the active tab one place, into the other group from its end (F45). */
+  function moveTab(step: number) {
+    return moveWith((state) => moveActive(state, step));
+  }
+
+  async function moveWith(move: (state: Tabs) => boolean) {
     const state = tabsByEntry[selected];
     const split = state?.tabs.some((tab) => tab.group === 1) ?? false;
-    if (!state || !moveActiveToGroup(state, group)) return;
+    if (!state || !move(state)) return;
     // A right group made anew starts half and half, whatever the last split was (F27-4).
     if (!split && state.tabs.some((tab) => tab.group === 1)) saveGroupSplit(GROUP_SPLIT.even);
     // The right group's area appears with its first tab; show once it has.
@@ -1531,11 +1541,11 @@
       else if (tabAction === "previous") cycleTab(-1);
       return;
     }
-    const group = moveToGroupShortcut(event);
-    if (group !== null) {
+    const step = moveTabStep(event);
+    if (step) {
       event.preventDefault();
       event.stopPropagation();
-      moveToGroup(group);
+      moveTab(step);
       return;
     }
     const entry = entryForShortcut(event, entries);

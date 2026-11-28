@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveTabStep, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -57,12 +57,12 @@ describe("tab shortcuts (F7, F15, F16)", () => {
   });
 });
 
-describe("tab group shortcuts (F17)", () => {
-  it("maps ⌘⇧← and ⌘⇧→ to the groups", () => {
-    expect(moveToGroupShortcut(press("ArrowLeft", { ...cmd, shiftKey: true }))).toBe(0);
-    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, shiftKey: true }))).toBe(1);
-    expect(moveToGroupShortcut(press("ArrowRight", cmd))).toBeNull();
-    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, shiftKey: true, altKey: true }))).toBeNull();
+describe("moving tabs (F17, F45)", () => {
+  it("maps ⇧⌘← and ⇧⌘→ to a place left and right", () => {
+    expect(moveTabStep(press("ArrowLeft", { ...cmd, shiftKey: true }))).toBe(-1);
+    expect(moveTabStep(press("ArrowRight", { ...cmd, shiftKey: true }))).toBe(1);
+    expect(moveTabStep(press("ArrowRight", cmd))).toBe(0);
+    expect(moveTabStep(press("ArrowRight", { ...cmd, shiftKey: true, altKey: true }))).toBe(0);
   });
 });
 

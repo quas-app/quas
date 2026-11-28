@@ -183,6 +183,32 @@ export function moveActiveToGroup(state: Tabs, group: Group): boolean {
   return true;
 }
 
+/**
+ * Moves the active tab one place left (-1) or right (1) in its group, or
+ * from the end of its group into the other one, where the groups meet (F45).
+ * From the first place of a single group, the other tabs go right instead.
+ * Returns whether anything changed: not at either end of two groups, nor
+ * with one tab.
+ */
+export function moveActive(state: Tabs, step: number): boolean {
+  const tab = state.tabs.find((candidate) => candidate.id === state.active);
+  if (!tab || state.tabs.length < 2) return false;
+  const index = state.tabs.indexOf(tab);
+  const neighbor = state.tabs[index + step];
+  if (neighbor?.group === tab.group) {
+    state.tabs[index] = neighbor;
+    state.tabs[index + step] = tab;
+    return true;
+  }
+  const other: Group = step > 0 ? 1 : 0;
+  if (other !== tab.group) return moveActiveToGroup(state, other);
+  // The first tab of a single group stays alone on the left (F45-6).
+  if (step > 0 || state.tabs.some((candidate) => candidate.group === 1)) return false;
+  for (const candidate of state.tabs) if (candidate !== tab) candidate.group = 1;
+  state.shown = [tab.id, state.recent.find((id) => id !== tab.id) ?? null];
+  return true;
+}
+
 /** With the left group empty, the right group's tabs become the left group. */
 function mergeEmptyGroup(state: Tabs) {
   if (state.tabs.some((tab) => tab.group === 0)) return;
