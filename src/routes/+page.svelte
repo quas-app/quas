@@ -505,7 +505,7 @@
         { keys: "⌘W", label: "Close" },
       ];
       if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
-      hints.push(...SCROLL_HINTS, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
+      hints.push(...SCROLL_HINTS, ...FONT_SIZE_HINTS, { keys: "⌥⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
@@ -516,7 +516,7 @@
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
     if (tabs > 0) hints.push(...SCROLL_HINTS, { keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
-    hints.push({ keys: "⌘/", label: "Hide" });
+    hints.push({ keys: "⌥⌘/", label: "Hide" });
     return hints;
   });
 

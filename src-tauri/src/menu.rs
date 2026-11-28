@@ -77,7 +77,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &MenuItem::with_id(app, "ui-smaller", "Smaller UI", true, Some("Alt+Cmd+Minus"))?,
             &MenuItem::with_id(app, "ui-actual", "Actual UI Size", true, Some("Alt+Cmd+0"))?,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "toggle-keybar", "Toggle Key Bar", true, Some("Cmd+Slash"))?,
+            &MenuItem::with_id(app, "toggle-keybar", "Toggle Key Bar", true, Some("Alt+Cmd+Slash"))?,
         ],
     )?;
     let window = Submenu::with_items(
