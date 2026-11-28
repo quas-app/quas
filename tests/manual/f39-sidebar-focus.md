@@ -11,7 +11,7 @@ Run the sandbox (`scripts/sandbox.sh`). Have three workspaces, and select the fi
 1. Look below the sidebar's list.
 2. Press `⇧⌘E`, then type a letter.
 
-Expected: step 1 shows `Move ⌘↑ ⌘↓` and `Focus ⇧⌘E`. In step 2 the first workspace is highlighted, the hint reads `Move ↑↓ Open ↵`, and the letter reaches no terminal.
+Expected: step 1 shows `Focus ⇧⌘E`, and no `Move ⌘↑ ⌘↓`. In step 2 the first workspace is highlighted, the hint reads `Move ↑↓ Open ↵`, and the letter reaches no terminal.
 
 ## F39-2, F39-3 Moving and choosing
 
@@ -52,4 +52,4 @@ Expected: in step 1 zooming ends and the sidebar is focused. In step 2 nothing h
 
 1. Remove workspaces until one is left, and look below the sidebar's list.
 
-Expected: it shows `Focus ⇧⌘E` without `Move ⌘↑ ⌘↓`.
+Expected: it shows `Focus ⇧⌘E`.

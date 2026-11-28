@@ -35,4 +35,4 @@ Expected: step 1 hides the bar and the second number is larger. The bar stays hi
 
 ## F19-4 Each area keeps its keys
 
-Expected: the tab bars end with their `+ ⌘T` button. The sidebar still shows `width ⌘[ ⌘] ⌘\` and `hide ⌘B` at its top and `move ⌘↑ ⌘↓` below the workspaces.
+Expected: the tab bars end with their `+ ⌘T` button. The sidebar still shows `width ⌘[ ⌘] ⌘\` and `hide ⌘B` at its top and `focus ⇧⌘E` below the workspaces.

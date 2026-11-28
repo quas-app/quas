@@ -14,7 +14,7 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. Open a terminal tab w
 4. Press `⌘N` and read the dialog's footer; press `esc`.
 5. Hover a tab and read its tooltip.
 
-Expected: each hint reads what it does, then its key, starting with a capital: `Width ⌘[ ⌘] ⌘\`, `Hide ⌘B`, `Move ⌘↑ ⌘↓`, `Add repositories ⇧⌘A`, `New tab ⌘T`, `Move ↑↓ Open ↵`, `Next ⌃Tab Back ⌃⇧Tab`, `Move ↑↓ Open → Choose ↵ Up ⌫`, `Double-click to rename (⇧⌘R)`. No modifier is written `⌘⇧`.
+Expected: each hint reads what it does, then its key, starting with a capital: `Width ⌘[ ⌘] ⌘\`, `Hide ⌘B`, `Focus ⇧⌘E`, `Add repositories ⇧⌘A`, `New tab ⌘T`, `Move ↑↓ Open ↵`, `Next ⌃Tab Back ⌃⇧Tab`, `Move ↑↓ Open → Choose ↵ Up ⌫`, `Double-click to rename (⇧⌘R)`. No modifier is written `⌘⇧`.
 
 ## F33-6 Keys in buttons
 

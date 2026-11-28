@@ -93,9 +93,10 @@ See the workspaces from [F2](#f2-workspaces) in the app and work in any of them 
 | F3-2 | The sidebar lists the workspaces in the order of `quas list`, so a new workspace is added at the bottom and the others keep their shortcuts. The first nine show their shortcuts. |
 | F3-3 | Selecting an entry shows its terminal, started in the workspace directory on first selection. The header shows the workspace's name and each repository with its branch. |
 | F3-4 | Switching entries keeps every terminal running. Returning to an entry shows its terminal as it was left. |
-| F3-5 | `⌘1`–`⌘9` select the first nine workspaces, `⌘↑` and `⌘↓` the previous and next entry, stopping at the first and last. The selected terminal gets keyboard focus, also when the window becomes active. |
+| F3-5 | `⌘1`–`⌘9` select the first nine workspaces. (`⌘↑` and `⌘↓` selected the previous and next entry until F3-8.) The selected terminal gets keyboard focus, also when the window becomes active. |
 | F3-6 | When the window becomes active, the list is read again, so workspaces created or removed with the CLI appear or disappear. The terminal of a removed workspace is closed, and if it was selected, the first workspace is selected instead. |
-| F3-7 | With two or more workspaces, the sidebar shows `move ⌘↑ ⌘↓` below the list, so the keys of F3-5 can be found. |
+| F3-7 | _Replaced by F3-8._ With two or more workspaces, the sidebar showed `move ⌘↑ ⌘↓` below the list, so the keys of F3-5 could be found. |
+| F3-8 | `⌘↑` and `⌘↓` select nothing: the sidebar's focus (F39) moves between workspaces without opening each one passed, and `⌘1`–`⌘9` pick one at once. The sidebar no longer shows `Move ⌘↑ ⌘↓`, nor the key bar `⌘↑↓` workspaces while a tab is zoomed (F28-2). |
 
 ### Out of scope
 
@@ -605,7 +606,7 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 |---|---|
 | F14-1 | `⌘B`, or the button at the top of the sidebar, hides the sidebar, and the selected workspace's header, tabs and terminal take the full width. The terminal fits the new size, and keyboard focus stays where it was. |
 | F14-2 | While the sidebar is hidden, a button at the start of the header shows it again, as does `⌘B`. The button shows the most urgent agent status among the other workspaces, as the sidebar would ([F7-6](#f7-tabs)), so a workspace that needs input is not missed. The status is not shown since [F25](#f25-no-agent-status-shown). |
-| F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9`, `⌘↑` `⌘↓` and `⌘N`. |
+| F14-3 | Every shortcut works the same with the sidebar hidden, including `⌘1`–`⌘9` and `⌘N`. |
 | F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
 | F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `width ⌘[ ⌘] ⌘\` next to `hide ⌘B`, each key written whole, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, without flickering ([F27-5](#f27-resizing-the-tab-groups)), and keyboard focus stays where it was. |
 | F14-6 | The menu bar has a View menu with Toggle Sidebar (`⌘B`), Narrower Sidebar (`⌘[`), Wider Sidebar (`⌘]`) and Default Sidebar Width (`⌘\`). Choosing an item does what its key does, and pressing the keys never beeps. They do nothing while a dialog is open. |
@@ -775,7 +776,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 |       hide ⌘B         +-----------------------------------------------------+
 | * retry           ⌘1  | Claude Code x | Terminal x | + ⌘T                   |
 |   login           ⌘2  | ...                                                 |
-| move ⌘↑ ⌘↓            |                                                     |
+| focus ⇧⌘E             |                                                     |
 |                       +-----------------------------------------------------+
 | New workspace ⌘N      | ⌘T new tab  ⇧⌘R rename  ⌘W close  ⇧⌘[ ] tabs  ...  |
 +-----------------------+-----------------------------------------------------+
@@ -1109,7 +1110,7 @@ Give one tab the whole window for a while, such as an agent's long answer or a w
 | ID | Criterion |
 |---|---|
 | F28-1 | `⇧⌘↵`, or View > Zoom Tab, with a tab open, hides the sidebar, the workspace's header, the tab bars and the other tab group, so the active tab's terminal fills the window above the key bar. Pressing it again brings the layout back as it was. The terminal fits each size, and keyboard focus stays in it. |
-| F28-2 | The key bar (F19) lists `⇧⌘↵` zoom with a tab open, before hiding the bar. While zoomed, it starts with the zoomed tab's workspace and name, as nothing else shows them, then lists the keys that work there: new tab, rename and close (which end zooming, F28-4), the tabs and recent with two or more tabs, `⌘↑↓` workspaces with two or more workspaces, hiding the bar, and `⇧⌘↵` restore last. Hidden with `⌘/`, it stays hidden. |
+| F28-2 | The key bar (F19) lists `⇧⌘↵` zoom with a tab open, before hiding the bar. While zoomed, it starts with the zoomed tab's workspace and name, as nothing else shows them, then lists the keys that work there: new tab, rename and close (which end zooming, F28-4), the tabs and recent with two or more tabs, hiding the bar, and `⇧⌘↵` restore last. Hidden with `⌘/`, it stays hidden. |
 | F28-3 | While zoomed, every way of moving between tabs and workspaces works, and the tab reached is shown zoomed. Moving the tab between groups and resizing the groups still act on the layout behind it, which stays zoomed. |
 | F28-4 | Zooming ends when a tab of the selected workspace closes, when a dialog, the new tab menu or renaming (F18) opens, when the sidebar is focused with `⇧⌘E` (since [F39](#f39-moving-between-workspaces-from-the-sidebar)), or when the selected workspace has no tab. It is not remembered across restarts. |
 
@@ -1422,7 +1423,7 @@ The state in the sidebar, diffs ([backlog](backlog.md)), and watching files for 
 
 ### Goal
 
-Pick a workspace with the arrow keys alone, looking at the list before choosing, without opening the terminal of every workspace passed on the way as `⌘↑` `⌘↓` (F3-5) do.
+Pick a workspace with the arrow keys alone, looking at the list before choosing, without opening the terminal of every workspace passed on the way as `⌘↑` `⌘↓` (F3-5) did.
 
 ### Acceptance criteria
 
@@ -1432,7 +1433,7 @@ Pick a workspace with the arrow keys alone, looking at the list before choosing,
 | F39-2 | With the sidebar focused, `↑` and `↓` move the highlight to the previous and next workspace, stopping at the first and the last. Moving the highlight does not select the workspace, so its terminal is not started or shown. |
 | F39-3 | `↵` selects the highlighted workspace, as clicking it does, and focus goes to its terminal. `esc`, or `⇧⌘E` again, gives focus back to the selected workspace's terminal without changing the selection. Clicking anywhere outside the sidebar ends the sidebar's focus as well. |
 | F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing (except `⇧F10` since [F40](#f40-opening-context-menus-from-the-keyboard), F40-1). |
-| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵` instead (`Back esc` until F33-7, `Menu ⇧F10` until F40-4). |
+| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E`, even with one workspace (next to `Move ⌘↑ ⌘↓` until F3-8). While the sidebar is focused, it shows `Move ↑↓ Open ↵` instead (`Back esc` until F33-7, `Menu ⇧F10` until F40-4). |
 
 ### Out of scope
 

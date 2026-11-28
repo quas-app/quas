@@ -45,17 +45,17 @@ Expected:
 
 Expected: `login` still shows `echo marker` and its output.
 
-## F3-5 Shortcuts and focus
+## F3-5, F3-8 Shortcuts and focus
 
-1. From `login`, press `⌘↓` and run `pwd`. Then press `⌘↑` and run `pwd`.
+1. From `login`, press `⌘2` and run `pwd`. Then press `⌘1` and run `pwd`. Then press `⌘↓` and `⌘↑`.
 2. Switch to another app, then click Quas's title bar and type `echo back` without clicking the terminal.
 3. Click an empty part of the sidebar, then type `echo still`.
 4. Click the `webhook-retry` entry, then type `pwd`.
 
 Expected:
 
-- Below the list, the sidebar shows `move ⌘↑ ⌘↓` (F3-7); with a single workspace it shows nothing.
-- `⌘↓` selects `webhook-retry` and `⌘↑` returns to `login`. Each `pwd` matches the selected entry.
+- Below the list, the sidebar shows no `move ⌘↑ ⌘↓` (F3-8).
+- `⌘2` selects `webhook-retry` and `⌘1` returns to `login`. Each `pwd` matches the selected entry. `⌘↓` and `⌘↑` change nothing.
 - In steps 2 to 4 the typed text goes straight into the selected terminal.
 
 *Regression:* clicking an empty part of the sidebar used to take focus from the terminal, so typing went nowhere. Before F1's fix, a terminal also stayed unfocused when the app started in the background.
@@ -71,4 +71,4 @@ Expected: `webhook-retry` disappears, `search-reindex` appears at the bottom, th
 
 5. Run `target/debug/quas rm search-reindex` and make the window active again.
 
-Expected: with only `login` left, the `move ⌘↑ ⌘↓` hint is gone.
+Expected: only `login` is left.

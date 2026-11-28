@@ -20,7 +20,7 @@ Skip the status part: agent status is not shown since [F25](../../docs/requireme
 
 ## F14-3 Shortcuts
 
-1. Hide the sidebar. Press `⌘2`, `⌘1`, `⌘↓`, `⌘↑`, then `⌘N` and `esc`.
+1. Hide the sidebar. Press `⌘2`, `⌘1`, then `⌘N` and `esc`.
 
 Expected: the workspaces switch as with the sidebar shown, and the New workspace dialog opens and closes.
 
