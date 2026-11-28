@@ -255,6 +255,17 @@ export function splitOff(state: Tabs, id: number, side: Group): boolean {
   return true;
 }
 
+/**
+ * Sends the active tab straight to `group` (F45-7): to the other group, as
+ * moveActiveToGroup does, or with a single group to the left, alone, the
+ * others moving right (splitOff). Returns whether anything changed.
+ */
+export function sendActiveTo(state: Tabs, group: Group): boolean {
+  const single = !state.tabs.some((tab) => tab.group === 1);
+  if (group === 0 && single) return state.active !== null && splitOff(state, state.active, 0);
+  return moveActiveToGroup(state, group);
+}
+
 /** With the left group empty, the right group's tabs become the left group. */
 function mergeEmptyGroup(state: Tabs) {
   if (state.tabs.some((tab) => tab.group === 0)) return;

@@ -1,3 +1,5 @@
+import type { Group } from "$lib/tabs";
+
 /**
  * The step an arrow key moves a list by: 1 for ↓, -1 for ↑, 0 for any other
  * key or while an input method is composing.
@@ -40,6 +42,18 @@ export function tabShortcut(event: KeyboardEvent): TabAction | null {
 export function recentTabStep(event: KeyboardEvent): number {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.code !== "Tab") return 0;
   return event.shiftKey ? -1 : 1;
+}
+
+/**
+ * The group ⌥⌘← (0, the left one) or ⌥⌘→ (1, the right one) moves the active
+ * tab straight to (F45-7), or null for any other key. Matched by physical
+ * key, so any input source works.
+ */
+export function moveToGroupShortcut(event: KeyboardEvent): Group | null {
+  if (!event.metaKey || !event.altKey || event.shiftKey || event.ctrlKey) return null;
+  if (event.code === "ArrowLeft") return 0;
+  if (event.code === "ArrowRight") return 1;
+  return null;
 }
 
 /**

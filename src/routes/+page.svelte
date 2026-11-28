@@ -11,7 +11,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
-  import { moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
+  import { moveTabStep, moveToGroupShortcut, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
@@ -25,8 +25,8 @@
     emptyTabs,
     focusedGroup as groupWithFocus,
     moveActive,
-    moveActiveToGroup,
     placeTab,
+    sendActiveTo,
     splitOff,
     remember,
     removeTab,
@@ -571,20 +571,19 @@
     // The rename input keeps its own text menu (F29-5).
     if ((event.target as Element).closest("input")) return;
     const many = (currentTabs?.tabs.length ?? 0) > 1;
-    const other: Group = tab.group === 0 ? 1 : 0;
+    const single = !currentTabs?.tabs.some((other) => other.group === 1);
+    // With a single group, either side splits it (F45-7).
+    const targets: Group[] = !many ? [] : single ? [0, 1] : [tab.group === 0 ? 1 : 0];
     popupMenu(event, [
       { text: "Rename", key: "⇧⌘R", action: () => startRename(tab.id) },
-      ...(many
-        ? [
-            {
-              text: other === 1 ? "Move to Right" : "Move to Left",
-              action: () => {
-                activateTab(tab.id);
-                moveToGroup(other);
-              },
-            },
-          ]
-        : []),
+      ...targets.map((group) => ({
+        text: group === 1 ? "Move to Right Group" : "Move to Left Group",
+        key: group === 1 ? "⌥⌘→" : "⌥⌘←",
+        action: () => {
+          activateTab(tab.id);
+          moveToGroup(group);
+        },
+      })),
       { text: "Zoom", key: "⇧⌘↵", action: () => zoomTab(tab.id) },
       "separator",
       { text: "Close", key: "⌘W", action: () => closeTab(tab.id) },
@@ -1296,7 +1295,7 @@
 
   /** Moves the active tab to the left (0) or right (1) group (F17). */
   function moveToGroup(group: Group) {
-    return moveWith((state) => moveActiveToGroup(state, group));
+    return moveWith((state) => sendActiveTo(state, group));
   }
 
   /** Moves the active tab one place, into the other group from its end (F45). */
@@ -1628,6 +1627,13 @@
       else if (tabAction === "close" && currentTabs?.active != null) closeTab(currentTabs.active);
       else if (tabAction === "next") cycleTab(1);
       else if (tabAction === "previous") cycleTab(-1);
+      return;
+    }
+    const group = moveToGroupShortcut(event);
+    if (group !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      moveToGroup(group);
       return;
     }
     const step = moveTabStep(event);
