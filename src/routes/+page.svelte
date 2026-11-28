@@ -19,6 +19,7 @@
   } from "$lib/notifications";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
+  import { renderMarkdown } from "$lib/markdown";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -211,6 +212,25 @@
     notices = markRead(notices, notice.terminal);
   }
 
+  // The highlighted notification, shown whole beside the sidebar (F47-12).
+  const popupRow = $derived(sidebarFocus === null ? null : sidebarRows[sidebarFocus]);
+  let popupTop = $state(0);
+  let popupLeft = $state(0);
+
+  $effect(() => {
+    const row = sidebarFocus;
+    if (!popupRow?.notice || row === null) return;
+    // Level with the card, once it is drawn.
+    tick().then(() => {
+      const card = document.querySelector(`nav [data-row="${row}"]`)?.getBoundingClientRect();
+      const nav = document.querySelector("nav")?.getBoundingClientRect();
+      if (!card || !nav) return;
+      // Level with the card, but high enough to show a few lines near the bottom.
+      popupTop = Math.max(8, Math.min(card.top, window.innerHeight - 240));
+      popupLeft = nav.right + 8;
+    });
+  });
+
   /** A notification's menu: open it or remove it (F47-5). */
   function noticeContextMenu(event: MouseEvent, entry: Entry, notice: Notice) {
     event.stopPropagation();
@@ -227,7 +247,7 @@
   }
 
   /** Notifies for what an agent tab's hook reported, or reads its notification when it works again (F47-1). */
-  function onAgentActivity(id: number, event: string, detail?: string | null) {
+  function onAgentActivity(id: number, event: string, detail?: string | null, text?: string | null) {
     const activity = hookActivity(event);
     const key = Object.keys(tabsByEntry).find((candidate) => tabsByEntry[candidate].tabs.some((tab) => tab.id === id));
     const tab = key ? tabsByEntry[key].tabs.find((candidate) => candidate.id === id) : undefined;
@@ -239,6 +259,7 @@
     }
     const notice: Notice = { workspace: entry.cwd, terminal: tab.terminal, tab: tabLabel(tab), kind: activity, at: Date.now(), read: false };
     if (detail) notice.detail = detail;
+    if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
     notices = notify(notices, notice);
     // While Quas is in the back, Notification Center shows it too (F47-8).
@@ -1852,7 +1873,7 @@
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
     const ticking = setInterval(() => (now = Date.now()), 30_000);
-    const stopListening = listen<{ terminal: number; status: string; event?: string; detail?: string | null; session?: string | null }>("agent-status", ({ payload }) => {
+    const stopListening = listen<{ terminal: number; status: string; event?: string; detail?: string | null; text?: string | null; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
       // Quitting asks while an agent is in the middle of a turn (F26-1).
@@ -1864,7 +1885,7 @@
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
       if (tab?.agent && payload.session) tab.session = payload.session;
-      onAgentActivity(id, payload.event ?? "", payload.detail);
+      onAgentActivity(id, payload.event ?? "", payload.detail, payload.text);
       // An agent used a tool or ended its turn: files may have changed (F38-2).
       if (inSelected(id)) refreshGit();
     });
@@ -2207,6 +2228,25 @@
     </div>
   {/if}
 
+  {#if popupRow?.notice}
+    {@const notice = popupRow.notice}
+    <div
+      class="notice-popup"
+      role="tooltip"
+      style:left="{popupLeft}px"
+      style:top="{popupTop}px"
+      style:max-width="calc(100vw - {popupLeft}px - 16px)"
+      style:max-height="calc(100vh - {popupTop}px - 12px)"
+    >
+      <div class="notice-popup-head">
+        <span class="notice-popup-where">{popupRow.entry.name} · {noticeTabName(popupRow.entry, notice)}</span>
+        <span class="notice-mark {notice.kind}" class:read={notice.read}>{notice.kind === "input" ? "●" : "✓"}</span>
+        <span class="notice-popup-kind">{notice.kind === "input" ? "Needs input" : "Done"} · {ago(notice.at, now)}</span>
+      </div>
+      <!-- Rendered from Markdown and sanitized (F47-12). -->
+      <div class="notice-popup-text">{@html renderMarkdown(notice.text ?? notice.detail ?? "")}</div>
+    </div>
+  {/if}
   {#if tabMenu}
     <div class="tab-menu" role="menu" aria-label="New tab" style:left="{tabMenu.left}px" style:top="{tabMenu.top}px">
       {#each tabKinds as kind, index (kind.repo ? `repo:${kind.label}` : (kind.agent?.id ?? "terminal"))}
@@ -2311,6 +2351,7 @@
   .group > .empty,
   .switcher > *,
   .tab-menu > *,
+  .notice-popup > *,
   .context-menu > * {
     zoom: var(--ui-zoom, 1);
   }
@@ -2640,6 +2681,116 @@
 
   .notice.read .notice-about,
   .notice.read .notice-tab {
+    color: #5e5e5e;
+  }
+
+  /* A highlighted notification whole, beside the sidebar (F47-12). */
+  .notice-popup {
+    position: fixed;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    width: 440px;
+    padding: 10px 12px;
+    border: 1px solid #2f2f2f;
+    border-radius: 7px;
+    background: #181818;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .notice-popup-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #262626;
+    font-size: 12px;
+  }
+
+  .notice-popup-where {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e6e6e6;
+  }
+
+  .notice-popup-kind {
+    flex-shrink: 0;
+    color: #8c8c8c;
+    font-size: 11px;
+  }
+
+  .notice-popup-text {
+    margin-top: 8px;
+    min-height: 0;
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #c8c8c8;
+    overflow-wrap: anywhere;
+  }
+
+  .notice-popup-text :global(:is(p, ul, ol, pre, table, blockquote)) {
+    margin: 0 0 8px;
+  }
+
+  .notice-popup-text :global(:last-child) {
+    margin-bottom: 0;
+  }
+
+  .notice-popup-text :global(:is(h1, h2, h3, h4)) {
+    margin: 10px 0 6px;
+    font-size: 13px;
+    color: #e6e6e6;
+  }
+
+  .notice-popup-text :global(:is(ul, ol)) {
+    padding-left: 18px;
+  }
+
+  .notice-popup-text :global(code) {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #242424;
+    font: 11px Menlo, monospace;
+  }
+
+  .notice-popup-text :global(pre) {
+    padding: 8px;
+    border-radius: 5px;
+    background: #111111;
+    overflow-x: auto;
+  }
+
+  .notice-popup-text :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+
+  .notice-popup-text :global(table) {
+    border-collapse: collapse;
+  }
+
+  .notice-popup-text :global(:is(th, td)) {
+    padding: 2px 8px;
+    border: 1px solid #2f2f2f;
+  }
+
+  .notice-popup-text :global(blockquote) {
+    padding-left: 8px;
+    border-left: 2px solid #3a3a3a;
+    color: #9a9a9a;
+  }
+
+  /* Shown, not followed: the popup is no place to leave Quas from. */
+  .notice-popup-text :global(a) {
+    color: #8ab4f8;
+    pointer-events: none;
+  }
+
+  .notice-mark.read {
     color: #5e5e5e;
   }
 

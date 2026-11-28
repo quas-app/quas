@@ -18,6 +18,8 @@ export type Notice = {
   kind: NoticeKind;
   /** What it is about, in one line, if the hook told (F47-9). */
   detail?: string;
+  /** The same, whole, for its popup (F47-12). */
+  text?: string;
   /** When it notified, in milliseconds since the epoch. */
   at: number;
   read: boolean;
@@ -116,6 +118,7 @@ export function readNotices(value: unknown): Notice[] {
       typeof notice.tab === "string" &&
       (notice.kind === "input" || notice.kind === "done") &&
       (notice.detail === undefined || typeof notice.detail === "string") &&
+      (notice.text === undefined || typeof notice.text === "string") &&
       typeof notice.at === "number" &&
       typeof notice.read === "boolean",
   );
