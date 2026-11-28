@@ -72,3 +72,11 @@ Expected: in step 1 macOS shows `quas · Claude Code` saying `Needs input`. Step
 3. Repeat step 2 from another app.
 
 Expected: after step 1 the notification reads `First line` under its row. In step 2 it reads `Bash: sleep 5`, or what Claude Code asks, and pointing at it shows the whole line. In step 3 Notification Center shows `quas · Claude Code`, `Needs input` and the same line.
+
+## F47-12 A notification whole
+
+1. Make a notification whose answer runs over several lines, and another with a short one in another workspace.
+2. Press `⇧⌘E` and move with `↓` to the first notification, then to the second, then up to a workspace.
+3. Move back to a notification and click in a terminal.
+
+Expected: in step 2 a popup beside the sidebar, level with the highlighted card, shows `<workspace> · <tab>`, `Done` and the time, and the whole answer rendered as Markdown, lists, code and emphasis drawn as such, scrolling if long; it follows the highlight to the second notification and closes on the workspace. In step 3 it closes with the sidebar's focus.

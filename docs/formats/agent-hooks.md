@@ -58,7 +58,7 @@ An agent tab started by the app gets the same `hooks` object with the command (`
 `quas hook`, or `quas-app hook`, reads the hook's JSON from stdin and sends one line to the socket:
 
 ```json
-{"terminal":"4","event":"Stop","session":"8f2c...","detail":"Tests pass; the fix is in place."}
+{"terminal":"4","event":"Stop","session":"8f2c...","detail":"Tests pass; the fix is in place.","text":"Tests pass; the fix is in place.\n\nThe failing case was ..."}
 ```
 
 | Field | Meaning |
@@ -67,6 +67,7 @@ An agent tab started by the app gets the same `hooks` object with the command (`
 | `event` | `hook_event_name` from the hook input |
 | `session` | `session_id` from the hook input, omitted when absent |
 | `detail` | What the event is about, in one line, for notifications (F47-9), omitted when there is none: `last_assistant_message` for `Stop` and `StopFailure`, `message` for `Notification`, and for `PermissionRequest` `tool_name` with what `tool_input` acts on (`command`, `file_path`, `url`, `pattern`, `description`, `query` or `prompt`, the first there), as `Bash: npm test`. It is the first line that is not empty, cut to 120 characters with `…`. |
+| `text` | The same, whole, for the notification's popup (F47-12), omitted when there is none: for `PermissionRequest` `tool_name` and, on the lines after it, what `tool_input` acts on, or else `tool_input` as JSON. Cut to 4,000 characters with `…`. |
 
 It sends nothing when either variable is unset or stdin is not a hook event, gives up after one second, and always exits with status 0.
 
