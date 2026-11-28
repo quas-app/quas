@@ -2700,6 +2700,19 @@
     color: #5e5e5e;
   }
 
+  /* Pointed at or highlighted, read or not, its text brightens (F47-5). */
+  .notice:hover .notice-tab,
+  .notice.highlighted .notice-tab {
+    color: #e6e6e6;
+  }
+
+  .notice:hover .notice-about,
+  .notice.highlighted .notice-about,
+  .notice:hover .notice-ago,
+  .notice.highlighted .notice-ago {
+    color: #b4b4b4;
+  }
+
   /* A highlighted notification whole, beside the sidebar (F47-12). */
   .notice-popup {
     position: fixed;
