@@ -14,7 +14,7 @@ Run the sandbox (`scripts/sandbox.sh`), create a second workspace `login` with `
 4. Right-click `Terminal` and choose Zoom, then press `⇧⌘↵`.
 5. Right-click `agent` and choose Close.
 
-Expected: step 1 shows Rename `⇧⌘R`, Move to Right `⇧⌘→`, Zoom `⇧⌘↵` and Close `⌘W`, with no Reload or Inspect Element. Each item acts on the tab clicked: `Claude Code` is renamed, moves to the right group, where its menu offers Move to Left `⇧⌘←`; `Terminal` fills the window; `agent` closes.
+Expected: step 1 shows Rename, Move to Right, Zoom and Close, with no keys at their right and no Reload or Inspect Element. Each item acts on the tab clicked: `Claude Code` is renamed, moves to the right group, where its menu offers Move to Left; `Terminal` fills the window; `agent` closes.
 
 ## F29-2 A workspace
 
@@ -53,7 +53,7 @@ Expected: step 1 opens no menu at all. Step 2 opens the text field's menu, with 
 2. Point at Zoom, then move away from the menu.
 3. Press `↓` until Close is highlighted, then `↑` once, then `↵`.
 
-Expected: the menu has the look of the new tab menu, with `⇧⌘R`, `⇧⌘↵` and `⌘W` at the right of their items. Step 2 highlights Zoom, and moving away clears the highlight. In step 3 the highlight skips the separator, and `↵` zooms `Terminal`; press `⇧⌘↵` to restore.
+Expected: the menu has the look of the new tab menu, with no key at the right of any item (F29-8). Step 2 highlights Zoom, and moving away clears the highlight. In step 3 the highlight skips the separator, and `↵` zooms `Terminal`; press `⇧⌘↵` to restore.
 
 ## F29-6 Near the edges
 
