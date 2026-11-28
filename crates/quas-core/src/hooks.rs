@@ -65,6 +65,9 @@ pub struct HookMessage {
     /// What the event is about, in one line, for notifications (F47-9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The same, whole, for the notification's popup (F47-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 impl HookMessage {
@@ -202,6 +205,7 @@ pub fn forward(stdin: &str, socket: Option<&Path>, terminal: Option<&str>) -> Re
         event: event.to_owned(),
         session: input.get("session_id").and_then(Value::as_str).map(str::to_owned),
         detail: detail(&input),
+        text: text(&input),
     };
     let mut line = serde_json::to_string(&message).map_err(|error| Error::new(error.to_string()))?;
     line.push('\n');
@@ -235,13 +239,43 @@ fn detail(input: &Value) -> Option<String> {
         _ => return None,
     };
     let line = first_line(&about);
-    if line.is_empty() {
-        return None;
+    (!line.is_empty()).then(|| cut(line, DETAIL_CHARS))
+}
+
+/// Longest text sent, in characters, its last one `…` when cut.
+const TEXT_CHARS: usize = 4000;
+
+/// What a hook event is about, whole, for its notification's popup
+/// (F47-12): the whole last answer, the whole message, or the tool with
+/// what it acts on, or its whole input, on the lines after it.
+fn text(input: &Value) -> Option<String> {
+    let field = |key: &str| input.get(key).and_then(Value::as_str);
+    let whole = match field("hook_event_name")? {
+        "Stop" | "StopFailure" => field("last_assistant_message")?.trim().to_owned(),
+        "Notification" => field("message")?.trim().to_owned(),
+        "PermissionRequest" => {
+            let tool = field("tool_name")?;
+            let tool_input = input.get("tool_input");
+            let target = TOOL_TARGETS.iter().find_map(|key| tool_input?.get(key)?.as_str());
+            match (target, tool_input) {
+                (Some(target), _) if !target.trim().is_empty() => format!("{tool}\n{}", target.trim()),
+                (_, Some(Value::Object(fields))) if !fields.is_empty() => {
+                    format!("{tool}\n{}", serde_json::to_string(fields).unwrap_or_default())
+                }
+                _ => tool.to_owned(),
+            }
+        }
+        _ => return None,
+    };
+    (!whole.is_empty()).then(|| cut(&whole, TEXT_CHARS))
+}
+
+/// `text` cut to `most` characters, the last one `…` when cut.
+fn cut(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
     }
-    if line.chars().count() <= DETAIL_CHARS {
-        return Some(line.to_owned());
-    }
-    Some(line.chars().take(DETAIL_CHARS - 1).chain(['…']).collect())
+    text.chars().take(most - 1).chain(['…']).collect()
 }
 
 /// The first line of `text` that is not empty, trimmed.
@@ -346,6 +380,7 @@ mod tests {
             event: event.into(),
             session: None,
             detail: None,
+            text: None,
         }
     }
 
@@ -373,6 +408,21 @@ mod tests {
         let other = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Mystery","tool_input":{"n":1}}"#);
         assert_eq!(detail(&other).as_deref(), Some("Mystery"));
         assert_eq!(detail(&input(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#)), None);
+    }
+
+    #[test]
+    fn the_text_is_the_whole_answer_or_the_tool_with_its_input() {
+        let stop = input(r#"{"hook_event_name":"Stop","last_assistant_message":"\nTests pass.\n\nThe failing case was X."}"#);
+        assert_eq!(text(&stop).as_deref(), Some("Tests pass.\n\nThe failing case was X."));
+        let bash = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"npm test\nnpm run lint"}}"#);
+        assert_eq!(text(&bash).as_deref(), Some("Bash\nnpm test\nnpm run lint"));
+        let other = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Mystery","tool_input":{"n":1}}"#);
+        assert_eq!(text(&other).as_deref(), Some("Mystery\n{\"n\":1}"));
+        assert_eq!(text(&input(r#"{"hook_event_name":"SessionStart"}"#)), None);
+        let long = format!(r#"{{"hook_event_name":"Stop","last_assistant_message":"{}"}}"#, "a".repeat(5000));
+        let cut = text(&input(&long)).unwrap();
+        assert_eq!(cut.chars().count(), 4000);
+        assert!(cut.ends_with('…'));
     }
 
     #[test]

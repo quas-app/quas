@@ -952,7 +952,7 @@ mod tests {
     use super::*;
 
     fn hook(tab: &str) -> hooks::HookMessage {
-        hooks::HookMessage { terminal: tab.into(), event: "Stop".into(), session: Some(format!("session-{tab}")), detail: None }
+        hooks::HookMessage { terminal: tab.into(), event: "Stop".into(), session: Some(format!("session-{tab}")), detail: None, text: None }
     }
 
     fn showing(terminals: &Terminals, id: u32, tab: &str) -> std::os::unix::net::UnixStream {

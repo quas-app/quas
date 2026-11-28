@@ -19,6 +19,8 @@ struct StatusPayload {
     event: String,
     /// What the event is about, in one line (F47-9).
     detail: Option<String>,
+    /// The same, whole, for the notification's popup (F47-12).
+    text: Option<String>,
     /// The agent's session, kept so its tab can resume it (F20).
     session: Option<String>,
 }
@@ -26,6 +28,6 @@ struct StatusPayload {
 /// Tells the page what an agent's hook reported for terminal `terminal`.
 pub fn emit(app: &AppHandle, terminal: u32, message: HookMessage) {
     let Some(status) = message.status() else { return };
-    let HookMessage { event, session, detail, .. } = message;
-    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, event, detail, session });
+    let HookMessage { event, session, detail, text, .. } = message;
+    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, event, detail, text, session });
 }
