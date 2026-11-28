@@ -316,6 +316,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. Not shown since [F25](#f25-no-agent-status-shown). |
 | F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
 | F7-8 | Ending a tab's program, by closing the tab or when the page reloads, hangs it up, and two seconds later kills whatever still runs on its terminal. Programs that ignore the hangup, as Claude Code does, are not left running, and a reload does not leave a second agent resuming the same session. |
+| F7-9 | Tabs opening at the same moment, such as those of several workspaces coming back, each get their terminal: one opening never makes another fail. |
 
 ### Out of scope
 
