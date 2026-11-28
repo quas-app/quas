@@ -6,10 +6,11 @@ Steps to verify the acceptance criteria of [F44](../../docs/requirements.md#f44-
 
 1. In a terminal tab, run `seq 1 200`.
 2. Press `⇧↑` three times, then `⇧↓` once, with the ABC input source, then again with the Korean one.
-3. Press `fn⇧↑`, then `fn⇧↓`.
-4. Type a letter.
+3. Type `ab`, press `fn↑`, then `fn↓`, then type `c`.
+4. Press `fn⇧↑`, then `fn⇧↓`.
+5. Type a letter.
 
-Expected: step 2 shows the output two lines higher each time, and the shell gets no key, so no earlier command comes back at the prompt. Step 3 moves a page up and back. Step 4 shows the bottom again with the letter at the prompt.
+Expected: step 2 shows the output two lines higher each time, and the shell gets no key, so no earlier command comes back at the prompt. Step 3 moves a page up and back, and the prompt reads `abc`. Step 4 does the same with `⇧`. Step 5 shows the bottom again with the letter at the prompt.
 
 ## F44-5 Holding the key
 
@@ -25,6 +26,6 @@ Expected: the earlier conversation scrolls into view, a line at a time.
 
 ## F44-3 A full-screen program
 
-1. Run `less /etc/services` in a terminal tab and press `⇧↓`; quit with `q`.
+1. Run `less /etc/services` in a terminal tab and press `⇧↓`, then `fn↓`; quit with `q`.
 
-Expected: `less` gets the key as before; nothing else scrolls.
+Expected: `less` gets the keys as before, `fn↓` paging it; nothing else scrolls.

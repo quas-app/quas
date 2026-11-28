@@ -1556,8 +1556,8 @@ Read back through a terminal's or Claude Code's earlier output without reaching 
 | ID | Criterion |
 |---|---|
 | F44-1 | In a terminal tab, `⇧↑` and `⇧↓` scroll what it shows up and down by one line, through its scrollback (F23-1), and reach no program. They are told by the physical key, so they work alike whatever the input source, Korean included. |
-| F44-2 | `⇧PageUp` and `⇧PageDown` (`fn⇧↑` and `fn⇧↓` on a Mac keyboard) scroll by a page, as they already did. |
-| F44-3 | While a program fills the terminal with a screen of its own, such as `vim` or `less`, there is no scrollback to scroll, and `⇧↑` `⇧↓` reach the program as before. Claude Code draws in the terminal's own screen, so its tab scrolls. |
+| F44-2 | `fn↑` and `fn↓` (`PageUp`, `PageDown`) scroll by a page and reach no program, as in Terminal.app; `⇧` may be held too, as it could before. Without `⇧` they went to the shell until this: `npm run tauri dev` hands Quas, and so every tab, `EDITOR=vi`, which starts zsh in vi mode, and zsh took their escape for a switch to its command mode, so what was typed next went nowhere. |
+| F44-3 | While a program fills the terminal with a screen of its own, such as `vim` or `less`, there is no scrollback to scroll, and `⇧↑` `⇧↓`, `PageUp` and `PageDown` reach the program as before. Claude Code draws in the terminal's own screen, so its tab scrolls. |
 | F44-4 | Typing scrolls back to the bottom, as it already did. |
 | F44-5 | Held down, `⇧↑` or `⇧↓` speeds up: one line at each press and at each key repeat at first, then one line more per repeat for every 0.2 seconds it is held, up to 10 lines per repeat, so a long way back is quick while a short way stays exact. Letting go starts again at one line. |
 
