@@ -18,7 +18,7 @@ Run the sandbox (`scripts/sandbox.sh`) with a second workspace, `login`, created
 
 Expected:
 
-- In step 1 the bar runs along the bottom of the workspace, not under the sidebar, and reads `⌘T new tab  ⇧⌘R rename  ⌘W close  ⌘/ hide`, keys bright and words dim.
+- In step 1 the bar runs along the bottom of the workspace, not under the sidebar, and reads `⌘T new tab  ⇧⌘R rename  ⌘W close  ⌥⌘/ hide`, keys bright and words dim.
 - After step 2 `Tabs ⇧⌘[ ]  Recent ⌃Tab  Move ⇧⌘← →` appear after `Close ⌘W`.
 - After steps 3 and 4 `Move ⇧⌘← →` is still there, in whichever group the focus is (F45-5).
 - In step 5 the bar takes the window's width while the sidebar is hidden.
@@ -27,7 +27,7 @@ Expected:
 
 ## F19-3 Hiding the bar
 
-1. Run `tput lines` in a terminal tab, press `⌘/`, and run `tput lines` again.
+1. Run `tput lines` in a terminal tab, press `⌥⌘/`, and run `tput lines` again; then press `⌘/` and see the bar stay (F19-5).
 2. Quit Quas and start it again.
 3. Choose View > Toggle Key Bar.
 
