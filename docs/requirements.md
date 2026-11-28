@@ -1692,3 +1692,29 @@ A key that goes to the next notification, notifications for `claude` typed in a 
 ### Verification
 
 `src/lib/notifications.test.ts` checks the rules of F47-1 to F47-6. [tests/manual/f47-agent-notifications.md](../tests/manual/f47-agent-notifications.md) has the steps.
+
+## F48. Agents at work
+
+### Goal
+
+See which workspaces have an agent at work, and in which tab, without going to them. Status stopped showing in F25 because a tab that had just started already showed done; working is shown only from a prompt on, and what comes after it is told by notifications (F47).
+
+```
+ sidebar                          tab bar
+ product-campaigns   ◌ ⌘1         ◌ Claude Code ×   Claude Code 2 ×   Terminal ×
+ quas                  ⌘2
+                                  ◌ a small spinning ring: the agent is at work
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F48-1 | An agent tab is at work from a prompt submitted or a tool used (F4's `UserPromptSubmit`, `PostToolUse`) until it ends its turn, needs input, or its session or the tab ends. Starting or resuming a session is not work. |
+| F48-2 | While an agent tab of a workspace is at work, its sidebar entry shows a small spinning ring after its name, before its key; it goes when none is. |
+| F48-3 | A tab at work shows the ring before its name in the tab bar. It has no unread notification then, since work reads them (F47-4). |
+| F48-4 | After the page reloads or Quas restarts, a tab shows the ring again from the next report of its agent. |
+
+### Verification
+
+[tests/manual/f48-agents-at-work.md](../tests/manual/f48-agents-at-work.md) has the steps.
