@@ -9,7 +9,7 @@ Use throwaway repositories in nested directories and an empty workspaces directo
 ```sh
 export QUAS_WORKSPACES_DIR=$(mktemp -d)/workspaces
 repos=$(mktemp -d)
-for r in acme/api-server acme/admin-web acme/tools/cli Shared .hidden-repo; do
+for r in acme/api-server acme/admin-web acme/tools/cli Shared .hidden-repo deep/a/b/c/d/far vendor/node_modules/dep .cache/in-hidden; do
   git init -q -b main "$repos/$r" && git -C "$repos/$r" commit -q --allow-empty -m init
 done
 mkdir "$repos/empty" && touch "$repos/notes.txt"
@@ -27,9 +27,12 @@ npm run tauri dev
     api-server/   repo
     tools/        dir
       cli/        repo
-  empty/          dir
+  .cache/                hidden: not looked in
+  deep/           dir    a repository five levels down
+  empty/                 no repository in it: not shown
   notes.txt              file: not shown
   Shared/         repo
+  vendor/                only node_modules holds one: not shown
 ```
 
 ## F10-1 Starting point
@@ -47,10 +50,17 @@ Expected: the cursor is at the end of the path, which reads `~/`, and the list s
 
 Expected:
 
-- After step 1 the list is `acme/`, `empty/`, `Shared` marked as a repository, in that order. `notes.txt` and `.hidden-repo` are not listed.
+- After step 1 the list shows `Shared`, marked as a repository, at once, and `acme/` and `deep/` as the looking finds their repositories, in the order `acme/`, `deep/`, `Shared`. `empty/`, `vendor/`, `notes.txt` and `.hidden-repo` are not listed.
 - In step 2 both `a` and `A` narrow the list to `acme/`; `.` shows only `.hidden-repo`.
 - After step 3 the list says nothing matches.
 - In step 4 the list says why the path cannot be read instead of listing anything.
+
+## F10-7 Only directories that lead to a repository
+
+1. Replace the path with `<repos>/deep/`, then go down with `→` until `far` shows.
+2. Replace the path with `~/`.
+
+Expected: each step down lists one directory, then `far` as a repository. At `~/` the repositories and the directories holding one appear as they are found, while the path can be typed in; `Library/` never shows. macOS may ask once to let Quas read Desktop, Documents or Downloads.
 
 ## F10-3 Moving, completing and going up
 
