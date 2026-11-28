@@ -235,6 +235,12 @@
     }
     const notice: Notice = { workspace: entry.cwd, terminal: tab.terminal, tab: tabLabel(tab), kind: activity, at: Date.now(), read: false };
     notices = notify(notices, notice, watching(id));
+    // While Quas is in the back, Notification Center shows it too (F47-8).
+    if (!windowFocused) {
+      const title = `${entry.name} · ${notice.tab}`;
+      const message = activity === "input" ? "Needs input" : "Done";
+      invoke("notice_show", { title, message, terminal: tab.terminal }).catch(() => {});
+    }
   }
 
   /** Gives the sidebar keyboard focus, showing it if hidden (F39-1). */
@@ -1850,6 +1856,12 @@
       // An agent used a tool or ended its turn: files may have changed (F38-2).
       if (inSelected(id)) refreshGit();
     });
+    // A notification clicked in Notification Center goes to its tab (F47-8).
+    const stopNoticeClicks = listen<string>("notice-clicked", ({ payload }) => {
+      const notice = notices.find((candidate) => candidate.terminal === payload);
+      const entry = entries.find((candidate) => candidate.cwd === notice?.workspace);
+      if (notice && entry) openNotice(entry, notice);
+    });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
     const stopQuit = listen("quit-requested", () => onQuitRequested());
     const stopDrops = getCurrentWebview().onDragDropEvent(({ payload }) => {
@@ -1865,6 +1877,7 @@
       removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
+      stopNoticeClicks.then((stop) => stop());
       stopQuit.then((stop) => stop());
       stopDrops.then((stop) => stop());
       // The page goes, as when Svelte replaces it while Quas is developed:

@@ -6,6 +6,7 @@ mod drops;
 mod input_source;
 mod kept;
 mod menu;
+mod notice;
 mod process;
 mod pty;
 mod quasd;
@@ -889,6 +890,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            notice::notice_show,
             terminal_open,
             terminal_write,
             terminal_resize,

@@ -28,5 +28,6 @@ quas-core = { path = "../crates/quas-core" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
+mac-notification-sys = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
