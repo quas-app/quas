@@ -826,6 +826,7 @@ Quitting Quas, or a restart while developing it, should not cost the tabs one ar
 | F20-6 | While a workspace's tabs are being brought back, what is kept for it stays as it was until they are all open and arranged, so a reload or restart in the middle loses no tab, name or group. |
 | F20-7 | With tabs in both groups, only the active tab's terminal shows a focused, blinking cursor once they come back; the other group's shows the unfocused one, as at any other time. |
 | F20-8 | A tab has one name, set when it opens after what it runs and numbered then when another tab shows it (F8, F36-3), and changed only by renaming it (F18). Every tab's name is kept as shown and comes back as it was, so a terminal shown as `Mustafar 2` is `Mustafar 2` again, wherever its group puts it. Tabs kept by earlier versions, which kept what a tab ran and its name only when renamed, are named by the name they kept, or else after what they ran, numbered in order (F36-4), and rewritten that way, with nothing else, when Quas starts. |
+| F20-9 | Every tab has an id of its own, chosen when it opens and kept with it, which never changes, unlike an agent's session after `/clear` (F22-4). quasd runs the tab's program under it, so the tab finds its program again (F43-2). A tab kept by an earlier version takes its session as its id. |
 
 ### Out of scope
 
@@ -1029,7 +1030,7 @@ Quitting Quas hangs up every terminal, and a dev server, a watcher or a tool lik
 
 | ID | Criterion |
 |---|---|
-| F26-1 | `⌘Q`, Quas > Quit Quas, and closing the window ask first when a program runs in the foreground of a terminal tab instead of its shell waiting at its prompt (F24-1). Agent tabs do not count: their agent resumes after a restart (F20-3). With nothing running, Quas quits at once. |
+| F26-1 | `⌘Q`, Quas > Quit Quas, and closing the window ask first when a program runs in the foreground of a terminal tab instead of its shell waiting at its prompt (F24-1). Agent tabs do not count: their agent resumes after a restart (F20-3); since [F43](#f43-programs-that-outlive-a-restart) one in the middle of a turn does, as its hooks report, since quitting ends the turn. Quitting from the Dock asks the same (F43-7). With nothing running, Quas quits at once. |
 | F26-2 | The question lists each such tab as its workspace and tab name with the command it runs. `⌘↵`, the Quit button, or `⌘Q` again quit; `esc` or the close button cancels and leaves everything running. |
 | F26-3 | Before quitting, by any of these ways and whether it asked or not, Quas keeps what every terminal tab shows (F23-1) and waits until it is written. |
 | F26-4 | When the page does not answer within 2 seconds, a further `⌘Q` quits without asking, so Quas can always be quit. |
@@ -1496,3 +1497,46 @@ Quas comes back where it was left, as big as it was, after quitting or a restart
 ### Verification
 
 [tests/manual/f42-window-place.md](../tests/manual/f42-window-place.md) has the steps for the app.
+
+## F43. Programs that outlive a restart
+
+### Goal
+
+Restarting Quas does not stop what runs in its tabs. While Quas is developed in Quas, saving a file reloads the page or restarts the app, and the Claude Code tab making the change cut itself off mid-turn; an update would do the same. The programs now run in quasd, which outlives the app ([ADR 0016](decisions/0016-a-daemon-owns-the-terminals.md)), so an agent finishes its turn while Quas restarts around it. Quitting Quas still ends everything, so nothing runs unseen.
+
+### How Quas goes away, and what becomes of the programs
+
+| How | Programs | Asked first |
+|---|---|---|
+| The page reloads, or Svelte replaces it while Quas is developed | Run on; the page shows them again (F43-3) | No |
+| `tauri dev` rebuilds and restarts the app | Run on; the next app shows them again (F43-4) | No |
+| Run This as Quas (D1), an update | Run on, as above | No |
+| Quas crashes or is killed | Run on for 5 minutes for a next app (F43-4, F43-8) | No |
+| `⌘Q`, Quas > Quit Quas, closing the window | End (F43-6) | When a terminal tab runs a command or an agent is mid-turn (F26) |
+| Quit from the Dock, or as the user logs out | End, as above (F43-7) | As above |
+| Closing a tab | Its program ends (F7-8) | No |
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F43-1 | Every tab's program runs in quasd, which Quas starts from its own executable when none runs for its workspaces directory, so a sandbox has its own, and which outlives the app. When quasd cannot be started, a tab says so in its terminal instead of running, and opening a tab again tries again. |
+| F43-2 | quasd runs a tab's program under the tab's id (F20-9). A tab opening finds the program running under its id and shows it again; only when none runs does a new program start. The tab that starts a program shows all it writes, however soon it writes it, and a program that ends before its tab shows it still closes the tab as F7 says. |
+| F43-3 | When the page reloads, every program runs on, and every tab shows its program again with what it wrote meanwhile, without starting another or resuming. A Claude Code tab in the middle of a turn goes on with it. |
+| F43-4 | When the app goes without quitting, as the table says, programs run on, and when Quas starts again within 5 minutes, each tab whose program still runs shows it again, as in F43-3. |
+| F43-5 | A tab showing its program again shows what quasd kept of it: what the tab showed above the program when it started, such as its kept screen (F23), then the program's recent output. The program is told the terminal's size again, so a full-screen program such as Claude Code draws itself anew. Typing reaches it as before. |
+| F43-6 | Quitting ends every program, after asking as F26 does, also about an agent in the middle of a turn. Nothing of Quas runs after. |
+| F43-7 | Quitting from the Dock, or as the user logs out, asks and quits as `⌘Q` does. |
+| F43-8 | When no Quas shows quasd's programs for 5 minutes after one went without quitting, every program ends, then quasd. quasd also ends when it has had neither programs nor an app for 10 seconds. |
+| F43-9 | Agent hooks report through quasd, naming the tab's id, so an agent that outlived an app goes on reporting to the next one; quasd keeps each agent's last status and session for an app that comes later, and the tab follows them (F22-4). |
+| F43-10 | quasd and the app tell each other their protocol's version when they connect. A newer app speaks to an older quasd only in what that version understands, adding to messages but never changing them, and a quasd the app cannot speak to is left running its programs and started anew beside it under the next version's socket. |
+| F43-11 | Where programs did not outlive the restart, such as after a reboot, tabs come back as before: agents resume (F20-3, F22) and terminals show their kept screens (F23). |
+| F43-12 | With `QUAS_DEBUG=1` in its environment, the app, and the quasd it starts, write to a log beside quasd's socket each tab's opening, showing again and letting go, the output they pass on in bytes, and each program's end, so a tab that shows nothing can be traced to where its output stopped. Without it they write nothing. |
+
+### Out of scope
+
+Keeping programs running after Quit or across a reboot, and handing a running program from one quasd to another.
+
+### Verification
+
+`cargo test` checks quasd and the app's side of it. `scripts/quasd.py` lists the programs a quasd runs, shows one, or quits it, by its socket, so the checks do not depend on the screen. [tests/manual/f43-programs-outlive-restarts.md](../tests/manual/f43-programs-outlive-restarts.md) has the steps, for a test Quas (D2).

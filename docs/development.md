@@ -37,7 +37,7 @@ Open a workspace holding Quas's own source in Quas, let its agent change the cod
 |---|---|
 | D1-1 | A development build's window title names the checkout it was built from: `Quas — dev: <checkout>`, with the home directory as `~`. A packaged Quas's title is `Quas`. |
 | D1-2 | In a development build, a workspace's context menu starts with Run This as Quas when one of its checkouts has the same `origin` as the checkout Quas was built from, however the remote is written (HTTPS, SSH). A fork thus runs its own workspaces. Other workspaces, and every workspace in a packaged Quas, do not show it. |
-| D1-3 | Choosing it quits Quas at once, without asking as Quit does (F26), keeping its tabs as quitting does. |
+| D1-3 | Choosing it quits Quas at once, without asking as Quit does (F26), keeping its tabs as quitting does. Unlike quitting, it leaves the tabs' programs running in quasd for the next Quas (F43-4). |
 | D1-4 | Once that Quas has quit, the `tauri dev` serving Vite's port 1420, if any, is stopped, the checkout is built, installing its npm packages first if it has none, and `npm run tauri dev` starts in it, detached from Quas, writing to `<checkout>/target/run-as-quas.log`. The new Quas then rebuilds and restarts as that checkout's code changes. |
 | D1-5 | If the checkout fails to build, `npm run tauri dev` starts in the checkout the quit Quas was built from instead, so that Quas comes back, and the log says why the build failed. |
 | D1-6 | A development build does not remove the workspace, or the repository of a workspace, holding the checkout it was built from, and says "Quas is running from this workspace; run another as Quas first" or, for a repository, "Quas is running from <repository>; run another as Quas first". |
@@ -45,7 +45,7 @@ Open a workspace holding Quas's own source in Quas, let its agent change the cod
 
 ### Out of scope
 
-- Keeping agents running through the restarts; they resume instead ([backlog](backlog.md)).
+- Keeping agents running through the restarts: since [F43](requirements.md#f43-programs-that-outlive-a-restart) they run on in quasd.
 - Bringing the checkout Quas runs from up to date with `origin`.
 - Protecting the checkout from `quas rm` in a terminal; only the app's removal is checked.
 
