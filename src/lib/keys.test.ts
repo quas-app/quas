@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, linesPerRepeat, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -137,5 +137,22 @@ describe("scrolling a line (F44-1)", () => {
   it("is the physical key, also as an input method such as Korean reports it", () => {
     expect(lineScrollStep(press("ArrowUp", { key: "Process", keyCode: 229, shiftKey: true }))).toBe(-1);
     expect(lineScrollStep(press("ArrowDown", { key: "Process", keyCode: 229, shiftKey: true, isComposing: true }))).toBe(1);
+  });
+});
+
+describe("holding ⇧↑ or ⇧↓ (F44-5)", () => {
+  it("scrolls one line at first", () => {
+    expect(linesPerRepeat(0)).toBe(1);
+    expect(linesPerRepeat(199)).toBe(1);
+  });
+
+  it("scrolls a line more for every 0.2 seconds held", () => {
+    expect(linesPerRepeat(200)).toBe(2);
+    expect(linesPerRepeat(450)).toBe(3);
+  });
+
+  it("scrolls at most 10 lines per repeat", () => {
+    expect(linesPerRepeat(1800)).toBe(10);
+    expect(linesPerRepeat(60_000)).toBe(10);
   });
 });

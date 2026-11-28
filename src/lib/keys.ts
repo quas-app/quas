@@ -66,6 +66,16 @@ export function lineScrollStep(event: KeyboardEvent): number {
   return 0;
 }
 
+/** How much faster holding ⇧↑ or ⇧↓ gets: every this many milliseconds, a line more (F44-5). */
+const SPEED_UP_MS = 200;
+/** The most lines one key repeat scrolls (F44-5). */
+const MOST_LINES_PER_REPEAT = 10;
+
+/** Lines each press or key repeat scrolls once the key has been held `heldMs` (F44-5). */
+export function linesPerRepeat(heldMs: number): number {
+  return Math.min(1 + Math.floor(heldMs / SPEED_UP_MS), MOST_LINES_PER_REPEAT);
+}
+
 /**
  * ⇧↵ alone, typed rather than composed: a new line in an agent's input
  * (F34). WebKit ends a composition before the keydown that commits it,

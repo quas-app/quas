@@ -1,4 +1,4 @@
-import { isShiftEnter, lineScrollStep } from "$lib/keys";
+import { isShiftEnter, lineScrollStep, linesPerRepeat } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -200,6 +200,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     return true;
   });
 
+  /** When the ⇧↑ or ⇧↓ being held was first pressed (F44-5). */
+  let scrollHeldSince = 0;
   // Cmd combinations belong to the app and never reach the terminal. Returning
   // false also leaves Cmd+C and Cmd+V to the browser, which copies the
   // selection and pastes into the terminal.
@@ -211,7 +213,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     if (lines && term.buffer.active.type === "normal") {
       if (event.type === "keydown") {
         event.preventDefault();
-        term.scrollLines(lines);
+        // Held down, it speeds up from where the press began (F44-5).
+        if (!event.repeat) scrollHeldSince = event.timeStamp;
+        term.scrollLines(lines * linesPerRepeat(event.timeStamp - scrollHeldSince));
       }
       return false;
     }
