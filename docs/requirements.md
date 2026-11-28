@@ -176,8 +176,8 @@ Start new work without leaving the app: name a workspace, pick its repositories 
 |                     |   | > shared-schema      ~/repos/acme/shared- |   |  <- fuzzy matches,
 |                     |   |   schema-docs        ~/repos/acme/schema- |   |     matched letters
 |                     |   +-------------------------------------------+   |     highlighted
-|                     |   | ↑↓ move  ↵ add  ⌫     [Cancel] [Create]   |   |  <- buttons show
-|                     |   |                       esc      ⌘↵         |   |     their keys
+|                     |   | ↑↓ move  ↵ add  ⌫     [Cancel] [Create]   |   |  <- Create shows
+|                     |   |                                ⌘↵         |   |     its key
 |                     |   +-------------------------------------------+   |
 +---------------------+---------------------------------------------------+
 
@@ -666,7 +666,7 @@ Open any kind of tab with one shortcut that grows with the list of agents, inste
                     | > 1  Terminal            |   <- highlighted
                     |   2  Claude Code         |
                     +--------------------------+
-                    ↑↓ move  ↵ open  1-9 pick  esc close
+                    ↑↓ move  ↵ open  1-9 pick
 ```
 
 ### Acceptance criteria
@@ -1021,7 +1021,7 @@ Quitting Quas hangs up every terminal, and a dev server, a watcher or a tool lik
 |   retry › Terminal 2              npm run dev      |
 |                                                    |
 | They are offered again when their tabs come back.  |
-|                        esc cancel   [ Quit  ⌘↵ ]   |
+|                            [Cancel] [ Quit  ⌘↵ ]   |
 +----------------------------------------------------+
   ⌘Q again quits as well
 ```
@@ -1271,6 +1271,7 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 | F33-4 | Where earlier criteria quote a hint the other way, such as `⌘T new tab` in F19-1, the hint reads this way; the keys and what they do are unchanged. |
 | F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
 | F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons show their label and key in the button's own color. |
+| F33-7 | `esc` is shown nowhere: closing a menu or dialog, cancelling, and leaving the sidebar's focus with it is what every Mac app does, so the hints and the Cancel button leave it out, and the close button's tooltip reads `Close`. A hint would show it only where `esc` were the one way to do something; none is. `esc` still does all it did. |
 
 ### Verification
 
@@ -1314,7 +1315,7 @@ Most terminals are for one repository: its git, its build, its tests, its server
 | ---------------------------------- |
 | 3  Workspace              terminal |  <- in the workspace's directory
 | 4  Claude Code               agent |
-| Move ↑↓ Open ↵ Close esc           |
+| Move ↑↓ Open ↵                     |
 +------------------------------------+
 ```
 
@@ -1429,7 +1430,7 @@ Pick a workspace with the arrow keys alone, looking at the list before choosing,
 | F39-2 | With the sidebar focused, `↑` and `↓` move the highlight to the previous and next workspace, stopping at the first and the last. Moving the highlight does not select the workspace, so its terminal is not started or shown. |
 | F39-3 | `↵` selects the highlighted workspace, as clicking it does, and focus goes to its terminal. `esc`, or `⇧⌘E` again, gives focus back to the selected workspace's terminal without changing the selection. Clicking anywhere outside the sidebar ends the sidebar's focus as well. |
 | F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing (except `⇧F10` since [F40](#f40-opening-context-menus-from-the-keyboard), F40-1). |
-| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵ Back esc` instead (with `Menu ⇧F10` since F40-4). |
+| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵` instead (with `Menu ⇧F10` since F40-4; `Back esc` until F33-7). |
 
 ### Out of scope
 
@@ -1452,7 +1453,7 @@ Reach the context menus (F29) without the mouse, so their items, such as Copy Pa
 | F40-1 | `⇧F10` opens the menu of what has keyboard focus: with a terminal focused, the terminal's menu (F29-3) at its text cursor; with the sidebar focused (F39), the highlighted workspace's menu (F29-2), below its entry, selecting it as right-clicking does; otherwise, with a tab open, the active tab's terminal menu. The menu is the one right-clicking opens there, placed inside the window (F29-6). The terminal does not get the key. |
 | F40-2 | A menu opened with `⇧F10` starts with its first item highlighted, so `↵` runs it. Otherwise it is used and closed as any context menu (F29-6, F29-7), and `⇧F10` again closes it. A menu opened with the sidebar focused, from the keyboard or by right-clicking, gives focus back to the sidebar when it closes, highlighting the selected workspace, unless its item moves focus, as a dialog does. |
 | F40-3 | `⇧F10` does nothing while a dialog, the new tab menu or the rename input is open, or with no tab open and the sidebar not focused. |
-| F40-4 | The key bar (F19) lists `⇧F10` Menu with a tab open, before Font size, zoomed too (F28-2). While the sidebar is focused, its hint reads `Move ↑↓ Open ↵ Menu ⇧F10 Back esc` (F39-5). |
+| F40-4 | The key bar (F19) lists `⇧F10` Menu with a tab open, before Font size, zoomed too (F28-2). While the sidebar is focused, its hint reads `Move ↑↓ Open ↵ Menu ⇧F10` (F39-5, F33-7). |
 
 ### Out of scope
 

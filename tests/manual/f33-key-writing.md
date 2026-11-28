@@ -14,4 +14,13 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. Open a terminal tab w
 4. Press `⌘N` and read the dialog's footer; press `esc`.
 5. Hover a tab and read its tooltip.
 
-Expected: each hint reads what it does, then its key, starting with a capital: `Width ⌘[ ⌘] ⌘\`, `Hide ⌘B`, `Move ⌘↑ ⌘↓`, `Add repositories ⇧⌘A`, `New tab ⌘T`, `Move ↑↓ Open ↵ Close esc`, `Next ⌃Tab Back ⌃⇧Tab`, `Move ↑↓ Open → Choose ↵ Up ⌫`, `Double-click to rename (⇧⌘R)`. No modifier is written `⌘⇧`.
+Expected: each hint reads what it does, then its key, starting with a capital: `Width ⌘[ ⌘] ⌘\`, `Hide ⌘B`, `Move ⌘↑ ⌘↓`, `Add repositories ⇧⌘A`, `New tab ⌘T`, `Move ↑↓ Open ↵`, `Next ⌃Tab Back ⌃⇧Tab`, `Move ↑↓ Open → Choose ↵ Up ⌫`, `Double-click to rename (⇧⌘R)`. No modifier is written `⌘⇧`.
+
+## F33-7 No `esc`
+
+1. Press `⌘T` and read the menu's last line; press `esc`.
+2. Press `⌘N` and read the dialog's buttons; hover its close button; press `esc`.
+3. Press `⇧⌘E` and read the sidebar's hint; press `esc`.
+4. Right-click a tab and read the menu; press `esc`.
+
+Expected: no hint, button or tooltip shows `esc`: the Cancel button reads `Cancel`, the close button's tooltip `Close`. Each `esc` still closes what is open, or gives focus back to the terminal.

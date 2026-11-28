@@ -11,7 +11,7 @@ Run the sandbox (`scripts/sandbox.sh`). Have three workspaces, and select the fi
 1. Look below the sidebar's list.
 2. Press `⇧⌘E`, then type a letter.
 
-Expected: step 1 shows `Move ⌘↑ ⌘↓` and `Focus ⇧⌘E`. In step 2 the first workspace is highlighted, the hint reads `Move ↑↓ Open ↵ Back esc`, and the letter reaches no terminal.
+Expected: step 1 shows `Move ⌘↑ ⌘↓` and `Focus ⇧⌘E`. In step 2 the first workspace is highlighted, the hint reads `Move ↑↓ Open ↵`, and the letter reaches no terminal.
 
 ## F39-2, F39-3 Moving and choosing
 
