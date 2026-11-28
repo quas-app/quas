@@ -6,6 +6,7 @@ import {
   markRead,
   notify,
   readNotices,
+  removeNotice,
   removeTab,
   removeWorkspace,
   unread,
@@ -30,19 +31,34 @@ describe("what notifies (F47-1)", () => {
 });
 
 describe("keeping notifications (F47-2)", () => {
-  it("keeps one per tab, the latest first", () => {
-    let list = notify([], notice("a", "input", 1), false);
-    list = notify(list, notice("b", "done", 2), false);
-    list = notify(markRead(list, "a"), notice("a", "done", 3), false);
-    expect(list.map((each) => [each.terminal, each.kind, each.read])).toEqual([
-      ["a", "done", false],
-      ["b", "done", false],
+  const summary = (list: Notice[]) => list.map((each) => [each.terminal, each.at, each.read]);
+
+  it("keeps every unread one, the latest first", () => {
+    let list = notify([], notice("a", "input", 1));
+    list = notify(list, notice("b", "done", 2));
+    list = notify(list, notice("a", "done", 3));
+    expect(summary(list)).toEqual([
+      ["a", 3, false],
+      ["b", 2, false],
+      ["a", 1, false],
     ]);
   });
 
-  it("keeps none for the tab being looked at, dropping its older one", () => {
-    const list = notify([notice("a", "input", 1)], notice("a", "done", 2), true);
-    expect(list).toEqual([]);
+  it("keeps only a tab's latest read one", () => {
+    let list = notify(notify([], notice("a", "input", 1)), notice("a", "done", 2));
+    list = markRead(list, "a");
+    expect(summary(list)).toEqual([["a", 2, true]]);
+    list = notify(list, notice("a", "input", 3));
+    expect(summary(list)).toEqual([
+      ["a", 3, false],
+      ["a", 2, true],
+    ]);
+    expect(summary(markRead(list, "a"))).toEqual([["a", 3, true]]);
+  });
+
+  it("removes one notification, leaving its tab's others", () => {
+    const list = notify(notify([], notice("a", "input", 1)), notice("a", "done", 2));
+    expect(summary(removeNotice(list, list[1]))).toEqual([["a", 2, false]]);
   });
 });
 
@@ -82,7 +98,7 @@ describe("how long ago (F47-3)", () => {
 
 describe("kept notifications (F47-6)", () => {
   it("reads back what was kept, leaving out anything malformed", () => {
-    const kept = [notice("a", "input", 1), { workspace: "/w", terminal: "x" }, notice("b", "done", 2)];
+    const kept = [notice("a", "input", 1), { workspace: "/w", terminal: "x" }, { ...notice("b", "done", 2), detail: "Tests pass." }, { ...notice("c", "done", 3), detail: 4 }];
     expect(readNotices(JSON.parse(JSON.stringify(kept))).map((each) => each.terminal)).toEqual(["a", "b"]);
     expect(readNotices(null)).toEqual([]);
     expect(readNotices({})).toEqual([]);

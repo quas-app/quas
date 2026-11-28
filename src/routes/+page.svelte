@@ -10,6 +10,7 @@
     markRead,
     notify,
     readNotices,
+    removeNotice,
     removeTab as removeTabNotice,
     removeWorkspace as removeWorkspaceNotices,
     unread,
@@ -164,13 +165,12 @@
       .catch(() => {});
   });
 
-  // A tab being looked at reads its notification (F47-4).
+  // The tab being looked at, the active one while the window has the focus,
+  // reads its notifications; shown in the other group is not enough (F47-2, F47-4).
   $effect(() => {
     if (!windowFocused || !currentTabs) return;
-    const looked = zoomed ? [currentTabs.active] : currentTabs.shown;
-    for (const tab of currentTabs.tabs) {
-      if (tab.terminal && looked.includes(tab.id)) notices = markRead(notices, tab.terminal);
-    }
+    const tab = currentTabs.tabs.find((candidate) => candidate.id === currentTabs?.active);
+    if (tab?.terminal) notices = markRead(notices, tab.terminal);
   });
 
   /** The sidebar's rows, as ↑ ↓ move through them: each workspace, then its notifications (F47-5). */
@@ -187,13 +187,6 @@
       sidebarRows.findIndex((row) => row.entry.key === key && !row.notice),
       0,
     );
-  }
-
-  /** Whether tab `id` is being looked at: shown in the selected workspace while the window has the focus (F47-2). */
-  function watching(id: number): boolean {
-    const state = tabsByEntry[selected];
-    if (!windowFocused || !state?.tabs.some((tab) => tab.id === id)) return false;
-    return zoomed ? state.active === id : state.shown.includes(id);
   }
 
   /** The tab's unread notification, if any, for its mark in the tab bar (F47-4). */
@@ -218,12 +211,12 @@
   }
 
   function dismissNotice(notice: Notice) {
-    notices = removeTabNotice(notices, notice.terminal);
+    notices = removeNotice(notices, notice);
     if (sidebarFocus !== null) sidebarFocus = Math.min(sidebarFocus, sidebarRows.length - 1);
   }
 
   /** Notifies for what an agent tab's hook reported, or reads its notification when it works again (F47-1). */
-  function onAgentActivity(id: number, event: string) {
+  function onAgentActivity(id: number, event: string, detail?: string | null) {
     const activity = hookActivity(event);
     const key = Object.keys(tabsByEntry).find((candidate) => tabsByEntry[candidate].tabs.some((tab) => tab.id === id));
     const tab = key ? tabsByEntry[key].tabs.find((candidate) => candidate.id === id) : undefined;
@@ -234,12 +227,14 @@
       return;
     }
     const notice: Notice = { workspace: entry.cwd, terminal: tab.terminal, tab: tabLabel(tab), kind: activity, at: Date.now(), read: false };
-    notices = notify(notices, notice, watching(id));
+    if (detail) notice.detail = detail;
+    // Kept even for the tab being looked at, which reads it at once (F47-2).
+    notices = notify(notices, notice);
     // While Quas is in the back, Notification Center shows it too (F47-8).
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
-      const message = activity === "input" ? "Needs input" : "Done";
-      invoke("notice_show", { title, message, terminal: tab.terminal }).catch(() => {});
+      const subtitle = activity === "input" ? "Needs input" : "Done";
+      invoke("notice_show", { title, subtitle, message: detail ?? "", terminal: tab.terminal }).catch(() => {});
     }
   }
 
@@ -1840,7 +1835,7 @@
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
     const ticking = setInterval(() => (now = Date.now()), 30_000);
-    const stopListening = listen<{ terminal: number; status: string; event?: string; session?: string | null }>("agent-status", ({ payload }) => {
+    const stopListening = listen<{ terminal: number; status: string; event?: string; detail?: string | null; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
       // Quitting asks while an agent is in the middle of a turn (F26-1).
@@ -1852,7 +1847,7 @@
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
       if (tab?.agent && payload.session) tab.session = payload.session;
-      onAgentActivity(id, payload.event ?? "");
+      onAgentActivity(id, payload.event ?? "", payload.detail);
       // An agent used a tool or ended its turn: files may have changed (F38-2).
       if (inSelected(id)) refreshGit();
     });
@@ -1916,14 +1911,26 @@
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
             <!-- Its agents' notifications, newest first (F47-3). -->
-            {#each inWorkspace(notices, entry.cwd) as notice (notice.terminal)}
-              {@const noticeRow = sidebarRows.findIndex((candidate) => candidate.notice?.terminal === notice.terminal)}
-              <div class="notice" class:read={notice.read} class:highlighted={noticeRow === sidebarFocus} data-row={noticeRow}>
-                <button class="notice-open" onclick={() => openNotice(entry, notice)}>
-                  <span class="notice-mark {notice.kind}" aria-hidden="true">{notice.read ? "" : notice.kind === "input" ? "●" : "✓"}</span>
-                  <span class="notice-tab">{noticeTabName(entry, notice)}</span>
-                  <span class="notice-kind">{notice.kind === "input" ? "Needs input" : "Done"}</span>
-                  <span class="notice-ago">{ago(notice.at, now)}</span>
+            {#each inWorkspace(notices, entry.cwd) as notice (`${notice.terminal}:${notice.at}`)}
+              {@const noticeRow = sidebarRows.findIndex((candidate) => candidate.notice === notice)}
+              <div
+                class="notice {notice.kind}"
+                class:read={notice.read}
+                class:highlighted={noticeRow === sidebarFocus}
+                data-row={noticeRow}
+              >
+                <button class="notice-open" title={notice.detail} onclick={() => openNotice(entry, notice)}>
+                  <span class="notice-line">
+                    <span class="notice-tab">{noticeTabName(entry, notice)}</span>
+                    <span class="notice-ago">{ago(notice.at, now)}</span>
+                  </span>
+                  <!-- Its kind's icon, then what it is about (F47-9), or its kind when kept without that. -->
+                  <span class="notice-line">
+                    <span class="notice-mark {notice.kind}" aria-label={notice.kind === "input" ? "Needs input" : "Done"}
+                      >{notice.kind === "input" ? "●" : "✓"}</span
+                    >
+                    <span class="notice-about">{notice.detail ?? (notice.kind === "input" ? "Needs input" : "Done")}</span>
+                  </span>
                 </button>
                 <button class="notice-remove" aria-label="Remove notification" title="Remove" onclick={() => dismissNotice(notice)}>×</button>
               </div>
@@ -2502,34 +2509,127 @@
     box-shadow: inset 0 0 0 1px #5a5a5a;
   }
 
-  /* Agent notifications (F47): under their workspace, a mark while unread. */
+  /* Agent notifications (F47-3): a card each under their workspace, a bar
+     at its left in its kind's color, gray once read. */
+  li:has(.notice) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 4px;
+  }
+
   .notice {
     display: flex;
-    align-items: center;
-    border-radius: 5px;
+    align-items: flex-start;
+    margin-left: 10px;
+    border-left: 2px solid #3a3a3a;
+    border-radius: 0 5px 5px 0;
+    background: #161616;
+  }
+
+  .notice.input:not(.read) {
+    border-left-color: #f0b429;
+    background: #1d1b16;
+  }
+
+  .notice.done:not(.read) {
+    border-left-color: #8ab4f8;
+    background: #171a1f;
   }
 
   .notice.highlighted {
     box-shadow: inset 0 0 0 1px #5a5a5a;
   }
 
+  /* Pointing lights the whole card, its × too, not only the part pointed at. */
+  .notice button:hover {
+    background: transparent;
+  }
+
+  .notice:hover {
+    background: #1e1e1e;
+  }
+
+  .notice.input:not(.read):hover {
+    background: #25221a;
+  }
+
+  .notice.done:not(.read):hover {
+    background: #1d2128;
+  }
+
+  .notice .notice-remove:hover {
+    color: #e6e6e6;
+  }
+
   .notice .notice-open {
     flex: 1;
     min-width: 0;
-    gap: 6px;
-    padding: 3px 4px 3px 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 5px 4px 6px 8px;
+    border-radius: 0;
     font-size: 12px;
-    color: #b4b4b4;
+    color: #8c8c8c;
   }
 
-  .notice.read .notice-open {
+  .notice-line {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .notice-tab {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .notice:not(.read) .notice-tab {
+    color: #e6e6e6;
+  }
+
+  .notice-ago {
+    flex-shrink: 0;
     color: #6e6e6e;
+    font-size: 11px;
+  }
+
+  /* The kind in its color, then what it is about, on up to two lines (F47-9). */
+  .notice-about {
+    flex: 1;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #8c8c8c;
+    white-space: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .notice.read .notice-about,
+  .notice.read .notice-tab {
+    color: #5e5e5e;
   }
 
   .notice-mark {
-    flex: 0 0 12px;
+    flex-shrink: 0;
+    width: 12px;
     font-size: 10px;
     text-align: center;
+  }
+
+  .notice.read .notice-mark {
+    color: #5e5e5e;
   }
 
   .tab .notice-mark {
@@ -2544,28 +2644,9 @@
     color: #8ab4f8;
   }
 
-  .notice-tab {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .notice-kind,
-  .notice-ago {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .notice-ago {
-    min-width: 26px;
-    text-align: right;
-  }
-
   .notice .notice-remove {
     width: auto;
-    padding: 2px 6px;
+    padding: 4px 6px;
     color: #8c8c8c;
     visibility: hidden;
   }

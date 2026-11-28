@@ -16,6 +16,8 @@ export type Notice = {
   /** The tab's name when it notified, shown while the tab is not open. */
   tab: string;
   kind: NoticeKind;
+  /** What it is about, in one line, if the hook told (F47-9). */
+  detail?: string;
   /** When it notified, in milliseconds since the epoch. */
   at: number;
   read: boolean;
@@ -43,18 +45,36 @@ export function hookActivity(event: string): NoticeKind | "working" | null {
 }
 
 /**
- * Adds `notice` first, replacing its tab's notification, or, for the tab
- * being looked at, only drops the one it had (F47-2).
+ * Of each tab's notifications, every unread one and the latest read one
+ * (F47-2); the list is newest first.
  */
-export function notify(list: Notice[], notice: Notice, watching: boolean): Notice[] {
-  const rest = removeTab(list, notice.terminal);
-  return watching ? rest : [notice, ...rest];
+function pruned(list: Notice[]): Notice[] {
+  const read = new Set<string>();
+  return list.filter((notice) => {
+    if (!notice.read) return true;
+    if (read.has(notice.terminal)) return false;
+    read.add(notice.terminal);
+    return true;
+  });
 }
 
-/** The list with tab `terminal`'s notification read; the same list when there is nothing to read. */
+/** Adds `notice` first, keeping its tab's unread ones and latest read one (F47-2). */
+export function notify(list: Notice[], notice: Notice): Notice[] {
+  return pruned([notice, ...list]);
+}
+
+/**
+ * The list with tab `terminal`'s notifications read, of which only the
+ * latest stays (F47-2); the same list when there is nothing to read.
+ */
 export function markRead(list: Notice[], terminal: string): Notice[] {
   if (!list.some((notice) => notice.terminal === terminal && !notice.read)) return list;
-  return list.map((notice) => (notice.terminal === terminal ? { ...notice, read: true } : notice));
+  return pruned(list.map((notice) => (notice.terminal === terminal ? { ...notice, read: true } : notice)));
+}
+
+/** The list without `notice` (F47-5). */
+export function removeNotice(list: Notice[], notice: Notice): Notice[] {
+  return list.filter((each) => each.terminal !== notice.terminal || each.at !== notice.at);
 }
 
 export function removeTab(list: Notice[], terminal: string): Notice[] {
@@ -95,6 +115,7 @@ export function readNotices(value: unknown): Notice[] {
       typeof notice.terminal === "string" &&
       typeof notice.tab === "string" &&
       (notice.kind === "input" || notice.kind === "done") &&
+      (notice.detail === undefined || typeof notice.detail === "string") &&
       typeof notice.at === "number" &&
       typeof notice.read === "boolean",
   );
