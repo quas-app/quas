@@ -71,7 +71,7 @@ Expected: in step 1 macOS shows `quas · Claude Code` saying `Needs input`. Step
 2. In `Claude Code`, send `Run sleep 5 with Bash, then say done`, with Bash not yet allowed, and select `Claude Code 2` at once.
 3. Repeat step 2 from another app.
 
-Expected: after step 1 the notification reads `First line` under its row. In step 2 it reads `Bash: sleep 5`, or what Claude Code asks, and pointing at it shows the whole line. In step 3 Notification Center shows `quas · Claude Code`, `Needs input` and the same line.
+Expected: after step 1 the notification reads `First line` under its row. In step 2 it reads `Bash: sleep 5`, or what Claude Code asks, and pointing at it opens its popup, with no tooltip. In step 3 Notification Center shows `quas · Claude Code`, `Needs input` and the same line.
 
 ## F47-12 A notification whole
 
@@ -79,4 +79,6 @@ Expected: after step 1 the notification reads `First line` under its row. In ste
 2. Press `⇧⌘E` and move with `↓` to the first notification, then to the second, then up to a workspace.
 3. Move back to a notification and click in a terminal.
 
-Expected: in step 2 a popup beside the sidebar, level with the highlighted card, shows `<workspace> · <tab>`, `Done` and the time, and the whole answer rendered as Markdown, lists, code and emphasis drawn as such, scrolling if long; it follows the highlight to the second notification and closes on the workspace. In step 3 it closes with the sidebar's focus.
+4. Point at a notification with the mouse, move onto its popup and scroll it, then move away from both.
+
+Expected: in step 2 a popup beside the sidebar, level with the highlighted card, shows `<workspace> · <tab>`, `Done` and the time, and the whole answer rendered as Markdown, lists, code and emphasis drawn as such, scrolling if long; it follows the highlight to the second notification and closes on the workspace. In step 3 it closes with the sidebar's focus. In step 4 the popup opens with no tooltip, stays while the pointer is on it, scrolls, and closes once the pointer leaves both.
