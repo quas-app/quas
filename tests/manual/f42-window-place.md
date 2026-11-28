@@ -17,6 +17,13 @@ Expected: after step 2 and after step 3, the window opens where it was, at the s
 
 Expected: after step 1 Quas opens maximized, and after step 2 full screen.
 
+## F42-4 No animation
+
+1. Quit Quas with `⌘Q`, watching the window, and start it again.
+2. Make a change in `src-tauri` so `tauri dev` restarts Quas.
+
+Expected: each time the window goes at once and appears at once at its size, neither shrinking away nor growing into place.
+
 ## F42-3 A display gone
 
 1. With a second display, move the window onto it, quit Quas, disconnect the display and start Quas.
