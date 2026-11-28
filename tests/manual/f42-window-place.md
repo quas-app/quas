@@ -22,7 +22,9 @@ Expected: after step 1 Quas opens maximized, and after step 2 full screen.
 1. Quit Quas with `⌘Q`, watching the window, and start it again.
 2. Make a change in `src-tauri` so `tauri dev` restarts Quas.
 
-Expected: each time the window goes at once and appears at once at its size, neither shrinking away nor growing into place.
+3. Zoom the window with Window > Zoom, then make a change in `src-tauri` again.
+
+Expected: each time the window goes at once and appears at once at its size, neither shrinking away nor growing into place; after step 3 it appears already zoomed.
 
 ## F42-3 A display gone
 

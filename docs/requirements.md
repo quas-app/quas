@@ -1495,7 +1495,7 @@ Quas comes back where it was left, as big as it was, after quitting or a restart
 |---|---|
 | F42-1 | Quas keeps the window's position and size, and whether it is maximized or full screen, whenever they change, so they are kept even when Quas does not quit normally, such as when `tauri dev` restarts it. |
 | F42-2 | When Quas starts, the window opens at the kept position and size, maximized or full screen as it was. On first start, with nothing kept, it opens at its default size, 1280 × 800. |
-| F42-4 | The window appears at once at its place and size, and goes at once as Quas quits: not grown into place, nor shrunk away, by the system's animation, so a restart while developing Quas does not look like the window changing size. |
+| F42-4 | The window appears at once at its place and size, and goes at once as Quas quits: not grown into place, nor shrunk away, by the system's animation, so a restart while developing Quas does not look like the window changing size. A window left zoomed (maximized) appears already filling the screen, not at its earlier size zooming out to fill it. |
 | F42-3 | A kept position that no display shows any more, such as on a display since disconnected, is not used: the window opens on a display that is there. |
 
 ### Verification
