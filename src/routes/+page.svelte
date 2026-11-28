@@ -468,7 +468,7 @@
 
   // Context menus (F29), drawn by the page (ADR 0015): an item has its
   // text, its key as F33 writes keys, and what it does.
-  type MenuEntry = { text: string; action: () => void } | "separator";
+  type MenuEntry = { text: string; key?: string; action: () => void } | "separator";
 
   /** The open context menu, where it is, and the highlighted item's index, if any. */
   let contextMenu = $state<{
@@ -573,7 +573,7 @@
     const many = (currentTabs?.tabs.length ?? 0) > 1;
     const other: Group = tab.group === 0 ? 1 : 0;
     popupMenu(event, [
-      { text: "Rename", action: () => startRename(tab.id) },
+      { text: "Rename", key: "⇧⌘R", action: () => startRename(tab.id) },
       ...(many
         ? [
             {
@@ -585,9 +585,9 @@
             },
           ]
         : []),
-      { text: "Zoom", action: () => zoomTab(tab.id) },
+      { text: "Zoom", key: "⇧⌘↵", action: () => zoomTab(tab.id) },
       "separator",
-      { text: "Close", action: () => closeTab(tab.id) },
+      { text: "Close", key: "⌘W", action: () => closeTab(tab.id) },
     ]);
   }
 
@@ -629,13 +629,13 @@
     const runAs: MenuEntry[] = checkout ? [{ text: "Run This as Quas", action: () => runAsQuas(checkout) }, "separator"] : [];
     return [
       ...runAs,
-      { text: "Add Repositories…", action: openAddRepositories },
-      { text: "Remove Repositories…", action: openRemoveRepositories },
+      { text: "Add Repositories…", key: "⇧⌘A", action: openAddRepositories },
+      { text: "Remove Repositories…", key: "⇧⌘⌫", action: openRemoveRepositories },
       "separator",
       { text: "Open in Finder", action: () => invoke("open_in_finder", { path: entry.cwd }).catch(showError) },
       { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
       "separator",
-      { text: "Remove Workspace…", action: openRemoveWorkspace },
+      { text: "Remove Workspace…", key: "⌘⌫", action: openRemoveWorkspace },
     ];
   }
 
@@ -668,10 +668,11 @@
     const selection = handle.selection();
     return [
       ...(selection
-        ? [{ text: "Copy", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
+        ? [{ text: "Copy", key: "⌘C", action: () => invoke("clipboard_write", { text: selection }).catch(showError) }]
         : []),
       {
         text: "Paste",
+        key: "⌘V",
         action: () =>
           invoke<string>("clipboard_read")
             .then((text) => {
@@ -682,13 +683,13 @@
       },
       { text: "Select All", action: () => handle.selectAll() },
       "separator",
-      { text: "Zoom Tab", action: () => zoomTab(id) },
+      { text: "Zoom Tab", key: "⇧⌘↵", action: () => zoomTab(id) },
       "separator",
-      { text: "Bigger Text", action: () => changeFontSize(id, 1) },
-      { text: "Smaller Text", action: () => changeFontSize(id, -1) },
-      { text: "Actual Size", action: () => changeFontSize(id, 0) },
+      { text: "Bigger Text", key: "⌘=", action: () => changeFontSize(id, 1) },
+      { text: "Smaller Text", key: "⌘-", action: () => changeFontSize(id, -1) },
+      { text: "Actual Size", key: "⌘0", action: () => changeFontSize(id, 0) },
       "separator",
-      { text: "Close Tab", action: () => closeTab(id) },
+      { text: "Close Tab", key: "⌘W", action: () => closeTab(id) },
     ];
   }
 
@@ -1995,6 +1996,7 @@
             onmousemove={() => contextMenu && (contextMenu.highlighted = index)}
           >
             <span class="tab-menu-label">{entry.text}</span>
+            {#if entry.key}<kbd class="context-menu-key">{entry.key}</kbd>{/if}
           </button>
         {/if}
       {/each}
@@ -2142,7 +2144,8 @@
   .keybar kbd,
   .key-hint kbd,
   .switcher-keys kbd,
-  .tab-menu-keys kbd {
+  .tab-menu-keys kbd,
+  .context-menu-key {
     color: #b4b4b4;
   }
 
