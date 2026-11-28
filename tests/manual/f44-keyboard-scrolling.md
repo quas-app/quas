@@ -29,3 +29,10 @@ Expected: the earlier conversation scrolls into view, a line at a time.
 1. Run `less /etc/services` in a terminal tab and press `⇧↓`, then `fn↓`; quit with `q`.
 
 Expected: `less` gets the keys as before, `fn↓` paging it; nothing else scrolls.
+
+## F44-6 In the key bar
+
+1. Look at the key bar with a tab open, then press `⇧⌘↵` to zoom and look again; press `⇧⌘↵` to restore.
+
+Expected: it lists `Scroll ⇧↑↓` and `Page fn↑↓` before Zoom, and while zoomed before Font size.
+
