@@ -199,12 +199,23 @@ impl Drop for PtySession {
         let _ = self.killer.kill();
         // Some programs ignore the hangup, as Claude Code does, and keep
         // running: kill what was on the terminal, as listed at the hangup,
-        // once it had time to end.
+        // once it had time to end, with the process groups they were in, so
+        // a child started since, such as a tool an agent was starting, goes
+        // too. Never the group Quas itself is in.
+        // SAFETY: getpgid and getpgrp only read process groups.
+        let own = unsafe { libc::getpgrp() };
+        let mut groups: Vec<i32> = running.iter().map(|&pid| unsafe { libc::getpgid(pid) }).filter(|&group| group > 0 && group != own).collect();
+        groups.sort_unstable();
+        groups.dedup();
         // A copy of the terminal's descriptor is held until then, so the
         // terminal cannot be reused by a new tab in the meantime.
         let (false, Ok(held)) = (running.is_empty(), self.master.try_clone_reader()) else { return };
         thread::spawn(move || {
             thread::sleep(HANGUP_GRACE);
+            for group in groups {
+                // SAFETY: kill only sends a signal to a group that was on this terminal.
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            }
             for pid in running {
                 // SAFETY: kill only sends a signal to a process that was on this terminal.
                 unsafe { libc::kill(pid, libc::SIGKILL) };
@@ -370,7 +381,8 @@ mod tests {
         };
         drop(session);
         // SAFETY: signal 0 only checks whether the process exists.
-        let alive = || unsafe { libc::kill(job, 0) } == 0;
+        // Its whole group, the sleep it started included.
+        let alive = || unsafe { libc::kill(-job, 0) } == 0;
         let deadline = Instant::now() + HANGUP_GRACE + TIMEOUT;
         while alive() {
             assert!(Instant::now() < deadline, "the program outlived its terminal");
@@ -399,7 +411,8 @@ mod tests {
         drop(session);
         // SAFETY: signal 0 only checks whether the process exists; one stuck
         // ending still does.
-        let alive = || unsafe { libc::kill(job, 0) } == 0;
+        // Its whole group, the writers it started included.
+        let alive = || unsafe { libc::kill(-job, 0) } == 0;
         let deadline = Instant::now() + HANGUP_GRACE + TIMEOUT;
         while alive() {
             assert!(Instant::now() < deadline, "the job never ended");
