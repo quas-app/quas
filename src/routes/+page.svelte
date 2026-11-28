@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1332,7 +1333,12 @@
   }
 
   /** Agent tabs whose agent is in the middle of a turn, as its hooks report (F26-1). */
-  const workingAgents = new Set<number>();
+  const workingAgents = new SvelteSet<number>();
+
+  /** Whether an agent tab of the workspace is at work (F48-2). */
+  function workingIn(entry: Entry): boolean {
+    return tabsByEntry[entry.key]?.tabs.some((tab) => workingAgents.has(tab.id)) ?? false;
+  }
 
   // Set once quitting is decided: programs ending then were ended by it,
   // and their tabs stay as they are kept (F20, F26).
@@ -1415,6 +1421,7 @@
     // What a closed terminal tab showed is not kept any more (F23-3).
     const tab = state?.tabs.find((candidate) => candidate.id === id);
     if (tab?.session && !tab.agent) invoke("terminal_forget", { keys: [tab.session] }).catch(() => {});
+    workingAgents.delete(id);
     // A closed tab's notification has nowhere to go (F47-6).
     if (tab?.terminal) notices = removeTabNotice(notices, tab.terminal);
     if (!state || !removeTab(state, id)) return;
@@ -1908,6 +1915,7 @@
               oncontextmenu={(event) => workspaceContextMenu(event, entry)}
             >
               <span class="name">{entry.name}</span>
+              {#if workingIn(entry)}<span class="working" role="img" aria-label="An agent is at work"></span>{/if}
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
             <!-- Its agents' notifications, newest first (F47-3). -->
@@ -2086,7 +2094,9 @@
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
-                      {#if unreadNotice(tab)}
+                      {#if workingAgents.has(tab.id)}
+                        <span class="working" role="img" aria-label="At work"></span>
+                      {:else if unreadNotice(tab)}
                         {@const notice = unreadNotice(tab)!}
                         <span class="notice-mark {notice.kind}" aria-label={notice.kind === "input" ? "Needs input" : "Done"}>{notice.kind === "input" ? "●" : "✓"}</span>
                       {/if}
@@ -2640,6 +2650,29 @@
 
   .tab .notice-mark {
     margin-right: 5px;
+  }
+
+  /* An agent at work (F48): a small spinning ring. */
+  .working {
+    flex-shrink: 0;
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid #8c8c8c;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: working 0.9s linear infinite;
+  }
+
+  .tab .working {
+    margin-right: 6px;
+    vertical-align: -1px;
+  }
+
+  @keyframes working {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .notice-mark.input {
