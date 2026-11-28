@@ -16,7 +16,6 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 ## Agent status
 
-- **Desktop notifications** when an agent needs input.
 - **Status for `claude` typed in terminal tabs** without `quas hook install`. Agent tabs get their hooks when Quas starts them ([F22](requirements.md#f22-agent-tabs-without-setup)); a `claude` the user starts by hand still needs them installed, from the app or the CLI.
 
 ## Quality

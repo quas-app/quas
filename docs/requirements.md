@@ -1002,7 +1002,7 @@ The status dots and labels of agent status (F4) appeared once agent tabs reporte
 
 ### Out of scope
 
-How status shows next, notifications included ([backlog](backlog.md)).
+How status shows next, notifications included ([backlog](backlog.md)); notifications came with [F47](#f47-agent-notifications).
 
 ### Verification
 
@@ -1645,3 +1645,45 @@ Dragging a tab out of the window, to another workspace, or above or below a grou
 ### Verification
 
 `src/lib/tabs.test.ts` checks the moves. [tests/manual/f46-drag-tabs.md](../tests/manual/f46-drag-tabs.md) has the steps.
+
+## F47. Agent notifications
+
+### Goal
+
+Know when an agent in a tab not being looked at needs an answer or has finished its turn, without going round the tabs, and keep track of what is left to look at. Agent status stopped showing in F25 because a tab that had just started or resumed already showed done; notifications come only from what happens after a prompt.
+
+### Layout
+
+```
+ sidebar                                  tab bar
+ quas                       ⌘1            ● Claude Code ×   ✓ Claude Code 2 ×   Terminal ×
+   ● Claude Code   Needs input   now
+   ✓ Claude Code 2 Done          3m       ● needs input, amber; ✓ done: before the name
+ login                      ⌘2              while the notification is unread
+     Claude Code   Done         12m  ×    <- read: dim, × on pointing, until removed
+ kryo-to-jackson            ⌘3
+
+ Dock: Quas's icon shows the number of unread notifications
+ macOS: "quas · Claude Code — Needs input", only while Quas is in the back
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F47-1 | An agent tab notifies when its agent needs input, on a permission request or a notification waiting for the user, and when it ends a turn, done or failed (F4's `PermissionRequest`, `Notification`, `Stop`, `StopFailure`). Starting, resuming or ending a session notifies nothing. The hook messages carry their event to the page for this; the hooks themselves are unchanged (F25-2). |
+| F47-2 | A tab has at most one notification, its latest: a new one replaces the one before, read or not. A notification for the tab being looked at, shown in the selected workspace while the window has the focus, is not kept at all. |
+| F47-3 | The sidebar lists each workspace's notifications under its entry, newest first: the tab's name, `Needs input` or `Done`, and how long ago, as `now`, `3m`, `2h` or `4d`, kept up to date. The workspace's entry itself shows no mark. |
+| F47-4 | A notification is unread until its tab is looked at: an unread one shows `●` in amber for needs input or `✓` in blue for done, before its tab's name in the sidebar and in the tab bar; read, it is dim in the sidebar and gone from the tab bar. An agent that works again, such as after a permission is given, makes its tab's notification read. |
+| F47-5 | Clicking a notification, or `↵` on it, selects its workspace and tab and makes it read. With the sidebar focused (`⇧⌘E`), `↑` and `↓` move through the workspaces and their notifications in the order shown, and `⌫` removes the highlighted notification. Pointing at a notification shows `×`, which removes it. A workspace's menu (F29-2) has Clear Notifications, with notifications to clear. |
+| F47-6 | Closing a tab removes its notification, and removing a workspace removes its notifications. Notifications, read or not, are kept across restarts, for the tabs that come back (F20). |
+| F47-7 | Quas's Dock icon shows the number of unread notifications, and nothing when there are none. |
+| F47-8 | While Quas is not the active app, each new notification also shows in macOS's Notification Center, titled with the workspace and the tab and saying `Needs input` or `Done`. Clicking it brings Quas to the front with that workspace and tab selected, making it read. |
+
+### Out of scope
+
+A key that goes to the next notification, notifications for `claude` typed in a terminal tab, sounds, and choosing which notifications to get.
+
+### Verification
+
+`src/lib/notifications.test.ts` checks the rules of F47-1 to F47-6. [tests/manual/f47-agent-notifications.md](../tests/manual/f47-agent-notifications.md) has the steps.

@@ -1,0 +1,64 @@
+# Manual checks: F47 agent notifications
+
+Steps to verify the acceptance criteria of [F47](../../docs/requirements.md#f47-agent-notifications).
+
+## Setup
+
+Use two workspaces, `quas` and `login`, each with a Claude Code tab, and in `quas` a second agent tab, `Claude Code 2`, and a terminal tab. Ask in each prompt below for something short, so turns end quickly.
+
+## F47-1, F47-2 What notifies
+
+1. Restart Quas, so the agent tabs resume, and wait a few seconds.
+2. In `quas`'s `Claude Code`, send `Say hi`, and watch the tab until it answers.
+3. In `Claude Code`, send `Run sleep 5 with Bash, then say done`, and select `Claude Code 2` at once.
+4. Allow the command in `Claude Code` when asked, then select `Claude Code 2` again and wait for the turn to end.
+
+Expected:
+
+- After step 1 the sidebar lists no notification: resuming notifies nothing.
+- After step 2 there is still none: the tab was being looked at.
+- In step 3 `Claude Code` gets a needs-input notification when it asks for permission.
+- After step 4 the same tab has one notification only, `Done`, which replaced the one before.
+
+## F47-3, F47-4 Showing and reading
+
+1. With the notification of step 4 above unread, look at the sidebar and the tab bar.
+2. Wait two minutes, then select `Claude Code`.
+3. Select `Claude Code 2`.
+
+Expected:
+
+- In step 1 `quas` lists `✓ Claude Code  Done  now` under its entry, with the mark in blue, and the tab bar shows `✓` before `Claude Code`. The entry `quas` shows no mark. A needs-input notification shows `●` in amber instead.
+- After step 2 the time read `2m` before the tab was selected; once selected, the notification is dim in the sidebar and the tab bar shows no mark.
+- In step 3 the read notification stays, dim.
+
+## F47-5 Going to a notification and removing it
+
+1. In `login`'s `Claude Code`, send `Say hi`, then select `quas` before it answers.
+2. Click the `login` notification in the sidebar.
+3. Make another notification in `login`, select `quas`, press `⇧⌘E`, move to it with `↓`, and press `↵`.
+4. With the sidebar focused, highlight a read notification and press `⌫`; point at another and click its `×`.
+5. Right-click `quas` and choose Clear Notifications.
+
+Expected: step 2 selects `login` and its `Claude Code` and makes the notification read, and so does step 3. In step 3 `↑` `↓` move through the workspaces and their notifications in the order shown. Step 4 removes both. After step 5 `quas` lists none, and its menu no longer offers Clear Notifications.
+
+## F47-6 Closing, removing and restarting
+
+1. Make notifications in `quas`'s two agent tabs, read one of them, and close `Claude Code 2`.
+2. Quit Quas and open it again, then select `quas`.
+
+Expected: closing `Claude Code 2` removes its notification. After step 2 `Claude Code`'s notification is back as it was, read or unread.
+
+## F47-7 Dock
+
+1. Make unread notifications in two tabs, then read one.
+
+Expected: the Dock icon shows `2`, then `1`, and nothing once both are read.
+
+## F47-8 Notification Center
+
+1. In `quas`'s `Claude Code`, send `Run sleep 5 with Bash, then say done`, and switch to another app with `⌘Tab` at once.
+2. Click the notification that appears.
+3. Repeat step 1 without leaving Quas, with another tab selected.
+
+Expected: in step 1 macOS shows `quas · Claude Code` saying `Needs input`. Step 2 brings Quas to the front with `quas` and `Claude Code` selected, and the notification is read. Step 3 shows nothing in Notification Center: the notification is in the sidebar only.
