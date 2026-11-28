@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, linesPerRepeat, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -174,3 +174,29 @@ describe("scrolling a page (F44-2)", () => {
     expect(pageScrollStep(press("Home", { key: "Home" }))).toBe(0);
   });
 });
+
+describe("keys xterm.js types itself (F1-4)", () => {
+  it("are the keys that make text or a control sequence", () => {
+    expect(xtermTypes(press("KeyA", { key: "a", keyCode: 65 }))).toBe(true);
+    expect(xtermTypes(press("Space", { key: " ", keyCode: 32 }))).toBe(true);
+    expect(xtermTypes(press("Enter", { key: "Enter", keyCode: 13 }))).toBe(true);
+  });
+
+  it("are not a modifier held alone, as Shift for a doubled consonant", () => {
+    for (const [code, key, keyCode] of [
+      ["ShiftLeft", "Shift", 16],
+      ["ControlLeft", "Control", 17],
+      ["AltLeft", "Alt", 18],
+      ["MetaLeft", "Meta", 91],
+      ["CapsLock", "CapsLock", 20],
+    ] as const) {
+      expect(xtermTypes(press(code, { key, keyCode, shiftKey: key === "Shift" }))).toBe(false);
+    }
+  });
+
+  it("are not what the input method takes, nor the input source key", () => {
+    expect(xtermTypes(press("KeyR", { key: "ㄲ", keyCode: 229, shiftKey: true }))).toBe(false);
+    expect(xtermTypes(press("Unidentified", { key: "Unidentified", keyCode: 0 }))).toBe(false);
+  });
+});
+

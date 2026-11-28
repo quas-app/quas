@@ -98,3 +98,16 @@ export function isShiftEnter(
   const composed = event.isComposing || event.keyCode === 229;
   return event.key === "Enter" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !composed;
 }
+
+/** Keys pressed alone that make no text: held while the input method types. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+
+/**
+ * Whether xterm.js sends what `event` types itself (F1-4). Not for a key the
+ * input method takes (keyCode 229), the input source key (keyCode 0), or a
+ * modifier alone, as Shift held for a doubled consonant: the text the input
+ * method then inserts must be sent by Quas.
+ */
+export function xtermTypes(event: KeyboardEvent): boolean {
+  return event.keyCode !== 229 && event.keyCode !== 0 && !MODIFIERS.has(event.key);
+}

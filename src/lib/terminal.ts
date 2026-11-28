@@ -1,4 +1,4 @@
-import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep } from "$lib/keys";
+import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep, xtermTypes } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -49,9 +49,8 @@ function forwardImeInput(term: Terminal, container: HTMLElement) {
   let keyHandledByXterm = false;
   let before = "";
   const fromTextarea = (event: Event) => event.target === textarea;
-
   container.addEventListener("keydown", (event) => {
-    if (fromTextarea(event)) keyHandledByXterm = event.keyCode !== 229;
+    if (fromTextarea(event)) keyHandledByXterm = xtermTypes(event);
   }, true);
   container.addEventListener("keyup", (event) => {
     if (fromTextarea(event)) keyHandledByXterm = false;
