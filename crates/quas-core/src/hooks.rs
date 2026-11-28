@@ -62,6 +62,9 @@ pub struct HookMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// What the event is about, in one line, for notifications (F47-9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl HookMessage {
@@ -198,12 +201,52 @@ pub fn forward(stdin: &str, socket: Option<&Path>, terminal: Option<&str>) -> Re
         terminal: terminal.to_owned(),
         event: event.to_owned(),
         session: input.get("session_id").and_then(Value::as_str).map(str::to_owned),
+        detail: detail(&input),
     };
     let mut line = serde_json::to_string(&message).map_err(|error| Error::new(error.to_string()))?;
     line.push('\n');
     let mut stream = UnixStream::connect(socket).map_err(|error| io_error(socket, error))?;
     stream.set_write_timeout(Some(SEND_TIMEOUT)).map_err(|error| io_error(socket, error))?;
     stream.write_all(line.as_bytes()).map_err(|error| io_error(socket, error))
+}
+
+/// Longest detail sent, in characters, its last one `…` when cut.
+const DETAIL_CHARS: usize = 120;
+/// Fields of a tool's input that tell what it acts on, the first there wins.
+const TOOL_TARGETS: [&str; 7] = ["command", "file_path", "url", "pattern", "description", "query", "prompt"];
+
+/// What a hook event is about, in one line, for its notification (F47-9):
+/// the last answer for a turn ending, the message or the tool for needing
+/// input, nothing for other events.
+fn detail(input: &Value) -> Option<String> {
+    let text = |key: &str| input.get(key).and_then(Value::as_str);
+    let about = match text("hook_event_name")? {
+        "Stop" | "StopFailure" => text("last_assistant_message")?.to_owned(),
+        "Notification" => text("message")?.to_owned(),
+        "PermissionRequest" => {
+            let tool = text("tool_name")?;
+            let tool_input = input.get("tool_input");
+            let target = TOOL_TARGETS.iter().find_map(|key| tool_input?.get(key)?.as_str().map(first_line));
+            match target {
+                Some(target) if !target.is_empty() => format!("{tool}: {target}"),
+                _ => tool.to_owned(),
+            }
+        }
+        _ => return None,
+    };
+    let line = first_line(&about);
+    if line.is_empty() {
+        return None;
+    }
+    if line.chars().count() <= DETAIL_CHARS {
+        return Some(line.to_owned());
+    }
+    Some(line.chars().take(DETAIL_CHARS - 1).chain(['…']).collect())
+}
+
+/// The first line of `text` that is not empty, trimmed.
+fn first_line(text: &str) -> &str {
+    text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("")
 }
 
 fn read_settings(path: &Path) -> Result<Map<String, Value>> {
@@ -302,7 +345,42 @@ mod tests {
             terminal: "1".into(),
             event: event.into(),
             session: None,
+            detail: None,
         }
+    }
+
+    fn input(json: &str) -> Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_turn_ending_is_about_the_first_line_of_the_last_answer() {
+        let stop = input(r#"{"hook_event_name":"Stop","last_assistant_message":"\n  Tests pass.  \nMore after."}"#);
+        assert_eq!(detail(&stop).as_deref(), Some("Tests pass."));
+        let failure = input(r#"{"hook_event_name":"StopFailure","last_assistant_message":"It broke"}"#);
+        assert_eq!(detail(&failure).as_deref(), Some("It broke"));
+        assert_eq!(detail(&input(r#"{"hook_event_name":"Stop"}"#)), None);
+    }
+
+    #[test]
+    fn needing_input_is_about_the_message_or_the_tool() {
+        let notification = input(r#"{"hook_event_name":"Notification","message":"Claude needs your permission to use Bash"}"#);
+        assert_eq!(detail(&notification).as_deref(), Some("Claude needs your permission to use Bash"));
+        let bash = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"description":"Run tests","command":"npm test\nnpm run lint"}}"#);
+        assert_eq!(detail(&bash).as_deref(), Some("Bash: npm test"));
+        let edit = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Edit","tool_input":{"file_path":"/a/b.rs"}}"#);
+        assert_eq!(detail(&edit).as_deref(), Some("Edit: /a/b.rs"));
+        let other = input(r#"{"hook_event_name":"PermissionRequest","tool_name":"Mystery","tool_input":{"n":1}}"#);
+        assert_eq!(detail(&other).as_deref(), Some("Mystery"));
+        assert_eq!(detail(&input(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#)), None);
+    }
+
+    #[test]
+    fn a_detail_is_cut_to_120_characters() {
+        let long = format!(r#"{{"hook_event_name":"Notification","message":"{}"}}"#, "가".repeat(130));
+        let cut = detail(&input(&long)).unwrap();
+        assert_eq!(cut.chars().count(), 120);
+        assert!(cut.ends_with('…'));
     }
 
     #[test]
