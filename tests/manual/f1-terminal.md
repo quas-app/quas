@@ -88,3 +88,10 @@ Expected: the output stops within about a second, and `echo after` runs right aw
 1. Run `exit 7`.
 
 Expected: the terminal's tab closes ([F7-3](../../docs/requirements.md#f7-tabs)).
+
+## F1-10 Nothing of npm
+
+1. With Quas run by `npm run tauri dev`, open a terminal tab and run `env | grep -E '^(npm_|INIT_CWD|NODE=|COLOR=|EDITOR=)'`, then `echo $PATH | tr : '\n' | grep node_modules`, then `bindkey -lL main`.
+
+Expected: the first two print nothing, unless the user's shell configuration sets those itself, and the last reads `bindkey -A emacs main`, unless the configuration chooses vi mode.
+

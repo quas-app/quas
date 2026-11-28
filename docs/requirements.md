@@ -23,6 +23,7 @@ Use a shell and coding agents (Claude Code and others) inside the app window as 
 | F1-7 | `⌘C` copies the selected text, and `⌘V` pastes the clipboard into the terminal. |
 | F1-8 | Heavy output such as `yes \| head -n 1000000` does not freeze the app, and `Ctrl-C` stops it immediately. |
 | F1-9 | When the shell exits, its terminal closes. (Until [F7](#f7-tabs) it showed the exit code and restarted the shell on `Enter`; with tabs, the tab closes.) |
+| F1-10 | A tab gets nothing of `npm run tauri dev`, which runs Quas while it is developed (D1): neither npm's variables (`npm_*`, `INIT_CWD`, `NODE`, `COLOR`) nor the `EDITOR=vi` npm sets, which starts zsh in vi mode, nor the `node_modules/.bin` directories npm puts at the front of `PATH`, which would run Quas's own `vite` or `tsc` in every workspace. The login shell sets what the user's own configuration sets. A Quas npm did not start passes on what it has. |
 
 ### Out of scope
 
