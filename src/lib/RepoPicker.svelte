@@ -10,7 +10,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { parentPath, splitPath, splitStart } from "$lib/paths";
-  import { listDirectory, repoBranches, type BranchEntry, type DirEntry, type Repo } from "$lib/workspaces";
+  import { holdsRepository, listDirectory, repoBranches, type BranchEntry, type DirEntry, type Repo } from "$lib/workspaces";
 
   type Props = {
     id: string;
@@ -38,6 +38,9 @@
     entries: null,
     error: null,
   });
+  // The listed directory's subdirectories found to lead to a repository,
+  // and how many are still being looked in (F10-7).
+  let leads = $state<{ dir: string; paths: string[]; pending: number }>({ dir: "", paths: [], pending: 0 });
   let pathInput: HTMLInputElement;
   let results: HTMLUListElement;
 
@@ -51,15 +54,45 @@
     const dir = split?.dir;
     if (!dir || dir === listing.dir) return;
     listing = { dir, entries: null, error: null };
+    leads = { dir, paths: [], pending: 0 };
     listDirectory(dir).then(
       (entries) => {
-        if (listing.dir === dir) listing = { dir, entries, error: null };
+        if (listing.dir !== dir) return;
+        listing = { dir, entries, error: null };
+        lookIn(dir, entries);
       },
       (cause) => {
         if (listing.dir === dir) listing = { dir, entries: null, error: String(cause) };
       },
     );
   });
+
+  /**
+   * Looks in each directory of `entries` for a repository, in the background,
+   * showing each one found to hold one, a highlight moved down staying on
+   * its entry as the list grows (F10-7).
+   */
+  function lookIn(dir: string, entries: DirEntry[]) {
+    const directories = entries.filter((entry) => entry.kind === "directory");
+    leads = { dir, paths: [], pending: directories.length };
+    for (const entry of directories) {
+      const found = (yes: boolean) => {
+        if (leads.dir !== dir) return;
+        // A highlight moved off the top stays on its entry; at the top, the
+        // top it stays.
+        const name = highlighted > 0 ? candidates[highlighted]?.name : undefined;
+        leads = { dir, paths: yes ? [...leads.paths, entry.path] : leads.paths, pending: leads.pending - 1 };
+        const at = name === undefined ? -1 : candidates.findIndex((candidate) => candidate.name === name);
+        if (at >= 0) highlighted = at;
+      };
+      holdsRepository(entry.path).then(found, () => found(false));
+    }
+  }
+
+  /** Whether `entry` is listed: a repository, or a directory leading to one (F10-7). */
+  function leadsToRepository(entry: DirEntry): boolean {
+    return entry.kind === "repository" || (leads.dir === listing.dir && leads.paths.includes(entry.path));
+  }
 
   /** The entries shown for `partial`: hidden ones only when it starts with `.`. */
   function visible(entries: DirEntry[], partial: string): DirEntry[] {
@@ -71,7 +104,9 @@
   }
 
   const candidates = $derived(
-    !inRepo && split && listing.dir === split.dir && listing.entries ? visible(listing.entries, split.partial) : [],
+    !inRepo && split && listing.dir === split.dir && listing.entries
+      ? visible(listing.entries.filter(leadsToRepository), split.partial)
+      : [],
   );
 
   // The repository whose branches are listed, once its directory is.
@@ -163,13 +198,16 @@
     if (listing.error) return listing.error;
     if (!listing.entries) return null;
     if (candidates.length > 0) return null;
-    return listing.entries.length === 0 ? "No directories here." : "Nothing matches.";
+    if (leads.pending > 0) return "Looking for repositories…";
+    return listing.entries.some(leadsToRepository) ? "Nothing matches." : "No repositories here.";
   });
 
   $effect(() => {
     // After going up, highlight the directory that was left.
     if (returnTo === null || listing.entries === null || listing.dir !== split?.dir) return;
     const at = candidates.findIndex((entry) => entry.name === returnTo);
+    // It may show only once looking in it finds a repository (F10-7).
+    if (at < 0 && leads.pending > 0) return;
     returnTo = null;
     if (at >= 0) highlighted = at;
   });

@@ -68,6 +68,11 @@ export function listDirectory(path: string): Promise<DirEntry[]> {
   return invoke<DirEntry[]>("directory_list", { path });
 }
 
+/** Whether directory `path` holds a repository at any depth, looked for while its parent is listed (F10-7). */
+export function holdsRepository(path: string): Promise<boolean> {
+  return invoke<boolean>("directory_holds_repository", { path });
+}
+
 /** What has changed in a worktree, and how its branch stands to its upstream (F38). */
 export type RepoStatus = {
   staged: number;

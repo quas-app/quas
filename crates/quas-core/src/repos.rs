@@ -70,6 +70,48 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>> {
     Ok(listed)
 }
 
+/// Directory names never looked in: what tools fetch, not what the user
+/// keeps.
+const DEPENDENCIES: [&str; 1] = ["node_modules"];
+/// Extensions of macOS packages, directories Finder shows as one file.
+const PACKAGES: [&str; 6] = ["app", "bundle", "framework", "photoslibrary", "musiclibrary", "tvlibrary"];
+
+/// Whether a git repository lies anywhere below `dir` (F10-7), looked for
+/// until the first one is found. Hidden directories, a repository's own
+/// contents, dependencies, macOS packages, links and the directories in
+/// `left_out` are not looked in, and linked worktrees do not count. Gives up,
+/// as if none were found, once `keep_going` says no one wants the answer.
+pub fn holds_repository(dir: &Path, left_out: &[PathBuf], keep_going: &dyn Fn() -> bool) -> bool {
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        if !keep_going() {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            // Not following links, which could lead in circles.
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let package = Path::new(name.as_ref()).extension().is_some_and(|extension| PACKAGES.iter().any(|package| extension == *package));
+            if name.starts_with('.') || DEPENDENCIES.contains(&name.as_ref()) || package || left_out.contains(&path) {
+                continue;
+            }
+            let git = path.join(".git");
+            if git.is_dir() {
+                return true;
+            }
+            if !git.exists() {
+                pending.push(path);
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +172,55 @@ mod tests {
 
         assert_eq!(summary(&entries), vec![("repo".into(), EntryKind::Repository)]);
         assert_eq!(entries[0].path, dir.join("real"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn always() -> bool {
+        true
+    }
+
+    #[test]
+    fn a_directory_holds_a_repository_at_any_depth() {
+        let dir = temp_dir("deep");
+        fs::create_dir_all(dir.join("a/b/c/d/e/far/.git")).unwrap();
+        fs::create_dir_all(dir.join("empty/x/y")).unwrap();
+
+        assert!(holds_repository(&dir.join("a"), &[], &always));
+        assert!(!holds_repository(&dir.join("empty"), &[], &always));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn looking_leaves_out_hidden_dependencies_packages_and_links() {
+        let dir = temp_dir("left-out");
+        fs::create_dir_all(dir.join("top/.cache/r/.git")).unwrap();
+        fs::create_dir_all(dir.join("top/node_modules/r/.git")).unwrap();
+        fs::create_dir_all(dir.join("top/Tool.app/Contents/r/.git")).unwrap();
+        fs::create_dir_all(dir.join("elsewhere/r/.git")).unwrap();
+        std::os::unix::fs::symlink(dir.join("elsewhere"), dir.join("top/link")).unwrap();
+        fs::create_dir_all(dir.join("top/linked")).unwrap();
+        fs::write(dir.join("top/linked/.git"), "gitdir: elsewhere").unwrap();
+
+        assert!(!holds_repository(&dir.join("top"), &[], &always));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn looking_leaves_out_what_it_is_told_to() {
+        let dir = temp_dir("told");
+        fs::create_dir_all(dir.join("home/Library/r/.git")).unwrap();
+
+        assert!(holds_repository(&dir.join("home"), &[], &always));
+        assert!(!holds_repository(&dir.join("home"), &[dir.join("home/Library")], &always));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn looking_stops_when_told_to() {
+        let dir = temp_dir("stops");
+        fs::create_dir_all(dir.join("a/b/r/.git")).unwrap();
+
+        assert!(!holds_repository(&dir.join("a"), &[], &|| false));
         fs::remove_dir_all(dir).unwrap();
     }
 

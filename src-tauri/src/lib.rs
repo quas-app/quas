@@ -537,14 +537,37 @@ async fn workspaces_list() -> Result<Vec<Workspace>, String> {
     .await
 }
 
+/// The directory the repository picker lists, so looking in the ones it
+/// left stops (F10-7).
+#[derive(Default)]
+struct Browsing(std::sync::Arc<Mutex<std::path::PathBuf>>);
+
 /// The subdirectories of `path`, which may start with `~`, marked as
 /// repositories or directories (F10).
 #[tauri::command]
-async fn directory_list(path: String) -> Result<Vec<repos::Entry>, String> {
+async fn directory_list(browsing: State<'_, Browsing>, path: String) -> Result<Vec<repos::Entry>, String> {
+    let browsing = std::sync::Arc::clone(&browsing.0);
     blocking(move || {
-        repos::expand_home(&path)
-            .and_then(|dir| repos::list(&dir))
-            .map_err(|error| error.to_string())
+        let dir = repos::expand_home(&path).map_err(|error| error.to_string())?;
+        *browsing.lock().unwrap() = dir.clone();
+        repos::list(&dir).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// Whether directory `path` holds a repository at any depth, looked for
+/// while its parent is still the one listed (F10-7). `~/Library` is not
+/// looked in.
+#[tauri::command]
+async fn directory_holds_repository(browsing: State<'_, Browsing>, path: String) -> Result<bool, String> {
+    let browsing = std::sync::Arc::clone(&browsing.0);
+    blocking(move || {
+        let dir = std::path::PathBuf::from(path);
+        let parent = dir.parent().map(std::path::Path::to_path_buf);
+        let library = repos::expand_home("~/Library").ok();
+        let left_out: Vec<std::path::PathBuf> = library.into_iter().collect();
+        let keep_going = || parent.as_ref() == Some(&*browsing.lock().unwrap());
+        Ok(repos::holds_repository(&dir, &left_out, &keep_going))
     })
     .await
 }
@@ -801,6 +824,7 @@ pub fn run() {
         .manage(Terminals::default())
         .menu(menu::build)
         .manage(Quit::default())
+        .manage(Browsing::default())
         .on_menu_event(|app, event| {
             if event.id().0 == menu::QUIT {
                 request_quit(app);
@@ -891,6 +915,7 @@ pub fn run() {
             input_source::input_source_english,
             input_source::input_source_select,
             directory_list,
+            directory_holds_repository,
             branch_problem,
             repo_branches,
             workspace_create,
