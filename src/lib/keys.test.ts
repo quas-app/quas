@@ -69,12 +69,15 @@ describe("tab group shortcuts (F17)", () => {
 describe("workspace shortcuts (F3, F5, F6)", () => {
   const entries = ["a", "b", "c"].map((name) => ({ key: `workspace:${name}`, name }) as Entry);
 
-  it("selects by number and by ⌘↑ ⌘↓, stopping at the ends", () => {
-    expect(entryForShortcut(press("Digit2", cmd), entries, "workspace:a")?.name).toBe("b");
-    expect(entryForShortcut(press("Digit9", cmd), entries, "workspace:a")).toBeUndefined();
-    expect(entryForShortcut(press("ArrowDown", { ...cmd, key: "ArrowDown" }), entries, "workspace:c")?.name).toBe("c");
-    expect(entryForShortcut(press("ArrowUp", { ...cmd, key: "ArrowUp" }), entries, "workspace:b")?.name).toBe("a");
-    expect(entryForShortcut(press("Digit2", { ...cmd, shiftKey: true }), entries, "workspace:a")).toBeUndefined();
+  it("selects by number", () => {
+    expect(entryForShortcut(press("Digit2", cmd), entries)?.name).toBe("b");
+    expect(entryForShortcut(press("Digit9", cmd), entries)).toBeUndefined();
+    expect(entryForShortcut(press("Digit2", { ...cmd, shiftKey: true }), entries)).toBeUndefined();
+  });
+
+  it("selects nothing with ⌘↑ ⌘↓ (F3-8)", () => {
+    expect(entryForShortcut(press("ArrowDown", { ...cmd, key: "ArrowDown" }), entries)).toBeUndefined();
+    expect(entryForShortcut(press("ArrowUp", { ...cmd, key: "ArrowUp" }), entries)).toBeUndefined();
   });
 
   it("maps the dialog shortcuts", () => {

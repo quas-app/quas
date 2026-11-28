@@ -322,7 +322,6 @@
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
     // Zoomed, the keys that still work there, the way back last (F28-2).
-    // The sidebar's hints are hidden, so moving between workspaces is listed.
     if (zoomed) {
       const hints: { keys: string; label: string }[] = [
         { keys: "⌘T", label: "New tab" },
@@ -330,7 +329,6 @@
         { keys: "⌘W", label: "Close" },
       ];
       if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
-      if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
       hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
@@ -1534,7 +1532,7 @@
       moveToGroup(group);
       return;
     }
-    const entry = entryForShortcut(event, entries, selected);
+    const entry = entryForShortcut(event, entries);
     if (!entry) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1666,7 +1664,6 @@
         <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd></p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
-          {#if entries.length > 1}<span title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></span>{/if}
           <span title="Move between workspaces with the arrows">Focus <kbd>⇧⌘E</kbd></span>
         </p>
       {/if}

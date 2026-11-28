@@ -153,14 +153,14 @@ export function entryKey(name: string): string {
 // input source: with a Korean one, `event.key` for ⌘N is a jamo.
 const isPlainCmd = (event: KeyboardEvent) => event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey;
 
-/** The entry an app shortcut selects, or undefined when the key is not one. */
-export function entryForShortcut(event: KeyboardEvent, entries: Entry[], selected: string): Entry | undefined {
+/**
+ * The entry an app shortcut selects, `⌘1`–`⌘9`, or undefined when the key
+ * is not one. `⌘↑` `⌘↓` select nothing since F3-8.
+ */
+export function entryForShortcut(event: KeyboardEvent, entries: Entry[]): Entry | undefined {
   if (!isPlainCmd(event)) return undefined;
   const digit = /^Digit([1-9])$/.exec(event.code);
   if (digit) return entries[Number(digit[1]) - 1];
-  const index = entries.findIndex((entry) => entry.key === selected);
-  if (event.key === "ArrowUp") return entries[Math.max(index - 1, 0)];
-  if (event.key === "ArrowDown") return entries[Math.min(index + 1, entries.length - 1)];
   return undefined;
 }
 
