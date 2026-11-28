@@ -16,21 +16,23 @@ Use two workspaces, `quas` and `login`, each with a Claude Code tab, and in `qua
 Expected:
 
 - After step 1 the sidebar lists no notification: resuming notifies nothing.
-- After step 2 there is still none: the tab was being looked at.
+- After step 2 `Claude Code` has a `Done` notification, already read and dim: the tab was being looked at.
 - In step 3 `Claude Code` gets a needs-input notification when it asks for permission.
-- After step 4 the same tab has one notification only, `Done`, which replaced the one before.
+- After step 4 the same tab has two unread notifications, `Done` above the needs-input one: unread ones are all kept. Once the tab is selected both are read, and only `Done` is left.
 
 ## F47-3, F47-4 Showing and reading
 
 1. With the notification of step 4 above unread, look at the sidebar and the tab bar.
 2. Wait two minutes, then select `Claude Code`.
 3. Select `Claude Code 2`.
+4. Move `Claude Code` to the right group with `⌥⌘→`, select `Claude Code 2` in the left group, and make a notification in `Claude Code`.
 
 Expected:
 
-- In step 1 `quas` lists `✓ Claude Code  Done  now` under its entry, with the mark in blue, and the tab bar shows `✓` before `Claude Code`. The entry `quas` shows no mark. A needs-input notification shows `●` in amber instead.
-- After step 2 the time read `2m` before the tab was selected; once selected, the notification is dim in the sidebar and the tab bar shows no mark.
+- In step 1 `quas` lists a card under its entry: a blue bar at its left, `Claude Code` and `now` on the first line, and under it `✓` in blue before the answer's first line. The tab bar shows `✓` before `Claude Code`, and the entry `quas` shows no mark. A needs-input notification has an amber bar and `●` in amber instead. Two notifications are apart, with a gap between their cards.
+- After step 2 the time read `2m` before the tab was selected; once selected, the card is dim with a gray bar and a gray `✓`, and the tab bar shows no mark.
 - In step 3 the read notification stays, dim.
+- In step 4 the notification stays unread although `Claude Code` is shown in the right group: only the tab with the focus is looked at. Clicking in `Claude Code` reads it.
 
 ## F47-5 Going to a notification and removing it
 
@@ -47,7 +49,7 @@ Expected: step 2 selects `login` and its `Claude Code` and makes the notificatio
 1. Make notifications in `quas`'s two agent tabs, read one of them, and close `Claude Code 2`.
 2. Quit Quas and open it again, then select `quas`.
 
-Expected: closing `Claude Code 2` removes its notification. After step 2 `Claude Code`'s notification is back as it was, read or unread.
+Expected: closing `Claude Code 2` removes its notifications. After step 2 `Claude Code`'s notification is back as it was, read or unread.
 
 ## F47-7 Dock
 
@@ -62,3 +64,11 @@ Expected: the Dock icon shows `2`, then `1`, and nothing once both are read.
 3. Repeat step 1 without leaving Quas, with another tab selected.
 
 Expected: in step 1 macOS shows `quas · Claude Code` saying `Needs input`. Step 2 brings Quas to the front with `quas` and `Claude Code` selected, and the notification is read. Step 3 shows nothing in Notification Center: the notification is in the sidebar only.
+
+## F47-9 What a notification is about
+
+1. In `Claude Code`, send `Reply with two lines: First line, then Second line`, and select `Claude Code 2` at once.
+2. In `Claude Code`, send `Run sleep 5 with Bash, then say done`, with Bash not yet allowed, and select `Claude Code 2` at once.
+3. Repeat step 2 from another app.
+
+Expected: after step 1 the notification reads `First line` under its row. In step 2 it reads `Bash: sleep 5`, or what Claude Code asks, and pointing at it shows the whole line. In step 3 Notification Center shows `quas · Claude Code`, `Needs input` and the same line.
