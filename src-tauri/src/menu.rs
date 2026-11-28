@@ -21,6 +21,7 @@ use tauri::{AppHandle, Runtime};
 pub const QUIT: &str = "quit";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    without_dictation();
     let app_menu = Submenu::with_items(
         app,
         "Quas",
@@ -92,3 +93,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     )?;
     Menu::with_items(app, &[&app_menu, &edit, &view, &window])
 }
+
+/// Keeps macOS from adding Start Dictation… to the Edit menu, as it does
+/// to every Edit menu: what is dictated reaches no terminal (F14-7). Set
+/// in the registration domain, so nothing is written to Quas's defaults.
+#[cfg(target_os = "macos")]
+fn without_dictation() {
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
+    let key = NSString::from_str("NSDisabledDictationMenuItem");
+    let yes = NSNumber::new_bool(true);
+    let value: &AnyObject = &yes;
+    let defaults = NSDictionary::<NSString, AnyObject>::from_slices(&[&*key], &[value]);
+    // SAFETY: a dictionary of property list objects, as registerDefaults: takes.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+}
+
+#[cfg(not(target_os = "macos"))]
+fn without_dictation() {}
