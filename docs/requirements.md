@@ -1544,3 +1544,23 @@ Keeping programs running after Quit or across a reboot, and handing a running pr
 ### Verification
 
 `cargo test` checks quasd and the app's side of it. `scripts/quasd.py` lists the programs a quasd runs, shows one, or quits it, by its socket, so the checks do not depend on the screen. [tests/manual/f43-programs-outlive-restarts.md](../tests/manual/f43-programs-outlive-restarts.md) has the steps, for a test Quas (D2).
+
+## F44. Scrolling from the keyboard
+
+### Goal
+
+Read back through a terminal's or Claude Code's earlier output without reaching for the trackpad, a line at a time or a page at a time.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F44-1 | In a terminal tab, `⇧↑` and `⇧↓` scroll what it shows up and down by one line, through its scrollback (F23-1), and reach no program. They are told by the physical key, so they work alike whatever the input source, Korean included. |
+| F44-2 | `⇧PageUp` and `⇧PageDown` (`fn⇧↑` and `fn⇧↓` on a Mac keyboard) scroll by a page, as they already did. |
+| F44-3 | While a program fills the terminal with a screen of its own, such as `vim` or `less`, there is no scrollback to scroll, and `⇧↑` `⇧↓` reach the program as before. Claude Code draws in the terminal's own screen, so its tab scrolls. |
+| F44-4 | Typing scrolls back to the bottom, as it already did. |
+
+### Verification
+
+[tests/manual/f44-keyboard-scrolling.md](../tests/manual/f44-keyboard-scrolling.md) has the steps.
+

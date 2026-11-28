@@ -1,0 +1,24 @@
+# Manual checks: F44 scrolling from the keyboard
+
+Steps to verify the acceptance criteria of [F44](../../docs/requirements.md#f44-scrolling-from-the-keyboard).
+
+## F44-1, F44-2, F44-4 A terminal
+
+1. In a terminal tab, run `seq 1 200`.
+2. Press `⇧↑` three times, then `⇧↓` once, with the ABC input source, then again with the Korean one.
+3. Press `fn⇧↑`, then `fn⇧↓`.
+4. Type a letter.
+
+Expected: step 2 shows the output two lines higher each time, and the shell gets no key, so no earlier command comes back at the prompt. Step 3 moves a page up and back. Step 4 shows the bottom again with the letter at the prompt.
+
+## F44-1 Claude Code
+
+1. In a Claude Code tab with a conversation longer than the window, press `⇧↑` several times.
+
+Expected: the earlier conversation scrolls into view, a line at a time.
+
+## F44-3 A full-screen program
+
+1. Run `less /etc/services` in a terminal tab and press `⇧↓`; quit with `q`.
+
+Expected: `less` gets the key as before; nothing else scrolls.
