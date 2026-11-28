@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, lineScrollStep, moveToGroupShortcut, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -117,5 +117,25 @@ describe("the context menu key (F40-1)", () => {
     expect(isContextMenuKey(press("F10", { shiftKey: true, metaKey: true }))).toBe(false);
     expect(isContextMenuKey(press("F10", { shiftKey: true, ctrlKey: true }))).toBe(false);
     expect(isContextMenuKey(press("F10", { shiftKey: true, altKey: true }))).toBe(false);
+  });
+});
+
+describe("scrolling a line (F44-1)", () => {
+  it("is ⇧↑ up and ⇧↓ down", () => {
+    expect(lineScrollStep(press("ArrowUp", { key: "ArrowUp", shiftKey: true }))).toBe(-1);
+    expect(lineScrollStep(press("ArrowDown", { key: "ArrowDown", shiftKey: true }))).toBe(1);
+  });
+
+  it("is not the arrows alone or with another modifier", () => {
+    expect(lineScrollStep(press("ArrowUp", { key: "ArrowUp" }))).toBe(0);
+    expect(lineScrollStep(press("ArrowUp", { key: "ArrowUp", shiftKey: true, metaKey: true }))).toBe(0);
+    expect(lineScrollStep(press("ArrowDown", { key: "ArrowDown", shiftKey: true, altKey: true }))).toBe(0);
+    expect(lineScrollStep(press("ArrowDown", { key: "ArrowDown", shiftKey: true, ctrlKey: true }))).toBe(0);
+    expect(lineScrollStep(press("PageUp", { key: "PageUp", shiftKey: true }))).toBe(0);
+  });
+
+  it("is the physical key, also as an input method such as Korean reports it", () => {
+    expect(lineScrollStep(press("ArrowUp", { key: "Process", keyCode: 229, shiftKey: true }))).toBe(-1);
+    expect(lineScrollStep(press("ArrowDown", { key: "Process", keyCode: 229, shiftKey: true, isComposing: true }))).toBe(1);
   });
 });

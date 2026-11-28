@@ -55,6 +55,18 @@ export function moveToGroupShortcut(event: KeyboardEvent): 0 | 1 | null {
 }
 
 /**
+ * How many lines `⇧↑` or `⇧↓` scroll a terminal by: -1 up, 1 down, else 0
+ * (F44-1). By the physical key, as an input method such as Korean may
+ * report the arrows as `Process`.
+ */
+export function lineScrollStep(event: KeyboardEvent): number {
+  if (!event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return 0;
+  if (event.code === "ArrowUp") return -1;
+  if (event.code === "ArrowDown") return 1;
+  return 0;
+}
+
+/**
  * ⇧↵ alone, typed rather than composed: a new line in an agent's input
  * (F34). WebKit ends a composition before the keydown that commits it,
  * which then comes with keyCode 229 rather than isComposing.

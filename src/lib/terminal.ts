@@ -1,4 +1,4 @@
-import { isShiftEnter } from "$lib/keys";
+import { isShiftEnter, lineScrollStep } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -205,6 +205,16 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   // selection and pastes into the terminal.
   term.attachCustomKeyEventHandler((event) => {
     if (event.metaKey) return false;
+    // ⇧↑ ⇧↓ scroll a line through the scrollback; a program filling the
+    // terminal with a screen of its own, which has none, gets them (F44).
+    const lines = lineScrollStep(event);
+    if (lines && term.buffer.active.type === "normal") {
+      if (event.type === "keydown") {
+        event.preventDefault();
+        term.scrollLines(lines);
+      }
+      return false;
+    }
     // In an agent's input, ⇧↵ starts a new line: it is sent as ESC ↵, as
     // ⌥↵ is, which Claude Code reads as a new line instead of submitting
     // (F34). Shells keep ⇧↵ as ↵.
