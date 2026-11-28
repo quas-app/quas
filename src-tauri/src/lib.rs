@@ -373,6 +373,25 @@ fn quit_restarting(app: AppHandle) {
     app.exit(0);
 }
 
+/// Shows and hides the window without the system growing it into place
+/// or shrinking it away (F42-4).
+#[cfg(target_os = "macos")]
+fn appears_at_once(window: &tauri::WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    /// NSWindowAnimationBehaviorNone.
+    const NO_ANIMATION: isize = 2;
+    let Ok(ns_window) = window.ns_window() else { return };
+    // SAFETY: the window's NSWindow, alive as long as the window, on the
+    // main thread during setup; setAnimationBehavior: takes an NSInteger.
+    unsafe {
+        let _: () = msg_send![ns_window as *mut AnyObject, setAnimationBehavior: NO_ANIMATION];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn appears_at_once(_window: &tauri::WebviewWindow) {}
+
 /// Where terminal tabs' screens are kept (F23).
 fn kept_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_data_dir().map(|dir| dir.join("terminals")).map_err(|error| error.to_string())
@@ -757,6 +776,10 @@ pub fn run() {
                 // A development build says which checkout it runs (D1-1).
                 #[cfg(debug_assertions)]
                 let _ = window.set_title(&dev::title(&app.package_info().name));
+                // Made hidden, so it shows only now, at its kept place and
+                // size, without the system's animation (F42-4).
+                appears_at_once(window);
+                let _ = window.show();
             }
             Ok(())
         })
