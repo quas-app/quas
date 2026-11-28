@@ -111,3 +111,44 @@ fn without_dictation() {
 
 #[cfg(not(target_os = "macos"))]
 fn without_dictation() {}
+
+/// Takes AutoFill out of the Edit menu, which macOS adds to every Edit
+/// menu as it installs the menu bar, by its identifier rather than its
+/// title, which follows the system's language (F14-7). Runs on the main
+/// thread once the app is ready, the item added by then.
+#[cfg(target_os = "macos")]
+pub fn without_autofill() {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::NSString;
+    let autofill = NSString::from_str("_NSMenuItemAutoFillIdentifier");
+    // SAFETY: on the main thread, the shared application's menu bar and its
+    // menus, each item checked for nil before use.
+    unsafe {
+        let Some(class) = AnyClass::get(c"NSApplication") else { return };
+        let app: *mut AnyObject = msg_send![class, sharedApplication];
+        let bar: *mut AnyObject = msg_send![app, mainMenu];
+        if bar.is_null() {
+            return;
+        }
+        let menus: isize = msg_send![bar, numberOfItems];
+        for i in 0..menus {
+            let item: *mut AnyObject = msg_send![bar, itemAtIndex: i];
+            let menu: *mut AnyObject = msg_send![item, submenu];
+            if menu.is_null() {
+                continue;
+            }
+            let count: isize = msg_send![menu, numberOfItems];
+            for index in (0..count).rev() {
+                let entry: *mut AnyObject = msg_send![menu, itemAtIndex: index];
+                let identifier: *mut NSString = msg_send![entry, identifier];
+                if !identifier.is_null() && (*identifier).isEqualToString(&autofill) {
+                    let _: () = msg_send![menu, removeItemAtIndex: index];
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn without_autofill() {}

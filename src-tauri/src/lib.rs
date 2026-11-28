@@ -887,7 +887,11 @@ pub fn run() {
                     request_quit(app);
                 }
                 // The delegate is set by now: quitting from the Dock asks too (F43-7).
-                tauri::RunEvent::Ready => system_quit::install(app),
+                tauri::RunEvent::Ready => {
+                    system_quit::install(app);
+                    // Once the menu bar is in place, as macOS adds AutoFill to it (F14-7).
+                    menu::without_autofill();
+                }
                 _ => {}
             }
         });
