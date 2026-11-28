@@ -608,6 +608,7 @@ Give the terminal the whole window when the list of workspaces is not needed, an
 | F14-4 | Whether the sidebar is hidden, and its width, are remembered across restarts of the app. They are preferences of the window, not workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). |
 | F14-5 | Dragging the sidebar's right edge sets its width, between 160 and 480 pixels, and double-clicking the edge sets it back to 220. `⌘[` and `⌘]` narrow and widen it by 20 pixels within the same bounds, and `⌘\` sets it back to 220; they do nothing while it is hidden. The top of the sidebar shows `width ⌘[ ⌘] ⌘\` next to `hide ⌘B`, each key written whole, so the keys can be found. (They were `⌘⌥` arrows until [F15](#f15-moving-between-tabs-with-arrows) took those for tabs, then `⌃⌘` arrows, which made macOS beep.) The terminal fits the new size as the width changes, without flickering ([F27-5](#f27-resizing-the-tab-groups)), and keyboard focus stays where it was. |
 | F14-6 | The menu bar has a View menu with Toggle Sidebar (`⌘B`), Narrower Sidebar (`⌘[`), Wider Sidebar (`⌘]`) and Default Sidebar Width (`⌘\`). Choosing an item does what its key does, and pressing the keys never beeps. They do nothing while a dialog is open. |
+| F14-7 | The Edit menu has no Start Dictation…. macOS adds it to every Edit menu, but what is dictated reaches no terminal in Quas, so the item would do nothing. Emoji & Symbols stays. |
 
 ### Out of scope
 

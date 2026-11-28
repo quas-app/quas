@@ -56,3 +56,9 @@ Expected: the menu lists Toggle Sidebar `⌘B`, Narrower Sidebar `⌘[`, Wider S
 2. Press `⌘B`.
 
 Expected: the sidebar is still hidden after the restart, and shows at about 300 pixels in step 2. Double-click its edge before finishing, so the next run starts at the default width.
+
+## F14-7 No dictation
+
+1. Open the Edit menu.
+
+Expected: it has no Start Dictation…; Emoji & Symbols is still there.
