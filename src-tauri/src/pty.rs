@@ -184,6 +184,11 @@ impl PtySession {
         self.master.resize(size).map_err(to_string)
     }
 
+    /// The program's process.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
     /// Reports that the consumer has handled `bytes` of delivered output.
     pub fn acknowledge(&self, bytes: usize) {
         self.flow.acknowledge(bytes);
@@ -192,8 +197,6 @@ impl PtySession {
     /// Whether reading waits for the consumer's acknowledgements, as it does
     /// from the start. Unpaced, the program never stops for want of one, as
     /// while no app shows its output (F43). Pacing again starts counting anew.
-    // quasd, which comes next, is the first to unpace (F43).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn pace(&self, paced: bool) {
         self.flow.pace(paced);
     }

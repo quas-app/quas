@@ -8,5 +8,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("hook") {
         return quas_app_lib::forward_hook();
     }
+    // quasd, which owns the terminals (F43), as the app starts it.
+    if std::env::args().nth(1).as_deref() == Some("daemon") {
+        return quas_app_lib::run_daemon();
+    }
     quas_app_lib::run()
 }

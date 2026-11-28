@@ -1,4 +1,5 @@
 mod agent;
+mod daemon;
 #[cfg(debug_assertions)]
 mod dev;
 mod drops;
@@ -490,6 +491,18 @@ async fn workspace_name_problem(name: String) -> Option<String> {
 
 /// What the hooks an agent tab passes run (F22): `quas-app hook` forwards
 /// the event on stdin to the app, as `quas hook` does, and always succeeds.
+/// Runs quasd on the socket given, until it has nothing left to serve (F43).
+pub fn run_daemon() {
+    let Some(path) = std::env::args_os().nth(2) else {
+        eprintln!("quasd: no socket given");
+        std::process::exit(2);
+    };
+    if let Err(error) = daemon::run(std::path::Path::new(&path), daemon::Limits::default()) {
+        eprintln!("quasd: {error}");
+        std::process::exit(1);
+    }
+}
+
 pub fn forward_hook() {
     let mut input = String::new();
     let _ = std::io::stdin().take(1 << 20).read_to_string(&mut input);
