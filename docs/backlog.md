@@ -2,10 +2,6 @@
 
 Work that has been asked for or deferred, roughly in the order it may be picked up. Each item becomes a feature in [requirements](requirements.md) when it is built.
 
-## Tab groups
-
-- **Drag tabs.** Tabs move one place at a time with `⇧⌘←` `⇧⌘→` ([F45](requirements.md#f45-moving-tabs-with-keys)). Drag a tab in the tab bar to put it at another place, and onto the other group to move it there at that place, keeping the order across restarts, as [F20](requirements.md#f20-keeping-tabs-across-restarts) keeps it already.
-
 ## Starting workspaces
 
 - **Choose what a workspace starts with.** Workspaces start with a Claude Code tab ([F8](requirements.md#f8-agent-tabs)). Later, choose per workspace or as an app default between a terminal, Claude Code, Codex and other agents, and decide where that choice is stored ([ADR 0004](decisions/0004-layout-as-state.md) keeps no state today).

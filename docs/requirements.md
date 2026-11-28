@@ -725,7 +725,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 
 ### Out of scope
 
-More than two groups, groups one above the other, resizing the groups, dragging tabs.
+More than two groups, groups one above the other, resizing the groups (since [F27](#f27-resizing-the-tab-groups)), dragging tabs (since [F46](#f46-dragging-tabs)).
 
 ### Verification
 
@@ -1601,8 +1601,44 @@ one group [A B C], A active, ⇧⌘←:
 
 ### Out of scope
 
-Dragging tabs, in a tab bar or onto the other group.
+Dragging tabs, in a tab bar or onto the other group (since [F46](#f46-dragging-tabs)).
 
 ### Verification
 
 `src/lib/tabs.test.ts` checks the moves. [tests/manual/f45-move-tabs.md](../tests/manual/f45-move-tabs.md) has the steps.
+
+## F46. Dragging tabs
+
+### Goal
+
+Move a tab, or split the tabs into two groups, with the pointer, as the keys of F45 do, without counting places.
+
+```
+in a tab bar, B C carried over A:        [B A C]   where the line shows
+past the last tab, or the other bar:     at the end, or that place there
+
+over the terminals of one group [A B C], B carried:
+ +---------+#########+                  +#########+---------+
+ |         |#########|  -> [A C] | [B]  |#########|         |  -> [B] | [A C]
+ +---------+#########+                  +#########+---------+
+
+two groups: over the other group's terminals -> last of that group
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F46-1 | Pressing on a tab and moving the pointer a few pixels carries the tab; a press that does not move stays a click, and so does a double-click to rename. The carried tab dims, the pointer shows it is carrying, and where the tab would go is shown as it moves: a line where it would go in a tab bar, or the half or group of terminals it would go to, brightened. |
+| F46-2 | Dropped on a tab of a tab bar, the carried tab takes that tab's place, which moves one place toward where the carried tab came from; dropped on the bar past its tabs, it goes last. In the other group's bar, it moves into that group at that place. |
+| F46-3 | Dropped on the terminals of a single group with two or more tabs, the carried tab goes alone into a new right group on the right half, and alone into the left group on the left half, the other tabs moving right in their order, as `⇧⌘←` on the first tab (F45-6). With two groups, dropped on the other group's terminals it goes last in that group; on its own group's, nothing moves. |
+| F46-4 | The tab moved is active and shown, keeps running, and keeps its name and input source. The group it leaves shows its most recently used other tab and disappears when empty; a new split starts half and half (F27-4). The order is kept across restarts (F20). |
+| F46-5 | Dropped anywhere else, where it already is, or with the window losing focus, nothing moves. |
+
+### Out of scope
+
+Dragging a tab out of the window, to another workspace, or above or below a group.
+
+### Verification
+
+`src/lib/tabs.test.ts` checks the moves. [tests/manual/f46-drag-tabs.md](../tests/manual/f46-drag-tabs.md) has the steps.
