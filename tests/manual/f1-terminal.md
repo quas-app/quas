@@ -42,12 +42,14 @@ With the Korean 2-Set input source:
 1. At the prompt, type `echo ` in English, switch to Korean and type `dkssud gktpdy` ("안녕 하세요").
 2. Type `rkr` ("각"), press Backspace once ("가"), then switch back to English and press Enter.
 3. Repeat step 1 typing as fast as you can.
+4. Type `echo ` in English, switch to Korean and type `rk Rk gotTdj` ("가 까 했어"), then switch back to English and press Enter.
 
 Expected:
 
 - While typing, the syllable being composed appears at the cursor, not elsewhere.
 - The output is exactly `안녕 하세요 가`. No jamo is lost or doubled, and no space disappears.
 - Each syllable takes two columns: the cursor sits right after the last one, with no gap and no overlap.
+- Step 4 prints exactly `가 까 했어`: the doubled consonants typed with Shift arrive, and the spaces before them stay.
 
 *Regression:* macOS WebKit sends no composition events for Korean. It inserts the first jamo and rewrites it with `insertReplacementText`, sometimes before the key's own keydown (`forwardImeInput` in `src/lib/terminal.ts`). Before the fix, "안녕" arrived as `ㅇㄴ`, and fast typing dropped the first jamo of a syllable.
 
