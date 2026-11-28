@@ -12,6 +12,9 @@ const READ_BUFFER_SIZE: usize = 64 * 1024;
 /// whatever still runs on it is killed (F7-8).
 const HANGUP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// Held while a pseudo-terminal is opened (F7-9).
+static OPENPTY: Mutex<()> = Mutex::new(());
+
 /// Most output bytes delivered but not yet acknowledged by the consumer.
 /// Once reached, reading pauses, the kernel buffer fills and the program
 /// blocks on write, so a fast producer cannot flood a slow renderer.
@@ -93,7 +96,7 @@ impl PtySession {
         D: FnMut(&[u8]) + Send + 'static,
         E: FnOnce(Option<u32>) + Send + 'static,
     {
-        let pair = native_pty_system().openpty(size).map_err(to_string)?;
+        let pair = open_pty(size)?;
         let mut child = pair.slave.spawn_command(command).map_err(to_string)?;
         // Keep no slave handle open here, so reads reach end of file once the
         // program and its descendants close the terminal.
@@ -209,6 +212,14 @@ impl Drop for PtySession {
             drop(held);
         });
     }
+}
+
+/// Opens a pseudo-terminal. macOS's openpty fails now and then, with errno
+/// -6, when threads call it at once, as tabs opening together do; one at a
+/// time it does not (F7-9).
+fn open_pty(size: PtySize) -> Result<portable_pty::PtyPair, String> {
+    let _one_at_a_time = OPENPTY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    native_pty_system().openpty(size).map_err(to_string)
 }
 
 pub fn size(cols: u16, rows: u16) -> PtySize {
@@ -403,6 +414,23 @@ mod tests {
         let started = Instant::now();
         session.write(&[b'x'; 64 * 1024]).unwrap();
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn terminals_opened_at_once_all_open() {
+        // Unlocked, about one in a thousand of these failed (F7-9).
+        let threads: Vec<_> = (0..32)
+            .map(|_| {
+                thread::spawn(|| {
+                    for _ in 0..50 {
+                        open_pty(size(80, 24)).expect("a terminal should open");
+                    }
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
     }
 
     #[test]
