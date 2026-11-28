@@ -318,9 +318,6 @@
   /** The active tab's font size keys, as the key bar lists them (F31-3). */
   const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "Font size" }];
 
-  /** The key opening the focused terminal's context menu (F40-4). */
-  const MENU_HINT = { keys: "⇧F10", label: "Menu" };
-
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
@@ -334,7 +331,7 @@
       ];
       if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
-      hints.push(MENU_HINT, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
+      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
@@ -344,7 +341,7 @@
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
-    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, MENU_HINT, ...FONT_SIZE_HINTS);
+    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
     hints.push({ keys: "⌘/", label: "Hide" });
     return hints;
   });
@@ -1666,7 +1663,7 @@
         {/each}
       </ul>
       {#if sidebarFocus !== null}
-        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Menu <kbd>⇧F10</kbd></p>
+        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd></p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
           {#if entries.length > 1}<span title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></span>{/if}
