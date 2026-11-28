@@ -1430,7 +1430,7 @@ Pick a workspace with the arrow keys alone, looking at the list before choosing,
 | F39-2 | With the sidebar focused, `↑` and `↓` move the highlight to the previous and next workspace, stopping at the first and the last. Moving the highlight does not select the workspace, so its terminal is not started or shown. |
 | F39-3 | `↵` selects the highlighted workspace, as clicking it does, and focus goes to its terminal. `esc`, or `⇧⌘E` again, gives focus back to the selected workspace's terminal without changing the selection. Clicking anywhere outside the sidebar ends the sidebar's focus as well. |
 | F39-4 | Other `⌘` shortcuts work as usual and end the sidebar's focus first. Other keys do nothing (except `⇧F10` since [F40](#f40-opening-context-menus-from-the-keyboard), F40-1). |
-| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵` instead (with `Menu ⇧F10` since F40-4; `Back esc` until F33-7). |
+| F39-5 | Below the list, the sidebar shows `Focus ⇧⌘E` next to `Move ⌘↑ ⌘↓` (F3-7). `Focus ⇧⌘E` is shown even with one workspace, where `Move ⌘↑ ⌘↓` is not. While the sidebar is focused, it shows `Move ↑↓ Open ↵` instead (`Back esc` until F33-7, `Menu ⇧F10` until F40-4). |
 
 ### Out of scope
 
@@ -1453,7 +1453,7 @@ Reach the context menus (F29) without the mouse, so their items, such as Copy Pa
 | F40-1 | `⇧F10` opens the menu of what has keyboard focus: with a terminal focused, the terminal's menu (F29-3) at its text cursor; with the sidebar focused (F39), the highlighted workspace's menu (F29-2), below its entry, selecting it as right-clicking does; otherwise, with a tab open, the active tab's terminal menu. The menu is the one right-clicking opens there, placed inside the window (F29-6). The terminal does not get the key. |
 | F40-2 | A menu opened with `⇧F10` starts with its first item highlighted, so `↵` runs it. Otherwise it is used and closed as any context menu (F29-6, F29-7), and `⇧F10` again closes it. A menu opened with the sidebar focused, from the keyboard or by right-clicking, gives focus back to the sidebar when it closes, highlighting the selected workspace, unless its item moves focus, as a dialog does. |
 | F40-3 | `⇧F10` does nothing while a dialog, the new tab menu or the rename input is open, or with no tab open and the sidebar not focused. |
-| F40-4 | The key bar (F19) lists `⇧F10` Menu with a tab open, before Font size, zoomed too (F28-2). While the sidebar is focused, its hint reads `Move ↑↓ Open ↵ Menu ⇧F10` (F39-5, F33-7). |
+| F40-4 | `⇧F10` is shown nowhere, like the keys of the menus' items (F29-8): neither the key bar (F19) nor the focused sidebar's hint (F39-5) lists it. (The key bar listed `Menu ⇧F10` before Font size, and the sidebar's hint `Menu ⇧F10`, until this.) |
 
 ### Out of scope
 

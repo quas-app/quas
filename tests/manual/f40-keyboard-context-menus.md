@@ -34,4 +34,4 @@ Expected: nothing opens either time.
 1. Look at the key bar with a tab open, then press `⇧⌘↵` to zoom and look again.
 2. Press `⇧⌘E`.
 
-Expected: the key bar lists `Menu ⇧F10` before `Font size ⌘= ⌘- ⌘0`, zoomed too. Step 2's hint reads `Move ↑↓ Open ↵ Menu ⇧F10`.
+Expected: the key bar lists no `Menu ⇧F10`, zoomed or not; `Font size ⌘= ⌘- ⌘0` follows Zoom. Step 2's hint reads `Move ↑↓ Open ↵`.
