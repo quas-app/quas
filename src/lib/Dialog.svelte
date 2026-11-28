@@ -93,7 +93,7 @@
     tabindex="-1"
     onkeydown={onKeydown}
   >
-    <button class="close" tabindex="-1" onclick={cancel} disabled={busy} aria-label="Close" title="Close (esc)">×</button>
+    <button class="close" tabindex="-1" onclick={cancel} disabled={busy} aria-label="Close" title="Close">×</button>
     {@render children()}
     <div class="footer">
       {#if busy}
@@ -105,7 +105,7 @@
         <span class="keys">{@render hints()}</span>
       {/if}
       <span class="actions">
-        <button class="secondary" tabindex="-1" onclick={cancel} disabled={busy}>Cancel <kbd>esc</kbd></button>
+        <button class="secondary" tabindex="-1" onclick={cancel} disabled={busy}>Cancel</button>
         <button class="primary" class:danger tabindex="-1" onclick={onPrimary} disabled={busy || blocked}>
           {busy ? primaryBusy : primary} <kbd>⌘↵</kbd>
         </button>

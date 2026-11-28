@@ -1666,7 +1666,7 @@
         {/each}
       </ul>
       {#if sidebarFocus !== null}
-        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Menu <kbd>⇧F10</kbd> Back <kbd>esc</kbd></p>
+        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Menu <kbd>⇧F10</kbd></p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
           {#if entries.length > 1}<span title="Previous and next workspace">Move <kbd>⌘↑</kbd><kbd>⌘↓</kbd></span>{/if}
@@ -1904,7 +1904,7 @@
           <kbd>{index + 1}</kbd>
         </button>
       {/each}
-      <p class="tab-menu-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd> Close <kbd>esc</kbd></p>
+      <p class="tab-menu-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd></p>
     </div>
   {/if}
 </div>
