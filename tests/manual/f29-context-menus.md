@@ -10,11 +10,11 @@ Run the sandbox (`scripts/sandbox.sh`), create a second workspace `login` with `
 
 1. Right-click `Claude Code`, the inactive tab.
 2. Choose Rename, type `agent`, press `↵`.
-3. Right-click `agent` and choose Move to Right; then right-click it again.
+3. Right-click `agent` and choose Move to Right Group; then right-click it again.
 4. Right-click `Terminal` and choose Zoom, then press `⇧⌘↵`.
 5. Right-click `agent` and choose Close.
 
-Expected: step 1 shows Rename `⇧⌘R`, Move to Right with no key (F29-9), Zoom `⇧⌘↵` and Close `⌘W`, with no Reload or Inspect Element. Each item acts on the tab clicked: `Claude Code` is renamed, moves to the right group, where its menu offers Move to Left; `Terminal` fills the window; `agent` closes.
+Expected: step 1 shows Rename `⇧⌘R`, Move to Right Group `⌥⌘→` (F29-9, F29-10), Zoom `⇧⌘↵` and Close `⌘W`, with no Reload or Inspect Element. Each item acts on the tab clicked: `Claude Code` is renamed, moves to the right group, where its menu offers Move to Left Group; `Terminal` fills the window; `agent` closes.
 
 ## F29-2 A workspace
 

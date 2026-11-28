@@ -32,4 +32,16 @@ Expected: in step 1 the order is `A C B`, nothing is typed and `B` still shows `
 1. Look at the key bar, then move a tab to the right group and look again.
 2. Right-click a tab of the left group.
 
-Expected: in step 1 the bar lists `Move ⇧⌘← →` after `Recent ⌃Tab`, in either group, and no `To right` or `To left`. In step 2 the menu has `Move to Right`, which moves the tab into the right group at once.
+Expected: in step 1 the bar lists `Move ⇧⌘← →` after `Recent ⌃Tab`, in either group, and no `To right` or `To left`. In step 2 the menu has `Move to Right Group` `⌥⌘→`, which moves the tab into the right group at once.
+
+## F45-7 Straight to the other group
+
+1. With the tabs `A C B` in one group, select `A` and press `⌥⌘→`.
+2. Press `⌥⌘→` again, then `⌥⌘←`.
+
+Expected: in step 1 `A` goes straight into a new right group, the left group reading `C B`. In step 2 the first press does nothing, and `⌥⌘←` puts `A` back as the last of the left group, `C B A`, the right group gone.
+
+3. Select `B` and press `⌥⌘←`; then right-click `A` in the right group.
+4. Press `⌥⌘→`, then right-click `C`.
+
+Expected: in step 3 `B` stays alone in the left group and `C A` move into a new right group, whose `A` offers only Move to Left Group. After step 4 the tabs are one group again, `B C A`, and `C` offers both Move to Left Group `⌥⌘←` and Move to Right Group `⌥⌘→`.
