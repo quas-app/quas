@@ -11,6 +11,12 @@ Steps to verify the acceptance criteria of [F44](../../docs/requirements.md#f44-
 
 Expected: step 2 shows the output two lines higher each time, and the shell gets no key, so no earlier command comes back at the prompt. Step 3 moves a page up and back. Step 4 shows the bottom again with the letter at the prompt.
 
+## F44-5 Holding the key
+
+1. After `seq 1 2000`, hold `⇧↑` for about two seconds, let go, then press it once.
+
+Expected: the output scrolls slowly at first, then faster, never jumping a page at a time; the single press after moves one line.
+
 ## F44-1 Claude Code
 
 1. In a Claude Code tab with a conversation longer than the window, press `⇧↑` several times.

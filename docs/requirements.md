@@ -1559,6 +1559,7 @@ Read back through a terminal's or Claude Code's earlier output without reaching 
 | F44-2 | `⇧PageUp` and `⇧PageDown` (`fn⇧↑` and `fn⇧↓` on a Mac keyboard) scroll by a page, as they already did. |
 | F44-3 | While a program fills the terminal with a screen of its own, such as `vim` or `less`, there is no scrollback to scroll, and `⇧↑` `⇧↓` reach the program as before. Claude Code draws in the terminal's own screen, so its tab scrolls. |
 | F44-4 | Typing scrolls back to the bottom, as it already did. |
+| F44-5 | Held down, `⇧↑` or `⇧↓` speeds up: one line at each press and at each key repeat at first, then one line more per repeat for every 0.2 seconds it is held, up to 10 lines per repeat, so a long way back is quick while a short way stays exact. Letting go starts again at one line. |
 
 ### Verification
 
