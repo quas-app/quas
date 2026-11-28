@@ -211,6 +211,16 @@
     notices = markRead(notices, notice.terminal);
   }
 
+  /** A notification's menu: open it or remove it (F47-5). */
+  function noticeContextMenu(event: MouseEvent, entry: Entry, notice: Notice) {
+    event.stopPropagation();
+    popupMenu(event, [
+      { text: "Open", action: () => openNotice(entry, notice) },
+      "separator",
+      { text: "Remove Notification", key: "⌫", action: () => dismissNotice(notice) },
+    ]);
+  }
+
   function dismissNotice(notice: Notice) {
     notices = removeNotice(notices, notice);
     if (sidebarFocus !== null) sidebarFocus = Math.min(sidebarFocus, sidebarRows.length - 1);
@@ -1927,7 +1937,12 @@
                 class:highlighted={noticeRow === sidebarFocus}
                 data-row={noticeRow}
               >
-                <button class="notice-open" title={notice.detail} onclick={() => openNotice(entry, notice)}>
+                <button
+                  class="notice-open"
+                  title={notice.detail}
+                  onclick={() => openNotice(entry, notice)}
+                  oncontextmenu={(event) => noticeContextMenu(event, entry, notice)}
+                >
                   <span class="notice-line">
                     <span class="notice-tab">{noticeTabName(entry, notice)}</span>
                     <span class="notice-ago">{ago(notice.at, now)}</span>
@@ -1940,7 +1955,6 @@
                     <span class="notice-about">{notice.detail ?? (notice.kind === "input" ? "Needs input" : "Done")}</span>
                   </span>
                 </button>
-                <button class="notice-remove" aria-label="Remove notification" title="Remove" onclick={() => dismissNotice(notice)}>×</button>
               </div>
             {/each}
           </li>
@@ -2522,8 +2536,8 @@
     box-shadow: inset 0 0 0 1px #5a5a5a;
   }
 
-  /* Agent notifications (F47-3): a card each under their workspace, a bar
-     at its left in its kind's color, gray once read. */
+  /* Agent notifications (F47-3): a card each under their workspace, tinted
+     with its kind's color while unread, with no bar (F47-10). */
   li:has(.notice) {
     display: flex;
     flex-direction: column;
@@ -2535,26 +2549,21 @@
     display: flex;
     align-items: flex-start;
     margin-left: 10px;
-    border-left: 2px solid #3a3a3a;
-    border-radius: 0 5px 5px 0;
+    border-radius: 5px;
     background: #161616;
   }
 
   .notice.input:not(.read) {
-    border-left-color: #f0b429;
     background: #1d1b16;
   }
 
   .notice.done:not(.read) {
-    border-left-color: #8ab4f8;
     background: #171a1f;
   }
 
-  /* The keyboard's highlight frames the card from outside, clear of its bar. */
+  /* The keyboard's highlight frames the card on its edge, as an entry's. */
   .notice.highlighted {
-    outline: 1px solid #5a5a5a;
-    outline-offset: 2px;
-    border-radius: 2px 5px 5px 2px;
+    box-shadow: inset 0 0 0 1px #5a5a5a;
   }
 
   /* Pointing lights the whole card, its × too, not only the part pointed at. */
@@ -2574,9 +2583,6 @@
     background: #1d2128;
   }
 
-  .notice .notice-remove:hover {
-    color: #e6e6e6;
-  }
 
   .notice .notice-open {
     flex: 1;
@@ -2584,7 +2590,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 2px;
-    padding: 5px 4px 6px 8px;
+    padding: 5px 8px 6px 8px;
     border-radius: 0;
     font-size: 12px;
     color: #8c8c8c;
@@ -2681,18 +2687,6 @@
 
   .notice-mark.done {
     color: #8ab4f8;
-  }
-
-  .notice .notice-remove {
-    width: auto;
-    padding: 4px 6px;
-    color: #8c8c8c;
-    visibility: hidden;
-  }
-
-  .notice:hover .notice-remove,
-  .notice.highlighted .notice-remove {
-    visibility: visible;
   }
 
   .name {
