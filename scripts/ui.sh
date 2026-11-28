@@ -7,6 +7,7 @@
 #   scripts/ui.sh window <pid>                   id x y width height, in points
 #   scripts/ui.sh click <pid> left|right <x> <y>   at a point of the window
 #   scripts/ui.sh key <pid> <key code> [command] [shift] [option] [control]
+#   scripts/ui.sh type <pid> <text>              \n in it presses Return
 #   scripts/ui.sh shot <pid> <file>              a screenshot of the window
 set -euo pipefail
 
@@ -19,7 +20,7 @@ if [ ! "$helper" -nt "$source" ]; then
 fi
 
 case "${1:-}" in
-  check | window | click | key) exec "$helper" "$@" ;;
+  check | window | click | key | type) exec "$helper" "$@" ;;
   shot)
     [ $# -eq 3 ] || { echo "usage: shot <pid> <file>" >&2; exit 2; }
     read -r id _ <<<"$("$helper" window "$2")"

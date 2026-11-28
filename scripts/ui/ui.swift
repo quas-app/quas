@@ -6,6 +6,7 @@
 //   click <pid> left|right <x> <y> at a point of its window, once in front
 //   key <pid> <key code> [command] [shift] [option] [control]
 //                                  presses a key, once in front
+//   type <pid> <text>              types text, once in front; \n presses Return
 //
 // The window comes from the window list, which has it as soon as it shows.
 import AppKit
@@ -102,6 +103,21 @@ case "key":
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
         event?.flags = flags
         post(event)
+    }
+case "type":
+    guard arguments.count == 3 else { fail("usage: type <pid> <text>", 2) }
+    front(pid)
+    for character in arguments[2].replacingOccurrences(of: "\\n", with: "\n") {
+        if character == "\n" {
+            for down in [true, false] { post(CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)) }
+            continue
+        }
+        let units = Array(String(character).utf16)
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+            event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            post(event)
+        }
     }
 default:
     fail("unknown command \(command)", 2)
