@@ -10,7 +10,7 @@ Run the sandbox (`scripts/sandbox.sh`) with a second workspace, `login`, created
 
 1. In `retry`, tell Claude Code `remember the word apricot`.
 2. Open a terminal tab with `⌘T` `↵`, rename it `dev server` with `⌘⇧R`, and move it to the right group with `⌘⇧→`.
-3. Open another terminal tab in the left group, then select `Claude Code` with `⇧⌘[`.
+3. Open another terminal tab in the left group, then select `Claude Code` with `⌘⌥←`.
 4. Quit Quas with `⌘Q` and start it again.
 5. Ask Claude Code `which word did I ask you to remember?`
 

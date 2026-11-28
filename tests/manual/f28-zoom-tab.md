@@ -16,7 +16,7 @@ Expected: before step 1 the key bar lists `⇧⌘↵ zoom`. Step 1 leaves only t
 
 ## F28-3 Moving while zoomed
 
-1. Press `⇧⌘↵`, then `⌃Tab`, then `⇧⌘[`.
+1. Press `⇧⌘↵`, then `⌃Tab`, then `⌥⌘←`.
 2. Press `⌘2`, then `⌘1`.
 
 Expected: each tab reached, in either group, fills the window. `⌘2` shows `login`'s tab zoomed, `⌘1` `retry`'s.

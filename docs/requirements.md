@@ -311,11 +311,10 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | F7-1 | Each workspace has tabs, each a terminal in the workspace directory, shown in a tab bar under the header with the active tab marked. Selecting a workspace for the first time opens one tab, an agent tab since [F8](#f8-agent-tabs). |
 | F7-2 | `⌘T` opens a terminal tab and makes it active ([F16](#f16-choosing-a-new-tab-from-a-menu) made it open a menu instead). `⌘W`, or the tab's close button, closes the active tab and ends its program, and a neighboring tab becomes active. `⌘W` never closes the window. |
 | F7-3 | When a tab's program exits, the tab closes (for a failed agent, see F8-5). With no tabs left, the workspace shows a message pointing to `⌘T`. |
-| F7-4 | `⇧⌘]` and `⇧⌘[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. They are the keys Terminal.app, iTerm, Safari, Chrome and VS Code move between tabs with, so the hand does the same in Quas. ([F15](#f15-moving-between-tabs-with-arrows) added `⌘⌥→` `⌘⌥←` doing the same; they were dropped so moving between tabs has one pair of keys, after a short while when only the arrows were kept.) |
+| F7-4 | `⌘⇧]` and `⌘⇧[` move to the next and previous tab in the bar, wrapping around. Clicking a tab activates it. |
 | F7-5 | `⌃Tab` moves through the tabs in the order they were last used, most recent first, while `⌃` is held: one press goes to the previously used tab, each further press goes one further back, and releasing `⌃` makes the tab reached the most recently used. So single presses alternate between the last two tabs. `⌃⇧Tab` goes the other way. Neither key reaches the terminal. Since [F21-3](#f21-recent-tabs-list) the tab reached is shown only when `⌃` is released, and the recent tabs list shows it while `⌃` is held. |
 | F7-6 | Agent status is kept per tab and shown in its tab. The sidebar and header show the most urgent status among a workspace's tabs: needs input, then working, then done. Not shown since [F25](#f25-no-agent-status-shown). |
 | F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
-| F7-8 | Ending a tab's program, by closing the tab or when the page reloads, hangs it up, and two seconds later kills whatever still runs on its terminal. Programs that ignore the hangup, as Claude Code does, are not left running, and a reload does not leave a second agent resuming the same session. |
 
 ### Out of scope
 
@@ -620,7 +619,7 @@ Menu items for the other shortcuts.
 
 ### Goal
 
-Move to the tab beside the current one with keys that sit comfortably under the hand: `⌘⌥←` and `⌘⌥→`, as in Chrome and Safari, besides `⇧⌘[` `⇧⌘]` (F7-4), and `⌃Tab` remains the quickest way back to the tab used before. The arrows have since been dropped, leaving `⇧⌘[` `⇧⌘]`, which most apps share (F7-4); F15-2 and F15-4 hold for those keys.
+Move to the tab beside the current one with keys that sit comfortably under the hand: `⌘⌥←` and `⌘⌥→`, as in Chrome and Safari. `⌘⇧[` `⌘⇧]` (F7) stay, and `⌃Tab` remains the quickest way back to the tab used before.
 
 `⌃1`–`⌃9` to select tabs by number were tried and dropped: the keys are awkward to reach, and `⌃←` `⌃→` belong to macOS, which moves between Spaces with them by default.
 
@@ -636,10 +635,10 @@ Move to the tab beside the current one with keys that sit comfortably under the 
 
 | ID | Criterion |
 |---|---|
-| F15-1 | _Replaced by F7-4: the arrows were dropped._ `⌘⌥→` selected the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end: focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). The same holds for `⇧⌘]` and `⇧⌘[`. |
+| F15-1 | `⌘⌥→` selects the next tab of the selected workspace and `⌘⌥←` the previous one, wrapping around at either end, exactly as `⌘⇧]` and `⌘⇧[` do (F7): focus goes to its terminal, it counts as used for `⌃Tab`, and its input source is restored (F9). |
 | F15-2 | The keys work with any input source and are never sent to the terminal. |
 | F15-3 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the end of the tab bar shows `⌘⌥←` `⌘⌥→` and `⌃Tab`, so the ways to move between tabs can be found. |
-| F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌃Tab`, or opening a new tab). |
+| F15-4 | When the selected tab is not fully in view in the tab bar, the tab bar scrolls only as far as needed to show it fully, however it was selected (for example by these keys, `⌘⇧[` `⌘⇧]`, `⌃Tab`, or opening a new tab). |
 
 ### Out of scope
 
@@ -702,7 +701,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 
  ⌘⇧→  move the active tab to the right group, making it if needed
  ⌘⇧←  move the active tab to the left group
- ⇧⌘[ ⇧⌘], ⌃Tab  move through the tabs of both groups, left group first
+ ⌘⌥← ⌘⌥→, ⌃Tab  move through the tabs of both groups, left group first
 ```
 
 ### Acceptance criteria
@@ -712,7 +711,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 | F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. |
 | F17-2 | `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
-| F17-4 | `⇧⌘[` `⇧⌘]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
+| F17-4 | `⌘⌥←` `⌘⌥→` `⌘⇧[` `⌘⇧]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
 | F17-5 | Status dots, input sources and the tab bar scrolling of F4, F9 and F15 work as before (the dots are not shown since [F25](#f25-no-agent-status-shown)), for each tab in whichever group. The keys work with any input source and are never sent to the terminal. |
 | F17-6 | _Replaced by [F19](#f19-key-bar)._ With two or more tabs, the focused group's tab bar shows the one way its active tab can move: `to right ⌘⇧→` in the left group, `to left ⌘⇧←` in the right one. With a single group it shows `to right ⌘⇧→`, the way to a second group. |
 
@@ -772,7 +771,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 |   login           ⌘2  | ...                                                 |
 | move ⌘↑ ⌘↓            |                                                     |
 |                       +-----------------------------------------------------+
-| New workspace ⌘N      | ⌘T new tab  ⇧⌘R rename  ⌘W close  ⇧⌘[ ] tabs  ...  |
+| New workspace ⌘N      | ⌘T new tab  ⇧⌘R rename  ⌘W close  ⌥⌘←→ tabs  ...   |
 +-----------------------+-----------------------------------------------------+
    the sidebar's keys      the key bar: the tab keys, keys bright and what
    stay in the sidebar     they do dim, one line; what does not fit scrolls
@@ -782,7 +781,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 
 | ID | Criterion |
 |---|---|
-| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⇧⌘[ ]` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; hiding the bar `⌘/`. |
+| F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⌥⌘←→` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs; the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌘/`. |
 | F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit scroll sideways, as the tab bars do, without a scroll bar. |
 | F19-3 | `⌘/`, or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
 | F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
@@ -1181,11 +1180,10 @@ Hand an agent a screenshot, or a shell a file, by dragging it from Finder or the
 | F30-1 | Dropping files on a terminal, of an agent tab or a terminal tab, makes its tab active and types their paths into it, as a paste: each path whole, with a backslash before spaces and other characters a shell would read, separated by spaces and followed by one. Nothing is sent: `↵` stays the user's. |
 | F30-2 | While files are dragged over a terminal, it is outlined, and the outline follows the pointer from one terminal to another. Dropping anywhere else, or leaving the window, does nothing. |
 | F30-3 | Any file or directory can be dropped, several at once, in the order the system gives them. |
-| F30-4 | A file dropped from where the system lets only the app it was dropped on read it, such as a screenshot dragged from its thumbnail, which stays in the system's `TemporaryItems` folder until it is saved, is copied by Quas, keeping its name, into a folder of its own under the user's temporary folder (`$TMPDIR/quas-drops/`), and the copy's path is typed instead, so the tab's programs, such as Claude Code, can read it. Other files and directories are typed as they are, and so is a file Quas cannot copy. |
 
 ### Out of scope
 
-Copying dropped files from anywhere but the system's `TemporaryItems` (F30-4), dropping text or images that are not files, such as from a browser, and dropping on the sidebar. Pasting a copied image with `⌃V` is Claude Code's own and reaches it as any key does.
+Copying dropped files anywhere, dropping text or images that are not files, such as from a browser, and dropping on the sidebar. Pasting a copied image with `⌃V` is Claude Code's own and reaches it as any key does.
 
 ### Verification
 
@@ -1260,7 +1258,7 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 |---|---|
 | F33-1 | Every key shown in the window, in the sidebar, header, key bar, recent tabs list, new tab menu, dialogs and tooltips, follows what it does: `Hide ⌘B`, `New tab ⌘T`, `Move ↑↓`. |
 | F33-2 | What a key does starts with a capital letter, the rest lower case except names, such as `UI`. The menu bar and context menus keep macOS's own capitals in every word (`Bigger Text`). |
-| F33-3 | Modifiers are written in macOS's order: `⌃⌥⇧⌘` (`⇧⌘A`, `⌥⌘[`). |
+| F33-3 | Modifiers are written in macOS's order: `⌃⌥⇧⌘` (`⇧⌘A`, `⌥⌘←→`). |
 | F33-4 | Where earlier criteria quote a hint the other way, such as `⌘T new tab` in F19-1, the hint reads this way; the keys and what they do are unchanged. |
 | F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
 | F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons show their label and key in the button's own color. |
@@ -1454,22 +1452,3 @@ Opening a tab's menu (F29-1) or the tab bar's (F29-4) from the keyboard: their i
 ### Verification
 
 [tests/manual/f40-keyboard-context-menus.md](../tests/manual/f40-keyboard-context-menus.md) has the steps for the app.
-
-## F41. Keeping the selected workspace across restarts
-
-### Goal
-
-Quitting Quas, or a restart while developing it, should come back to the workspace one was in, not the first one, with its tabs as F20 brings them back.
-
-### Acceptance criteria
-
-| ID | Criterion |
-|---|---|
-| F41-1 | Quas keeps which workspace is selected whenever the selection changes. When it starts, or the page reloads, it selects that workspace instead of the first one, and its tabs come back (F20-2). |
-| F41-2 | Only that workspace's tabs come back at start; the first workspace is not started on the way (F20-4). |
-| F41-3 | If the kept workspace no longer exists, the first workspace is selected, as before. |
-| F41-4 | The selection is kept as a preference of the window, in the webview's storage, by the workspace's directory, as tabs are (F20-5). |
-
-### Verification
-
-[tests/manual/f41-keep-selected-workspace.md](../tests/manual/f41-keep-selected-workspace.md) has the steps for the app.

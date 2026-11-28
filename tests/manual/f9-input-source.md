@@ -21,7 +21,7 @@ Expected: in both steps the menu bar switches to ABC (or U.S.) as soon as the ne
 
 1. With "Terminal" shown, check that the menu bar shows ABC.
 2. Switch the input source to 2-Set Korean.
-3. Press `⇧⌘[` to show "Claude Code", then `⇧⌘]` to show "Terminal" again.
+3. Press `⌘⇧[` to show "Claude Code", then `⌘⇧]` to show "Terminal" again.
 4. Repeat step 3 with `⌃Tab`.
 
 Expected: the menu bar shows ABC whenever "Claude Code" is shown and 2-Set Korean whenever "Terminal" is shown.

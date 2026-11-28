@@ -25,10 +25,3 @@ Expected: all three paths are typed, separated by spaces; `ls` lists each of the
 1. Drag a file over the sidebar, then out of the window, and drop it on the desktop; drag another and drop it on the sidebar.
 
 Expected: no terminal stays outlined, and nothing is typed anywhere.
-
-## F30-4 A screenshot from its thumbnail
-
-1. Take a screenshot with `⇧⌘4`, and while its thumbnail shows in the corner, drag the thumbnail onto Claude Code.
-2. Type `what is in this image?` after the path and press `↵`.
-
-Expected: the path typed is under `$TMPDIR/quas-drops/`, ending with the screenshot's name, not under `TemporaryItems`. Claude Code attaches the image and describes it.

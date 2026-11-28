@@ -11,7 +11,7 @@ Run the sandbox (`scripts/sandbox.sh`) with a second workspace, `login`, created
 1. Look at the bottom of the window.
 2. Open a terminal tab with `⌘T` `↵`.
 3. Press `⌘⇧→`.
-4. Select `Claude Code` with `⇧⌘[`.
+4. Select `Claude Code` with `⌘⌥←`.
 5. Hide the sidebar with `⌘B`, then show it again.
 6. Close tabs with `⌘W` until none is left.
 7. Make the window narrow.
@@ -19,7 +19,7 @@ Run the sandbox (`scripts/sandbox.sh`) with a second workspace, `login`, created
 Expected:
 
 - In step 1 the bar runs along the bottom of the workspace, not under the sidebar, and reads `⌘T new tab  ⇧⌘R rename  ⌘W close  ⌘/ hide`, keys bright and words dim.
-- After step 2 `⇧⌘[ ] tabs  ⌃Tab recent  ⇧⌘→ to right` appear after `⌘W close`.
+- After step 2 `⌥⌘←→ tabs  ⌃Tab recent  ⇧⌘→ to right` appear after `⌘W close`.
 - After step 3, with the right group focused, `⇧⌘← to left` replaces `⇧⌘→ to right`; after step 4 `⇧⌘→ to right` is back.
 - In step 5 the bar takes the window's width while the sidebar is hidden.
 - After step 6 only `⌘T new tab` is left of the tab entries.

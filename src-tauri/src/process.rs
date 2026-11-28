@@ -75,30 +75,6 @@ pub fn offered_command(pid: i32) -> Option<String> {
     shell::offered_command(&argv(pid)?, shebang)
 }
 
-/// The processes whose controlling terminal is `tty`, such as `/dev/ttys003`:
-/// whatever runs on a terminal, the jobs a shell left behind included (F7-8).
-#[cfg(target_os = "macos")]
-pub fn on_tty(tty: &std::path::Path) -> Vec<i32> {
-    use std::os::unix::fs::MetadataExt;
-    /// libproc.h's PROC_TTY_ONLY, which the libc crate does not have.
-    const PROC_TTY_ONLY: u32 = 3;
-    let Ok(device) = std::fs::metadata(tty).map(|metadata| metadata.rdev() as u32) else {
-        return Vec::new();
-    };
-    let mut pids = vec![0i32; 4096];
-    let size = (pids.len() * std::mem::size_of::<i32>()) as libc::c_int;
-    // SAFETY: proc_listpids writes at most `size` bytes of pids into the buffer.
-    let bytes = unsafe { libc::proc_listpids(PROC_TTY_ONLY, device, pids.as_mut_ptr().cast(), size) };
-    pids.truncate(bytes.max(0) as usize / std::mem::size_of::<i32>());
-    pids.retain(|&pid| pid > 0);
-    pids
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn on_tty(_tty: &std::path::Path) -> Vec<i32> {
-    Vec::new()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,4 +102,3 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
     }
 }
-

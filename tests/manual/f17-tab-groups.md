@@ -10,7 +10,7 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. It starts with a Clau
 
 1. With `Terminal 2` active, press `⌘⇧→`.
 2. Press `⌘⇧←`.
-3. Press `⌘⇧→` again, then press `⇧⌘[` twice to select `Claude Code` and press `⌘⇧→`.
+3. Press `⌘⇧→` again, then press `⌘⌥←` twice to select `Claude Code` and press `⌘⇧→`.
 
 Expected:
 
@@ -29,7 +29,7 @@ Expected: step 1 opens a terminal in the right group, step 2 in the left group. 
 ## F17-4 Moving through tabs
 
 1. Make two groups again, with two tabs each, and select the left group's first tab.
-2. Press `⇧⌘]` four times.
+2. Press `⌘⌥→` four times.
 3. Press `⌃Tab` once.
 4. Click in the terminal of the unfocused group, and type `pwd`.
 
@@ -37,7 +37,7 @@ Expected: step 2 visits the left group's tabs, then the right group's, then wrap
 
 ## F17-5 Input sources
 
-1. Switch to Korean in a tab of the left group and keep English in the right group's tab. Move between them with `⇧⌘[` `⇧⌘]`, typing a letter each time.
+1. Switch to Korean in a tab of the left group and keep English in the right group's tab. Move between them with `⌘⌥←` `⌘⌥→`, typing a letter each time.
 2. With the Korean input source, press `⌘⇧→` and `⌘⇧←`.
 
 Expected: in step 1 each tab gets its own source back. In step 2 the keys act as with English and nothing is typed. (Status dots are not shown since [F25](../../docs/requirements.md#f25-no-agent-status-shown).)

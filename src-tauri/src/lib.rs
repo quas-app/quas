@@ -1,7 +1,6 @@
 mod agent;
 #[cfg(debug_assertions)]
 mod dev;
-mod drops;
 mod input_source;
 mod kept;
 mod menu;
@@ -158,13 +157,6 @@ fn keep_source(dir: &std::path::Path, what: &str) -> Result<(), ActionError> {
     }
     let _ = (dir, what);
     Ok(())
-}
-
-/// Dropped `paths` as a tab's programs can read them: files only this app
-/// may read copied where they can (F30-4).
-#[tauri::command]
-async fn drop_paths(paths: Vec<String>) -> Vec<String> {
-    blocking(move || drops::readable(paths, &std::env::temp_dir().join("quas-drops"))).await
 }
 
 /// Opens `path` in Finder (F29-2).
@@ -624,7 +616,6 @@ pub fn run() {
             terminal_prune,
             quit_jobs,
             open_in_finder,
-            drop_paths,
             dev_checkouts,
             dev_run_as_quas,
             clipboard_write,

@@ -8,10 +8,6 @@ use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, Pt
 
 const READ_BUFFER_SIZE: usize = 64 * 1024;
 
-/// How long programs get to end after their terminal hangs up, before
-/// whatever still runs on it is killed (F7-8).
-const HANGUP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
-
 /// Most output bytes delivered but not yet acknowledged by the consumer.
 /// Once reached, reading pauses, the kernel buffer fills and the program
 /// blocks on write, so a fast producer cannot flood a slow renderer.
@@ -130,11 +126,6 @@ impl PtySession {
                     Err(_) => break,
                 }
             }
-            // Let go of the terminal before waiting for the program: a program
-            // ending closes its side of the terminal, which waits until what
-            // it wrote is read, so holding it here would keep both waiting
-            // for good (F7-8).
-            drop(reader);
             // Report the exit only after all output has been delivered.
             on_exit(waiter.join().ok().flatten());
         });
@@ -179,11 +170,6 @@ impl PtySession {
 impl Drop for PtySession {
     fn drop(&mut self) {
         self.flow.close();
-        // What runs on the terminal, listed before the hangup: once the shell
-        // ends, the system detaches the terminal from what it leaves behind,
-        // which then can no longer be found by it (F7-8).
-        let tty = self.master.tty_name();
-        let running = tty.as_deref().map(crate::process::on_tty).unwrap_or_default();
         // A job an interactive shell runs, such as an agent, is in a process
         // group of its own. The shell and the kernel hang it up when the
         // shell goes; hang it up directly too, not relying on either.
@@ -194,19 +180,6 @@ impl Drop for PtySession {
             unsafe { libc::kill(-job, libc::SIGHUP) };
         }
         let _ = self.killer.kill();
-        // Some programs ignore the hangup, as Claude Code does, and keep
-        // running: kill what was on the terminal once it had time to end.
-        // A copy of the terminal's descriptor is held until then, so the
-        // terminal cannot be reused by a new tab in the meantime.
-        let (false, Ok(held)) = (running.is_empty(), self.master.try_clone_reader()) else { return };
-        thread::spawn(move || {
-            thread::sleep(HANGUP_GRACE);
-            for pid in running {
-                // SAFETY: kill only sends a signal to a process that was on this terminal.
-                unsafe { libc::kill(pid, libc::SIGKILL) };
-            }
-            drop(held);
-        });
     }
 }
 
@@ -337,60 +310,6 @@ mod tests {
         let alive = || unsafe { libc::kill(job, 0) } == 0;
         while alive() {
             assert!(Instant::now() < deadline, "the job outlived its terminal");
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    #[test]
-    fn dropping_the_session_kills_a_job_that_ignores_the_hangup() {
-        // The shell ends on the hangup; the job it runs ignores it, as
-        // Claude Code does.
-        let (mut session, receiver) = spawn("/bin/zsh", &["-f", "-i"]);
-        session.write(b"sh -c \"trap '' HUP; echo re''ady; sleep 30\"\n").unwrap();
-        read_until(&receiver, "\nready");
-        let deadline = Instant::now() + TIMEOUT;
-        let job = loop {
-            if let Some(job) = session.foreground().job {
-                break job;
-            }
-            assert!(Instant::now() < deadline, "no foreground job");
-            thread::sleep(Duration::from_millis(20));
-        };
-        drop(session);
-        // SAFETY: signal 0 only checks whether the process exists.
-        let alive = || unsafe { libc::kill(job, 0) } == 0;
-        let deadline = Instant::now() + HANGUP_GRACE + TIMEOUT;
-        while alive() {
-            assert!(Instant::now() < deadline, "the program outlived its terminal");
-            thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    #[test]
-    fn dropping_the_session_ends_a_job_still_writing() {
-        // On the hangup the job writes more than the terminal holds, which
-        // nothing reads any more, so it ends only when killed, and then only
-        // once the terminal is let go of.
-        let (mut session, receiver) = spawn("/bin/zsh", &["-f", "-i"]);
-        session
-            .write(b"sh -c \"trap 'yes | head -c 1000000' HUP; echo re''ady; sleep 30\"\n")
-            .unwrap();
-        read_until(&receiver, "\nready");
-        let deadline = Instant::now() + TIMEOUT;
-        let job = loop {
-            if let Some(job) = session.foreground().job {
-                break job;
-            }
-            assert!(Instant::now() < deadline, "no foreground job");
-            thread::sleep(Duration::from_millis(20));
-        };
-        drop(session);
-        // SAFETY: signal 0 only checks whether the process exists; one stuck
-        // ending still does.
-        let alive = || unsafe { libc::kill(job, 0) } == 0;
-        let deadline = Instant::now() + HANGUP_GRACE + TIMEOUT;
-        while alive() {
-            assert!(Instant::now() < deadline, "the job never ended");
             thread::sleep(Duration::from_millis(20));
         }
     }

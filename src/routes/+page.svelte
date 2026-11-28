@@ -332,7 +332,7 @@
         { keys: "⇧⌘R", label: "Rename" },
         { keys: "⌘W", label: "Close" },
       ];
-      if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      if (tabs > 1) hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       if (entries.length > 1) hints.push({ keys: "⌘↑↓", label: "Workspaces" });
       hints.push(MENU_HINT, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
@@ -340,7 +340,7 @@
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
     if (tabs > 0) hints.push({ keys: "⇧⌘R", label: "Rename" }, { keys: "⌘W", label: "Close" });
     if (tabs > 1) {
-      hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
+      hints.push({ keys: "⌥⌘←→", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
@@ -768,15 +768,12 @@
     dropTarget = element;
   }
 
-  async function onDrop(id: number | null, paths: string[]) {
+  function onDrop(id: number | null, paths: string[]) {
     outlineDropTarget(null);
     const pane = id === null ? undefined : panes.get(id);
     if (id === null || !pane || paths.length === 0) return;
     activateTab(id);
-    // Files only Quas may read, such as a screenshot from its thumbnail,
-    // are copied where the tab's programs can read them (F30-4).
-    const readable = await invoke<string[]>("drop_paths", { paths }).catch(() => paths);
-    pane.handle.paste(droppedText(readable));
+    pane.handle.paste(droppedText(paths));
     pane.handle.focus();
   }
 
@@ -1301,31 +1298,9 @@
     if (target !== null) activateTab(target);
   }
 
-  // The selected workspace, kept by its directory like tabs, so a restart
-  // comes back to it (F41).
-  const SELECTED_KEY = "quas.selectedWorkspace";
-
-  /** The kept workspace if it still exists, else the first (F41-1, F41-3). */
-  function startEntry(): Entry | undefined {
-    let cwd: string | null = null;
-    try {
-      cwd = localStorage.getItem(SELECTED_KEY);
-    } catch {
-      // Nothing kept; the first one.
-    }
-    return entries.find((entry) => entry.cwd === cwd) ?? entries[0];
-  }
-
   async function select(entry: Entry | undefined) {
     sidebarFocus = null;
     selected = entry?.key ?? "";
-    if (entry) {
-      try {
-        localStorage.setItem(SELECTED_KEY, entry.cwd);
-      } catch {
-        // Still selected; it is only not kept.
-      }
-    }
     await tick();
     // A workspace comes back with the tabs it had (F20), or starts with an
     // agent (docs/backlog.md has choosing which).
@@ -1353,7 +1328,7 @@
       delete tabsByEntry[key];
     }
     forgetRemoved(previous, entries);
-    if (!keys.has(selected)) await select(startEntry());
+    if (!keys.has(selected)) await select(entries[0]);
   }
 
   /** Opens a dialog once what it needs has loaded. */
@@ -1536,7 +1511,7 @@
       .then(refresh)
       .then(() => {
         if (agentError) error = agentError;
-        select(startEntry());
+        select(entries[0]);
       });
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
