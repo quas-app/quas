@@ -2,6 +2,19 @@
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import {
+    ago,
+    hookActivity,
+    inWorkspace,
+    markRead,
+    notify,
+    readNotices,
+    removeTab as removeTabNotice,
+    removeWorkspace as removeWorkspaceNotices,
+    unread,
+    type Notice,
+  } from "$lib/notifications";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { listen } from "@tauri-apps/api/event";
@@ -119,6 +132,111 @@
   // the sidebar has it, else null. The highlight moves without selecting.
   let sidebarFocus = $state<number | null>(null);
 
+  // Agent notifications (F47), one per tab, kept across restarts.
+  const NOTICES_KEY = "quas.notifications";
+  let notices = $state<Notice[]>(readKeptNotices());
+  // What "how long ago" is measured from, moved on every half minute.
+  let now = $state(Date.now());
+  let windowFocused = $state(document.hasFocus());
+
+  function readKeptNotices(): Notice[] {
+    try {
+      return readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
+    } catch {
+      return [];
+    }
+  }
+
+  $effect(() => {
+    const kept = JSON.stringify(notices);
+    try {
+      localStorage.setItem(NOTICES_KEY, kept);
+    } catch {
+      // Still shown; it is only not kept.
+    }
+  });
+
+  // The Dock icon shows the number of unread notifications (F47-7).
+  $effect(() => {
+    const count = unread(notices);
+    getCurrentWindow()
+      .setBadgeCount(count > 0 ? count : undefined)
+      .catch(() => {});
+  });
+
+  // A tab being looked at reads its notification (F47-4).
+  $effect(() => {
+    if (!windowFocused || !currentTabs) return;
+    const looked = zoomed ? [currentTabs.active] : currentTabs.shown;
+    for (const tab of currentTabs.tabs) {
+      if (tab.terminal && looked.includes(tab.id)) notices = markRead(notices, tab.terminal);
+    }
+  });
+
+  /** The sidebar's rows, as ↑ ↓ move through them: each workspace, then its notifications (F47-5). */
+  const sidebarRows = $derived(
+    entries.flatMap((entry) => [
+      { entry, notice: null as Notice | null },
+      ...inWorkspace(notices, entry.cwd).map((notice) => ({ entry, notice })),
+    ]),
+  );
+
+  /** The sidebar row of a workspace's entry. */
+  function entryRow(key: string): number {
+    return Math.max(
+      sidebarRows.findIndex((row) => row.entry.key === key && !row.notice),
+      0,
+    );
+  }
+
+  /** Whether tab `id` is being looked at: shown in the selected workspace while the window has the focus (F47-2). */
+  function watching(id: number): boolean {
+    const state = tabsByEntry[selected];
+    if (!windowFocused || !state?.tabs.some((tab) => tab.id === id)) return false;
+    return zoomed ? state.active === id : state.shown.includes(id);
+  }
+
+  /** The tab's unread notification, if any, for its mark in the tab bar (F47-4). */
+  function unreadNotice(tab: Tab): Notice | undefined {
+    return notices.find((notice) => notice.terminal === tab.terminal && !notice.read);
+  }
+
+  /** The name a notification shows: its tab's, while the tab is open, else the one it kept. */
+  function noticeTabName(entry: Entry, notice: Notice): string {
+    const tab = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.terminal === notice.terminal);
+    return tab ? tabLabel(tab) : notice.tab;
+  }
+
+  /** Goes to a notification's workspace and tab, reading it (F47-5). */
+  async function openNotice(entry: Entry, notice: Notice) {
+    if (entry.key !== selected) await select(entry);
+    else sidebarFocus = null;
+    const tab = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.terminal === notice.terminal);
+    if (tab) activateTab(tab.id);
+    else focusActive();
+    notices = markRead(notices, notice.terminal);
+  }
+
+  function dismissNotice(notice: Notice) {
+    notices = removeTabNotice(notices, notice.terminal);
+    if (sidebarFocus !== null) sidebarFocus = Math.min(sidebarFocus, sidebarRows.length - 1);
+  }
+
+  /** Notifies for what an agent tab's hook reported, or reads its notification when it works again (F47-1). */
+  function onAgentActivity(id: number, event: string) {
+    const activity = hookActivity(event);
+    const key = Object.keys(tabsByEntry).find((candidate) => tabsByEntry[candidate].tabs.some((tab) => tab.id === id));
+    const tab = key ? tabsByEntry[key].tabs.find((candidate) => candidate.id === id) : undefined;
+    const entry = entries.find((candidate) => candidate.key === key);
+    if (!activity || !tab?.agent || !tab.terminal || !entry) return;
+    if (activity === "working") {
+      notices = markRead(notices, tab.terminal);
+      return;
+    }
+    const notice: Notice = { workspace: entry.cwd, terminal: tab.terminal, tab: tabLabel(tab), kind: activity, at: Date.now(), read: false };
+    notices = notify(notices, notice, watching(id));
+  }
+
   /** Gives the sidebar keyboard focus, showing it if hidden (F39-1). */
   function focusSidebar() {
     if (entries.length === 0) return;
@@ -132,7 +250,7 @@
         // Still shown; it is only not remembered.
       }
     }
-    sidebarFocus = Math.max(entries.findIndex((entry) => entry.key === selected), 0);
+    sidebarFocus = entryRow(selected);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -152,10 +270,13 @@
     }
     event.preventDefault();
     event.stopPropagation();
-    const last = entries.length - 1;
+    const last = sidebarRows.length - 1;
+    const row = sidebarRows[Math.min(sidebarFocus, last)];
     if (event.key === "ArrowUp") sidebarFocus = Math.min(Math.max(sidebarFocus - 1, 0), last);
     else if (event.key === "ArrowDown") sidebarFocus = Math.min(sidebarFocus + 1, last);
-    else if (event.key === "Enter") select(entries[Math.min(sidebarFocus, last)]);
+    else if (event.key === "Enter" && row?.notice) openNotice(row.entry, row.notice);
+    else if (event.key === "Enter") select(row?.entry);
+    else if (event.key === "Backspace" && row?.notice) dismissNotice(row.notice);
     return true;
   }
 
@@ -510,8 +631,8 @@
   async function openMenuFromKeyboard() {
     if (contextMenu) return closeContextMenu();
     if (sidebarFocus !== null) {
-      const entry = entries[sidebarFocus];
-      const place = document.querySelectorAll("nav li button")[sidebarFocus]?.getBoundingClientRect();
+      const entry = sidebarRows[sidebarFocus]?.entry;
+      const place = document.querySelector(`nav [data-row="${sidebarFocus}"]`)?.getBoundingClientRect();
       if (!entry || !place) return;
       sidebarFocus = null;
       if (entry.key !== selected) await select(entry);
@@ -535,7 +656,7 @@
     if (!refocus) return;
     // Back to the sidebar it was opened from, on the selected workspace.
     if (sidebar && !sidebarHidden && entries.length > 0) {
-      sidebarFocus = Math.max(entries.findIndex((entry) => entry.key === selected), 0);
+      sidebarFocus = entryRow(selected);
     } else if (sidebarFocus === null) focusActive();
   }
 
@@ -633,6 +754,9 @@
       "separator",
       { text: "Open in Finder", action: () => invoke("open_in_finder", { path: entry.cwd }).catch(showError) },
       { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
+      ...(inWorkspace(notices, entry.cwd).length
+        ? [{ text: "Clear Notifications", action: () => (notices = removeWorkspaceNotices(notices, entry.cwd)) }]
+        : []),
       "separator",
       { text: "Remove Workspace…", key: "⌘⌫", action: openRemoveWorkspace },
     ];
@@ -1134,6 +1258,7 @@
     const remaining = new Set(after.map((entry) => entry.cwd));
     for (const entry of before) {
       if (remaining.has(entry.cwd)) continue;
+      notices = removeWorkspaceNotices(notices, entry.cwd);
       // Agent sessions have nothing kept by Quas; forgetting them is harmless.
       const keys = readKept(entry)?.tabs.flatMap((tab) => (tab.session ? [tab.session] : [])) ?? [];
       if (keys.length) invoke("terminal_forget", { keys }).catch(() => {});
@@ -1289,6 +1414,8 @@
     // What a closed terminal tab showed is not kept any more (F23-3).
     const tab = state?.tabs.find((candidate) => candidate.id === id);
     if (tab?.session && !tab.agent) invoke("terminal_forget", { keys: [tab.session] }).catch(() => {});
+    // A closed tab's notification has nowhere to go (F47-6).
+    if (tab?.terminal) notices = removeTabNotice(notices, tab.terminal);
     if (!state || !removeTab(state, id)) return;
     show();
   }
@@ -1668,6 +1795,7 @@
   }
 
   async function onFocus() {
+    windowFocused = true;
     refreshGit();
     restoreInputSourceOnReturn();
     await refresh();
@@ -1675,6 +1803,7 @@
   }
 
   function onBlur() {
+    windowFocused = false;
     closeContextMenu(false);
     finishSwitch();
     rememberInputSourceOnLeave();
@@ -1704,7 +1833,8 @@
       });
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
-    const stopListening = listen<{ terminal: number; status: string; session?: string | null }>("agent-status", ({ payload }) => {
+    const ticking = setInterval(() => (now = Date.now()), 30_000);
+    const stopListening = listen<{ terminal: number; status: string; event?: string; session?: string | null }>("agent-status", ({ payload }) => {
       const id = shells.get(payload.terminal);
       if (id === undefined) return;
       // Quitting asks while an agent is in the middle of a turn (F26-1).
@@ -1716,6 +1846,7 @@
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
       if (tab?.agent && payload.session) tab.session = payload.session;
+      onAgentActivity(id, payload.event ?? "");
       // An agent used a tool or ended its turn: files may have changed (F38-2).
       if (inSelected(id)) refreshGit();
     });
@@ -1730,6 +1861,7 @@
       keepAll();
       clearInterval(keeping);
       clearInterval(gitPoll);
+      clearInterval(ticking);
       removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
@@ -1758,16 +1890,31 @@
       </div>
       <ul>
         {#each entries as entry, index (entry.key)}
+          {@const row = sidebarRows.findIndex((candidate) => candidate.entry === entry && !candidate.notice)}
           <li>
             <button
               class:selected={entry.key === selected}
-              class:highlighted={index === sidebarFocus}
+              class:highlighted={row === sidebarFocus}
+              data-row={row}
               onclick={() => select(entry)}
               oncontextmenu={(event) => workspaceContextMenu(event, entry)}
             >
               <span class="name">{entry.name}</span>
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
+            <!-- Its agents' notifications, newest first (F47-3). -->
+            {#each inWorkspace(notices, entry.cwd) as notice (notice.terminal)}
+              {@const noticeRow = sidebarRows.findIndex((candidate) => candidate.notice?.terminal === notice.terminal)}
+              <div class="notice" class:read={notice.read} class:highlighted={noticeRow === sidebarFocus} data-row={noticeRow}>
+                <button class="notice-open" onclick={() => openNotice(entry, notice)}>
+                  <span class="notice-mark {notice.kind}" aria-hidden="true">{notice.read ? "" : notice.kind === "input" ? "●" : "✓"}</span>
+                  <span class="notice-tab">{noticeTabName(entry, notice)}</span>
+                  <span class="notice-kind">{notice.kind === "input" ? "Needs input" : "Done"}</span>
+                  <span class="notice-ago">{ago(notice.at, now)}</span>
+                </button>
+                <button class="notice-remove" aria-label="Remove notification" title="Remove" onclick={() => dismissNotice(notice)}>×</button>
+              </div>
+            {/each}
           </li>
         {/each}
       </ul>
@@ -1916,6 +2063,10 @@
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
+                      {#if unreadNotice(tab)}
+                        {@const notice = unreadNotice(tab)!}
+                        <span class="notice-mark {notice.kind}" aria-label={notice.kind === "input" ? "Needs input" : "Done"}>{notice.kind === "input" ? "●" : "✓"}</span>
+                      {/if}
                       {tabLabel(tab)}
                     </button>
                   {/if}
@@ -2336,6 +2487,79 @@
 
   button.highlighted {
     box-shadow: inset 0 0 0 1px #5a5a5a;
+  }
+
+  /* Agent notifications (F47): under their workspace, a mark while unread. */
+  .notice {
+    display: flex;
+    align-items: center;
+    border-radius: 5px;
+  }
+
+  .notice.highlighted {
+    box-shadow: inset 0 0 0 1px #5a5a5a;
+  }
+
+  .notice .notice-open {
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+    padding: 3px 4px 3px 8px;
+    font-size: 12px;
+    color: #b4b4b4;
+  }
+
+  .notice.read .notice-open {
+    color: #6e6e6e;
+  }
+
+  .notice-mark {
+    flex: 0 0 12px;
+    font-size: 10px;
+    text-align: center;
+  }
+
+  .tab .notice-mark {
+    margin-right: 5px;
+  }
+
+  .notice-mark.input {
+    color: #f0b429;
+  }
+
+  .notice-mark.done {
+    color: #8ab4f8;
+  }
+
+  .notice-tab {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .notice-kind,
+  .notice-ago {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .notice-ago {
+    min-width: 26px;
+    text-align: right;
+  }
+
+  .notice .notice-remove {
+    width: auto;
+    padding: 2px 6px;
+    color: #8c8c8c;
+    visibility: hidden;
+  }
+
+  .notice:hover .notice-remove,
+  .notice.highlighted .notice-remove {
+    visibility: visible;
   }
 
   .name {

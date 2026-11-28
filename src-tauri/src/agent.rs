@@ -15,6 +15,8 @@ pub const STATUS_EVENT: &str = "agent-status";
 struct StatusPayload {
     terminal: u32,
     status: AgentStatus,
+    /// The hook event, which tells a turn ending from a session starting (F47-1).
+    event: String,
     /// The agent's session, kept so its tab can resume it (F20).
     session: Option<String>,
 }
@@ -22,6 +24,6 @@ struct StatusPayload {
 /// Tells the page what an agent's hook reported for terminal `terminal`.
 pub fn emit(app: &AppHandle, terminal: u32, message: HookMessage) {
     let Some(status) = message.status() else { return };
-    let session = message.session;
-    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, session });
+    let HookMessage { event, session, .. } = message;
+    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, event, session });
 }
