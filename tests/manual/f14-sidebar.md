@@ -61,4 +61,4 @@ Expected: the sidebar is still hidden after the restart, and shows at about 300 
 
 1. Open the Edit menu.
 
-Expected: it has no Start Dictation…; Emoji & Symbols is still there.
+Expected: it has neither Start Dictation… nor AutoFill; Emoji & Symbols is still there.
