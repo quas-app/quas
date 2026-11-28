@@ -706,6 +706,29 @@ fn terminal_env(command: &mut CommandBuilder) {
     for name in INHERITED_TERMINAL_ENV {
         command.env_remove(name);
     }
+    leave_out_npm(command);
+}
+
+/// Variables npm sets for the script it runs, besides its own `npm_*`.
+const NPM_ENV: [&str; 4] = ["INIT_CWD", "NODE", "COLOR", "EDITOR"];
+
+/// Leaves out of a tab what `npm run tauri dev` gave Quas (F1-10): npm's
+/// variables, the `EDITOR=vi` that starts zsh in vi mode, and the
+/// `node_modules/.bin` directories ahead in `PATH`. The tab's login shell
+/// sets what the user's own configuration sets. Only when npm started Quas.
+fn leave_out_npm(command: &mut CommandBuilder) {
+    if command.get_env("npm_lifecycle_event").is_none() {
+        return;
+    }
+    let npm: Vec<String> = command.iter_full_env_as_str().map(|(name, _)| name).filter(|name| name.starts_with("npm_")).map(str::to_owned).collect();
+    for name in npm.iter().map(String::as_str).chain(NPM_ENV) {
+        command.env_remove(name);
+    }
+    let path = command.get_env("PATH").and_then(|path| path.to_str()).map(str::to_owned);
+    if let Some(path) = path {
+        let kept: Vec<&str> = path.split(':').filter(|dir| !dir.ends_with("/node_modules/.bin") && !dir.contains("/@npmcli/run-script/")).collect();
+        command.env("PATH", kept.join(":"));
+    }
 }
 
 /// What a tab runs: the user's login shell, or an agent inside it.
@@ -936,6 +959,40 @@ mod tests {
         let terminal = terminals.sessions.lock().unwrap().remove(&7);
         terminals.detach(7, terminal);
         assert_eq!(terminals.detached.lock().unwrap().get("tab-a"), Some(&7));
+    }
+
+    #[test]
+    fn a_tab_gets_nothing_of_the_npm_that_started_quas() {
+        let mut command = CommandBuilder::new("/bin/sh");
+        command.env("npm_lifecycle_event", "tauri");
+        command.env("npm_config_cache", "/Users/me/.npm");
+        command.env("INIT_CWD", "/Users/me/quas");
+        command.env("NODE", "/usr/local/bin/node");
+        command.env("COLOR", "0");
+        command.env("EDITOR", "vi");
+        command.env(
+            "PATH",
+            "/Users/me/quas/node_modules/.bin:/Users/me/node_modules/.bin:/node_modules/.bin:/lib/node_modules/npm/node_modules/@npmcli/run-script/lib/node-gyp-bin:/opt/homebrew/bin:/usr/bin",
+        );
+        terminal_env(&mut command);
+        for name in ["npm_lifecycle_event", "npm_config_cache", "INIT_CWD", "NODE", "COLOR", "EDITOR"] {
+            assert!(command.get_env(name).is_none(), "{name} is left");
+        }
+        assert_eq!(command.get_env("PATH").unwrap(), "/opt/homebrew/bin:/usr/bin");
+    }
+
+    #[test]
+    fn a_tab_keeps_what_a_quas_npm_did_not_start_has() {
+        let mut command = CommandBuilder::new("/bin/sh");
+        // Whatever started these tests.
+        command.env_remove("npm_lifecycle_event");
+        command.env("EDITOR", "vi");
+        command.env("COLOR", "0");
+        command.env("PATH", "/Users/me/project/node_modules/.bin:/usr/bin");
+        terminal_env(&mut command);
+        assert_eq!(command.get_env("EDITOR").unwrap(), "vi");
+        assert_eq!(command.get_env("COLOR").unwrap(), "0");
+        assert_eq!(command.get_env("PATH").unwrap(), "/Users/me/project/node_modules/.bin:/usr/bin");
     }
 
     #[test]
