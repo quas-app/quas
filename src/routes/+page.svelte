@@ -318,6 +318,12 @@
   /** The active tab's font size keys, as the key bar lists them (F31-3). */
   const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "Font size" }];
 
+  /** The keys scrolling the active tab, as the key bar lists them (F44-6). */
+  const SCROLL_HINTS = [
+    { keys: "⇧↑↓", label: "Scroll" },
+    { keys: "fn↑↓", label: "Page" },
+  ];
+
   /** What the key bar lists (F19-1): the tab keys that do something right now. */
   const keyHints = $derived.by(() => {
     const tabs = currentTabs?.tabs.length ?? 0;
@@ -329,7 +335,7 @@
         { keys: "⌘W", label: "Close" },
       ];
       if (tabs > 1) hints.push({ keys: "⇧⌘[ ]", label: "Tabs" }, { keys: "⌃Tab", label: "Recent" });
-      hints.push(...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
+      hints.push(...SCROLL_HINTS, ...FONT_SIZE_HINTS, { keys: "⌘/", label: "Hide" }, { keys: "⇧⌘↵", label: "Restore" });
       return hints;
     }
     const hints: { keys: string; label: string }[] = [{ keys: "⌘T", label: "New tab" }];
@@ -339,7 +345,7 @@
       hints.push(focusedGroup === 0 ? { keys: "⇧⌘→", label: "To right" } : { keys: "⇧⌘←", label: "To left" });
     }
     if (twoGroups) hints.push({ keys: "⌥⌘[ ⌥⌘] ⌥⌘\\", label: "Split" });
-    if (tabs > 0) hints.push({ keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
+    if (tabs > 0) hints.push(...SCROLL_HINTS, { keys: "⇧⌘↵", label: "Zoom" }, ...FONT_SIZE_HINTS);
     hints.push({ keys: "⌘/", label: "Hide" });
     return hints;
   });
