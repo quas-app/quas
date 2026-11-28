@@ -1939,7 +1939,10 @@
         {/each}
       </ul>
       {#if sidebarFocus !== null}
-        <p class="key-hint nav-keys">Move <kbd>↑↓</kbd> Open <kbd>↵</kbd></p>
+        <p class="key-hint nav-keys">
+          Move <kbd>↑↓</kbd> Open <kbd>↵</kbd>{#if sidebarRows[sidebarFocus]?.notice}
+            Remove <kbd>⌫</kbd>{/if}
+        </p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
           <span title="Move between workspaces with the arrows">Focus <kbd>⇧⌘E</kbd></span>
@@ -2537,8 +2540,11 @@
     background: #171a1f;
   }
 
+  /* The keyboard's highlight frames the card from outside, clear of its bar. */
   .notice.highlighted {
-    box-shadow: inset 0 0 0 1px #5a5a5a;
+    outline: 1px solid #5a5a5a;
+    outline-offset: 2px;
+    border-radius: 2px 5px 5px 2px;
   }
 
   /* Pointing lights the whole card, its × too, not only the part pointed at. */
