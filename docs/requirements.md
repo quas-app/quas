@@ -1270,7 +1270,7 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 | F33-3 | Modifiers are written in macOS's order: `⌃⌥⇧⌘` (`⇧⌘A`, `⌥⌘[`). |
 | F33-4 | Where earlier criteria quote a hint the other way, such as `⌘T new tab` in F19-1, the hint reads this way; the keys and what they do are unchanged. |
 | F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
-| F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons show their label and key in the button's own color. |
+| F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons that show their key, the header's, New workspace and the new tab button, show it as bright as hints do, after their label in the button's own color; a dialog's colored primary button keeps its key in its own color. (Buttons showed their key in their own color until this.) |
 | F33-7 | `esc` is shown nowhere: closing a menu or dialog, cancelling, and leaving the sidebar's focus with it is what every Mac app does, so the hints and the Cancel button leave it out, and the close button's tooltip reads `Close`. A hint would show it only where `esc` were the one way to do something; none is. `esc` still does all it did. |
 
 ### Verification

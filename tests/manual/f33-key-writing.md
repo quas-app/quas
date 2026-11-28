@@ -16,6 +16,12 @@ Run the sandbox (`scripts/sandbox.sh`) and select `retry`. Open a terminal tab w
 
 Expected: each hint reads what it does, then its key, starting with a capital: `Width ⌘[ ⌘] ⌘\`, `Hide ⌘B`, `Move ⌘↑ ⌘↓`, `Add repositories ⇧⌘A`, `New tab ⌘T`, `Move ↑↓ Open ↵`, `Next ⌃Tab Back ⌃⇧Tab`, `Move ↑↓ Open → Choose ↵ Up ⌫`, `Double-click to rename (⇧⌘R)`. No modifier is written `⌘⇧`.
 
+## F33-6 Keys in buttons
+
+1. Look at the header's buttons, New workspace and the new tab button `+ ⌘T`, beside a hint such as `Hide ⌘B`.
+
+Expected: each button's key is as bright as the hint's key, brighter than the button's label.
+
 ## F33-7 No `esc`
 
 1. Press `⌘T` and read the menu's last line; press `esc`.
