@@ -24,6 +24,9 @@ pub const MAX_UNACKED_BYTES: usize = 256 * 1024;
 struct FlowState {
     unacked: usize,
     closed: bool,
+    /// Reading goes on without waiting for acknowledgements, as while no
+    /// app shows the output and quasd only keeps it (F43, ADR 0016).
+    unpaced: bool,
 }
 
 /// Backpressure between the reader thread and the consumer of its output.
@@ -39,7 +42,7 @@ impl Flow {
     fn delivered(&self, bytes: usize) -> bool {
         let mut state = self.state.lock().unwrap();
         state.unacked += bytes;
-        while state.unacked >= MAX_UNACKED_BYTES && !state.closed {
+        while state.unacked >= MAX_UNACKED_BYTES && !state.closed && !state.unpaced {
             state = self.changed.wait(state).unwrap();
         }
         !state.closed
@@ -53,6 +56,14 @@ impl Flow {
 
     fn close(&self) {
         self.state.lock().unwrap().closed = true;
+        self.changed.notify_all();
+    }
+
+    fn pace(&self, paced: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.unpaced = !paced;
+        // What was read meanwhile went to no consumer, which owes nothing for it.
+        state.unacked = 0;
         self.changed.notify_all();
     }
 }
@@ -176,6 +187,15 @@ impl PtySession {
     /// Reports that the consumer has handled `bytes` of delivered output.
     pub fn acknowledge(&self, bytes: usize) {
         self.flow.acknowledge(bytes);
+    }
+
+    /// Whether reading waits for the consumer's acknowledgements, as it does
+    /// from the start. Unpaced, the program never stops for want of one, as
+    /// while no app shows its output (F43). Pacing again starts counting anew.
+    // quasd, which comes next, is the first to unpace (F43).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn pace(&self, paced: bool) {
+        self.flow.pace(paced);
     }
 }
 
@@ -476,6 +496,18 @@ mod tests {
 
         session.acknowledge(first);
         assert!(bytes_within(&receiver, Duration::from_millis(500)) > 0);
+    }
+
+    #[test]
+    fn unpaced_output_goes_on_without_acknowledgements() {
+        let (session, receiver) = spawn("/usr/bin/yes", &[]);
+        assert!(bytes_within(&receiver, Duration::from_millis(500)) < MAX_UNACKED_BYTES + READ_BUFFER_SIZE);
+        session.pace(false);
+        assert!(bytes_within(&receiver, Duration::from_millis(500)) > 2 * MAX_UNACKED_BYTES, "paused while unpaced");
+
+        session.pace(true);
+        bytes_within(&receiver, Duration::from_millis(500));
+        assert_eq!(bytes_within(&receiver, Duration::from_millis(300)), 0, "read on without acknowledgements");
     }
 
     #[test]
