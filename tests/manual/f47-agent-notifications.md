@@ -42,7 +42,7 @@ Expected:
 4. With the sidebar focused, highlight a read notification and press `⌫`; point at another and click its `×`.
 5. Right-click `quas` and choose Clear Notifications.
 
-Expected: step 2 selects `login` and its `Claude Code` and makes the notification read, and so does step 3. In step 3 `↑` `↓` move through the workspaces and their notifications in the order shown. Step 4 removes both. After step 5 `quas` lists none, and its menu no longer offers Clear Notifications.
+Expected: step 2 selects `login` and its `Claude Code` and makes the notification read, and so does step 3. In step 3 `↑` `↓` move through the workspaces and their notifications in the order shown, and the hint under the list adds `Remove ⌫` while a notification is highlighted. Step 4 removes both. After step 5 `quas` lists none, and its menu no longer offers Clear Notifications.
 
 ## F47-6 Closing, removing and restarting
 
