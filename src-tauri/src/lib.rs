@@ -8,6 +8,7 @@ mod kept;
 mod menu;
 mod process;
 mod pty;
+mod quasd;
 mod refresh_rate;
 mod zsh;
 
@@ -23,8 +24,6 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use agent::HookSocket;
-use pty::PtySession;
 use quas_core::agents::{self, Agent};
 use quas_core::hooks;
 use quas_core::repos;
@@ -34,7 +33,63 @@ use quas_core::{ErrorKind, Workspace, Workspaces};
 #[derive(Default)]
 struct Terminals {
     next_id: AtomicU32,
-    sessions: Mutex<HashMap<u32, PtySession>>,
+    sessions: Mutex<HashMap<u32, Terminal>>,
+    /// Ids of terminals the page let go of as it reloaded, by the tab's id:
+    /// the tab showing its program again gets its terminal id back (F43-3).
+    detached: Mutex<HashMap<String, u32>>,
+    /// The last hook reported for a tab no terminal here shows yet, as
+    /// quasd sends what agents reported meanwhile before tabs come back:
+    /// told the page once its terminal opens (F43-9).
+    pending_hooks: Mutex<HashMap<String, hooks::HookMessage>>,
+}
+
+impl Terminals {
+    /// Where a hook goes: to the terminal showing the tab it names, by its
+    /// id here, or kept for that tab until it opens (F43-9).
+    fn route_hook(&self, message: hooks::HookMessage) -> Option<(u32, hooks::HookMessage)> {
+        let id = self.sessions.lock().unwrap().iter().find_map(|(id, terminal)| (terminal.key == message.terminal).then_some(*id));
+        daemon::trace(|| format!("{}: hook {}, {}", message.terminal, message.event, id.map_or("kept for its tab".into(), |id| format!("to terminal {id}"))));
+        match id {
+            Some(id) => Some((id, message)),
+            None => {
+                self.pending_hooks.lock().unwrap().insert(message.terminal.clone(), message);
+                None
+            }
+        }
+    }
+
+    /// Lets go of terminal `id`, its program running on in quasd, keeping
+    /// its id for its tab (F43-3).
+    fn detach(&self, id: u32, terminal: Option<Terminal>) {
+        if let Some(Terminal { key, terminal }) = terminal {
+            terminal.detach();
+            self.detached.lock().unwrap().insert(key, id);
+        }
+    }
+}
+
+/// A tab's terminal, which quasd runs under the tab's id (F43-2, F20-9).
+struct Terminal {
+    key: String,
+    terminal: quasd::Terminal,
+}
+
+/// What terminal_open answers: the terminal's id, and whether the program
+/// was running already, shown again rather than started (F43-2).
+#[derive(Serialize)]
+struct Opened {
+    id: u32,
+    running: bool,
+    /// The agent's session as its hooks last reported it while no app
+    /// showed it, such as after /clear (F43-9).
+    session: Option<String>,
+}
+
+/// Sent on a terminal's channel before the output of a program shown
+/// again, so the page clears what it drew for it meanwhile (F43-5).
+#[derive(Serialize)]
+struct Running {
+    running: bool,
 }
 
 #[derive(Serialize)]
@@ -45,64 +100,85 @@ struct ExitMessage {
 
 /// Starts a tab's program in `cwd`, or in the home directory: the user's login
 /// shell, or the agent with id `agent`, resuming `session` when given (see
-/// [`tab_command`]).
+/// [`tab_command`]). With quasd, `key` is the program's: a program still
+/// running under it is shown again instead (F43).
 ///
-/// Output arrives on `channel` as raw bytes. When the program exits, a final
-/// JSON message `{ exitCode }` follows on the same channel, so it is ordered
-/// after all output.
+/// Output arrives on `channel` as raw bytes, after `{ running: true }` for a
+/// program shown again. When the program exits, a final JSON message
+/// `{ exitCode }` follows on the same channel, so it is ordered after all
+/// output.
 #[tauri::command]
 // Tauri passes each argument by name from the page, so they stay separate.
 #[allow(clippy::too_many_arguments)]
 fn terminal_open(
     app: AppHandle,
     terminals: State<Terminals>,
-    socket: State<HookSocket>,
+    quasd: State<quasd::Quasd>,
     cols: u16,
     rows: u16,
     cwd: Option<String>,
     agent: Option<String>,
     session: Option<String>,
+    key: String,
+    shown: Option<String>,
     channel: Channel<InvokeResponseBody>,
-) -> Result<u32, String> {
+) -> Result<Opened, String> {
     let agent = match agent {
         Some(id) => Some(agents::find(&id).ok_or_else(|| format!("unknown agent {id}"))?),
         None => None,
     };
-    let id = terminals.next_id.fetch_add(1, Ordering::Relaxed);
+    let reused = terminals.detached.lock().unwrap().remove(&key);
+    let id = reused.unwrap_or_else(|| terminals.next_id.fetch_add(1, Ordering::Relaxed));
 
-    let output = channel.clone();
     let zsh = app.state::<ZshIntegration>();
-    // Hold the map while spawning: a program that exits at once must not have
-    // `on_exit` remove it before it is inserted, or it would stay for good.
-    let mut sessions = terminals.sessions.lock().unwrap();
-    let session = PtySession::spawn(
-        tab_command(agent, session.as_deref(), cwd, id, &socket.0, zsh.0.as_deref()),
-        pty::size(cols, rows),
-        move |bytes| {
-            let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
-        },
-        move |exit_code| {
-            app.state::<Terminals>().sessions.lock().unwrap().remove(&id);
-            // Programs ended by quitting did not exit on their own: telling the
-            // page would close their tabs, and drop them from what is kept
-            // for the next start (F20, F26).
-            if app.state::<Quit>().confirmed.load(Ordering::SeqCst) {
-                return;
-            }
-            if let Ok(json) = serde_json::to_string(&ExitMessage { exit_code }) {
-                let _ = channel.send(InvokeResponseBody::Json(json));
-            }
-        },
-    )?;
+    // Its hooks report through quasd, naming the tab, which outlives this
+    // app's terminal ids (F43-9).
+    let command = tab_command(agent, session.as_deref(), cwd, &key, &quasd.hooks_path(), zsh.0.as_deref());
+    let notice = channel.clone();
+    let output = channel.clone();
+    let on_data = move |bytes: &[u8]| {
+        let _ = output.send(InvokeResponseBody::Raw(bytes.to_vec()));
+    };
+    let ended = app.clone();
+    let on_exit = move |exit_code| {
+        ended.state::<Terminals>().sessions.lock().unwrap().remove(&id);
+        // Programs ended by quitting did not exit on their own: telling the
+        // page would close their tabs, and drop them from what is kept
+        // for the next start (F20, F26).
+        if ended.state::<Quit>().confirmed.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Ok(json) = serde_json::to_string(&ExitMessage { exit_code }) {
+            let _ = channel.send(InvokeResponseBody::Json(json));
+        }
+    };
 
-    sessions.insert(id, session);
-    Ok(id)
+    let (terminal, running) = quasd.open(&key, &command, cols, rows, shown)?;
+    if running && let Ok(json) = serde_json::to_string(&Running { running }) {
+        let _ = notice.send(InvokeResponseBody::Json(json));
+    }
+    // Listed before it listens: a program that ends at once must find it
+    // to remove.
+    let mut sessions = terminals.sessions.lock().unwrap();
+    terminal.listen(on_data, on_exit)?;
+    let session = terminals
+        .pending_hooks
+        .lock()
+        .unwrap()
+        .remove(&key)
+        .and_then(|message| message.session);
+    sessions.insert(id, Terminal { key, terminal });
+    Ok(Opened {
+        id,
+        running,
+        session,
+    })
 }
 
 #[tauri::command]
 fn terminal_write(terminals: State<Terminals>, id: u32, data: String) -> Result<(), String> {
     match terminals.sessions.lock().unwrap().get_mut(&id) {
-        Some(session) => session.write(data.as_bytes()),
+        Some(Terminal { terminal, .. }) => terminal.write(data.as_bytes()),
         None => Err(format!("no terminal {id}")),
     }
 }
@@ -110,7 +186,7 @@ fn terminal_write(terminals: State<Terminals>, id: u32, data: String) -> Result<
 #[tauri::command]
 fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
     match terminals.sessions.lock().unwrap().get(&id) {
-        Some(session) => session.resize(pty::size(cols, rows)),
+        Some(Terminal { terminal, .. }) => terminal.resize(cols, rows),
         None => Err(format!("no terminal {id}")),
     }
 }
@@ -118,7 +194,18 @@ fn terminal_resize(terminals: State<Terminals>, id: u32, cols: u16, rows: u16) -
 /// Ends the terminal's program. Unknown ids are ignored.
 #[tauri::command]
 fn terminal_close(terminals: State<Terminals>, id: u32) {
-    terminals.sessions.lock().unwrap().remove(&id);
+    let terminal = terminals.sessions.lock().unwrap().remove(&id);
+    if let Some(Terminal { terminal, .. }) = terminal {
+        terminal.close();
+    }
+}
+
+/// Lets go of a terminal as the page showing it goes (F43-3): quasd's
+/// program runs on for the tab to show again, the app's own ends.
+#[tauri::command]
+fn terminal_detach(terminals: State<Terminals>, id: u32) {
+    let terminal = terminals.sessions.lock().unwrap().remove(&id);
+    terminals.detach(id, terminal);
 }
 
 /// Which of `paths` are checkouts that can run as Quas: of the repository a
@@ -248,7 +335,7 @@ fn quit_jobs(app: AppHandle, ids: Vec<u32>) -> Vec<(u32, String)> {
         .unwrap()
         .iter()
         .filter(|(id, _)| ids.contains(id))
-        .map(|(id, session)| (*id, session.foreground().job))
+        .map(|(id, Terminal { terminal, .. })| (*id, terminal.foreground().job))
         .collect();
     jobs.into_iter()
         .filter_map(|(id, job)| {
@@ -282,7 +369,7 @@ fn kept_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 #[tauri::command]
 async fn terminal_keep(app: AppHandle, id: u32, key: String, screen: String, typed: Option<String>) -> Result<(), String> {
     let foreground = match app.state::<Terminals>().sessions.lock().unwrap().get(&id) {
-        Some(session) => session.foreground(),
+        Some(Terminal { terminal, .. }) => terminal.foreground(),
         None => return Ok(()),
     };
     let dir = kept_dir(&app)?;
@@ -347,8 +434,8 @@ async fn terminal_prune(app: AppHandle, keys: Vec<String>) -> Result<(), String>
 /// Reports output bytes the terminal has rendered, letting more through.
 #[tauri::command]
 fn terminal_ack(terminals: State<Terminals>, id: u32, bytes: usize) {
-    if let Some(session) = terminals.sessions.lock().unwrap().get(&id) {
-        session.acknowledge(bytes);
+    if let Some(Terminal { terminal, .. }) = terminals.sessions.lock().unwrap().get(&id) {
+        terminal.acknowledge(bytes);
     }
 }
 
@@ -555,8 +642,8 @@ fn tab_command(
     agent: Option<&Agent>,
     session: Option<&str>,
     cwd: Option<String>,
-    terminal: u32,
-    socket: &std::path::Path,
+    tab: &str,
+    hooks_socket: &std::path::Path,
     zsh: Option<&std::path::Path>,
 ) -> CommandBuilder {
     let mut command = match agent {
@@ -584,9 +671,10 @@ fn tab_command(
     if let Some(dir) = cwd.map(Into::into).or_else(|| std::env::var_os("HOME")) {
         command.cwd(dir);
     }
-    // Agent hooks running in this terminal report here (agent.rs).
-    command.env(hooks::TERMINAL_ENV, terminal.to_string());
-    command.env(hooks::SOCKET_ENV, socket);
+    // Agent hooks running in this terminal report to quasd, naming the
+    // tab, which passes them on to the app (F43-9).
+    command.env(hooks::TERMINAL_ENV, tab);
+    command.env(hooks::SOCKET_ENV, hooks_socket);
     terminal_env(&mut command);
     if std::env::var_os("LANG").is_none() {
         // Apps launched from Finder have no locale; without one, shells and
@@ -633,8 +721,17 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let socket = agent::listen(app.handle().clone())?;
-            app.manage(HookSocket(socket));
+            // quasd for these workspaces, started when none runs (F43).
+            let root = Workspaces::from_env().map(|workspaces| workspaces.root().to_path_buf()).unwrap_or_default();
+            let hooks_app = app.handle().clone();
+            let on_hook = move |line: String| {
+                let Ok(message) = serde_json::from_str::<hooks::HookMessage>(&line) else { return };
+                if let Some((id, message)) = hooks_app.state::<Terminals>().route_hook(message) {
+                    agent::emit(&hooks_app, id, message);
+                }
+            };
+            app.manage(quasd::Quasd::connect(daemon::socket_path(&std::env::temp_dir(), &root), on_hook));
+
             // Written at every start, so they follow the app's version.
             let zsh = app.path().app_data_dir().ok().map(|dir| dir.join("shell").join("zsh"));
             app.manage(ZshIntegration(zsh.filter(|dir| zsh::write(dir).is_ok())));
@@ -647,11 +744,16 @@ pub fn run() {
             }
             Ok(())
         })
-        // A page that (re)loads starts its own terminals, so end the ones the
-        // previous page left behind instead of leaking their shells.
+        // A page that (re)loads shows its tabs anew: let go of its
+        // terminals, whose programs run on in quasd for the tabs to show
+        // again (F43-3).
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
-                webview.state::<Terminals>().sessions.lock().unwrap().clear();
+                let terminals = webview.state::<Terminals>();
+                let left: Vec<(u32, Terminal)> = terminals.sessions.lock().unwrap().drain().collect();
+                for (id, terminal) in left {
+                    terminals.detach(id, Some(terminal));
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -660,6 +762,7 @@ pub fn run() {
             terminal_resize,
             terminal_ack,
             terminal_close,
+            terminal_detach,
             terminal_keep,
             terminal_kept,
             terminal_forget,
@@ -697,7 +800,6 @@ pub fn run() {
                     api.prevent_exit();
                     request_quit(app);
                 }
-                tauri::RunEvent::Exit => agent::remove(&app.state::<HookSocket>().0),
                 _ => {}
             }
         });
@@ -706,6 +808,43 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hook(tab: &str) -> hooks::HookMessage {
+        hooks::HookMessage { terminal: tab.into(), event: "Stop".into(), session: Some(format!("session-{tab}")) }
+    }
+
+    fn showing(terminals: &Terminals, id: u32, tab: &str) -> std::os::unix::net::UnixStream {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        terminals.sessions.lock().unwrap().insert(id, Terminal { key: tab.into(), terminal: quasd::Terminal::on_stream(tab, ours) });
+        theirs
+    }
+
+    #[test]
+    fn a_hook_goes_to_the_terminal_showing_its_tab() {
+        let terminals = Terminals::default();
+        let _quasd = showing(&terminals, 7, "tab-a");
+        let (id, message) = terminals.route_hook(hook("tab-a")).expect("shown here");
+        assert_eq!((id, message.session.as_deref()), (7, Some("session-tab-a")));
+        assert!(terminals.pending_hooks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_hook_for_a_tab_not_shown_yet_waits_for_it() {
+        let terminals = Terminals::default();
+        let _quasd = showing(&terminals, 7, "tab-a");
+        assert!(terminals.route_hook(hook("tab-b")).is_none());
+        let pending = terminals.pending_hooks.lock().unwrap().remove("tab-b").expect("kept");
+        assert_eq!(pending.session.as_deref(), Some("session-tab-b"));
+    }
+
+    #[test]
+    fn a_terminal_let_go_of_keeps_its_id_for_its_tab() {
+        let terminals = Terminals::default();
+        let _quasd = showing(&terminals, 7, "tab-a");
+        let terminal = terminals.sessions.lock().unwrap().remove(&7);
+        terminals.detach(7, terminal);
+        assert_eq!(terminals.detached.lock().unwrap().get("tab-a"), Some(&7));
+    }
 
     #[test]
     fn a_tab_is_quas_s_terminal_not_the_one_quas_started_from() {

@@ -65,10 +65,8 @@ const KEPT_OUTPUT: usize = 2 * 1024 * 1024;
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 /// The socket of the quasd for the workspaces in `root`, in `dir`: one per
-/// protocol's version (F43-9) and per workspaces directory, so a sandbox's
+/// protocol's version (F43-10) and per workspaces directory, so a sandbox's
 /// Quas, with workspaces of its own, never ends the programs of another.
-// The app connects with it once it runs its terminals in quasd (F43).
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn socket_path(dir: &Path, root: &Path) -> PathBuf {
     // FNV-1a: the same in every build, unlike std's hasher.
     let hash = root.as_os_str().as_encoded_bytes().iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| {
@@ -77,7 +75,7 @@ pub fn socket_path(dir: &Path, root: &Path) -> PathBuf {
     dir.join(format!("quasd-{PROTOCOL}-{:08x}.sock", hash as u32))
 }
 
-/// The socket agent hooks report to, beside quasd's `socket` (F43-7).
+/// The socket agent hooks report to, beside quasd's `socket` (F43-9).
 pub fn hooks_path(socket: &Path) -> PathBuf {
     socket.with_extension("hooks")
 }
@@ -106,14 +104,9 @@ pub fn start_trace(socket: &Path) {
 pub fn trace(line: impl FnOnce() -> String) {
     if let Some(Some(file)) = TRACE.get() {
         let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let _ = writeln!(
-            file.lock().unwrap(),
-            "{}.{:03} {} {}",
-            time.as_secs(),
-            time.subsec_millis(),
-            std::process::id(),
-            line()
-        );
+        // One write per line: the app and quasd append to the same log.
+        let line = format!("{}.{:03} {} {}\n", time.as_secs(), time.subsec_millis(), std::process::id(), line());
+        let _ = file.lock().unwrap().write_all(line.as_bytes());
     }
 }
 
@@ -122,7 +115,7 @@ pub fn trace(line: impl FnOnce() -> String) {
 pub struct Limits {
     /// With no program and no app, quasd ends after this long.
     pub idle: Duration,
-    /// After the app went away without quitting, programs end after this long (F43-5).
+    /// After the app went away without quitting, programs end after this long (F43-8).
     pub away: Duration,
     /// How often quasd looks at both.
     pub tick: Duration,
@@ -204,7 +197,7 @@ impl Program {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum AppMessage {
-    /// Quas quits: every program ends (F43-4).
+    /// Quas quits: every program ends (F43-6).
     Quit,
 }
 
@@ -215,7 +208,7 @@ pub enum Control {
     Resize { cols: u16, rows: u16 },
     /// The app has shown this many more bytes of output.
     Ack { bytes: usize },
-    /// The tab closes: its program ends (F43-6).
+    /// The tab closes: its program ends (F7-8).
     Close,
 }
 
@@ -538,7 +531,7 @@ impl Daemon {
     }
 
     /// Passes each line an agent hook writes on to the apps, keeping the
-    /// last of each program (F43-7).
+    /// last of each program (F43-9).
     fn relay_hooks(&self, stream: UnixStream) {
         use std::io::BufRead;
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
@@ -551,6 +544,7 @@ impl Daemon {
                 continue;
             };
             let mut presence = self.presence.lock().unwrap();
+            trace(|| format!("{key}: hook to {} app(s): {line}", presence.apps.len()));
             for (_, app) in &presence.apps {
                 let _ = write_json(&mut *app.lock().unwrap(), &Event::Hook { line: line.clone() });
             }
@@ -601,7 +595,7 @@ impl Daemon {
 
     /// Shows `terminal` on `stream` until the app lets go of it or another
     /// attaches. Attaching again sends the kept output first, then the size,
-    /// changed and back, so a full-screen program draws itself anew (F43-3).
+    /// changed and back, so a full-screen program draws itself anew (F43-5).
     fn serve_terminal(
         &self,
         key: &str,
@@ -692,7 +686,7 @@ impl Daemon {
         }
     }
 
-    /// Ends every program (F43-4, F43-5).
+    /// Ends every program (F43-6, F43-8).
     fn end_all(&self) {
         let terminals: Vec<Arc<Terminal>> = self.terminals.lock().unwrap().drain().map(|(_, terminal)| terminal).collect();
         for terminal in terminals {

@@ -164,6 +164,8 @@ impl PtySession {
 
     /// The program's working directory and the foreground job, when one
     /// runs in place of the program, such as a command a shell started.
+    /// The app reads them from the program's process instead (quasd.rs).
+    #[cfg(test)]
     pub fn foreground(&self) -> Foreground {
         let Some(pid) = self.pid.and_then(|pid| i32::try_from(pid).ok()) else {
             return Foreground::default();

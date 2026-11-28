@@ -998,7 +998,7 @@
     group?: Group,
     session?: string,
     fontSize?: number,
-    place?: { cwd?: string; name: string },
+    place?: { cwd?: string; name: string; terminal?: string },
   ): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
@@ -1009,6 +1009,9 @@
     // resume it before its hooks report one (F22-2), and a terminal tab's
     // screen is kept under it (F23).
     if (tab) tab.session = session ?? crypto.randomUUID();
+    // The tab's own id, which quasd runs its program under: kept from
+    // before, or its first session (F20-9, F43-2).
+    if (tab) tab.terminal = place?.terminal ?? tab.session;
     if (tab && fontSize !== undefined) tab.fontSize = fontSize;
     // A terminal tab coming back shows what it showed and offers what it ran.
     const kept =
@@ -1030,12 +1033,22 @@
     });
     const handle = mountTerminal(
       element,
-      { cwd: kept?.cwd ?? place?.cwd ?? entry.cwd, agent: agent?.id, session: tab?.session, kept: kept ?? undefined, fontSize },
       {
-        onStart: (shell) => {
+        cwd: kept?.cwd ?? place?.cwd ?? entry.cwd,
+        agent: agent?.id,
+        session: tab?.session,
+        key: tab?.terminal ?? crypto.randomUUID(),
+        kept: kept ?? undefined,
+        fontSize,
+      },
+      {
+        onStart: (shell, session) => {
           shells.set(shell, id);
           const pane = panes.get(id);
           if (pane) pane.shell = shell;
+          // Its agent moved on to another session while no page showed it (F43-9).
+          const shown = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);
+          if (session && shown?.agent) shown.session = session;
         },
         onExit: () => {
           if (!quitting) closeTab(id);
@@ -1217,7 +1230,9 @@
       for (const tab of kept.tabs) {
         const agent = agents.find((candidate) => candidate.id === tab.agent);
         // Its kept name (F20-8); its directory comes back with its screen (F24).
-        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize, { name: tab.name });
+        // Tabs kept before keys were kept used their session as one (F43).
+        const terminal = tab.terminal ?? tab.session;
+        const id = await openTab(entry, agent, tab.group, tab.session, tab.fontSize, { name: tab.name, terminal });
         ids.push(id);
         // An agent no longer listed runs a terminal, but stays kept as it was.
         const opened = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id);
@@ -1596,7 +1611,9 @@
       stopMenu.then((stop) => stop());
       stopQuit.then((stop) => stop());
       stopDrops.then((stop) => stop());
-      for (const pane of panes.values()) pane.handle.dispose();
+      // The page goes, as when Svelte replaces it while Quas is developed:
+      // programs run on for the next one (F43-3).
+      for (const pane of panes.values()) pane.handle.release();
     };
   });
 </script>

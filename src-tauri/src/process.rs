@@ -75,6 +75,24 @@ pub fn offered_command(pid: i32) -> Option<String> {
     shell::offered_command(&argv(pid)?, shebang)
 }
 
+/// The foreground process group of the terminal process `pid` runs on,
+/// as a terminal's own master would tell it (F26, F43).
+#[cfg(target_os = "macos")]
+pub fn terminal_group(pid: i32) -> Option<i32> {
+    // SAFETY: proc_pidinfo writes at most `size` bytes into `info`, which is plain data.
+    unsafe {
+        let mut info: libc::proc_bsdinfo = std::mem::zeroed();
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        let read = libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size);
+        (read == size).then_some(info.e_tpgid as i32).filter(|&group| group > 0)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn terminal_group(_pid: i32) -> Option<i32> {
+    None
+}
+
 /// The processes whose controlling terminal is `tty`, such as `/dev/ttys003`:
 /// whatever runs on a terminal, the jobs a shell left behind included (F7-8).
 #[cfg(target_os = "macos")]

@@ -10,6 +10,8 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 type ExitMessage = { exitCode: number | null };
+/** Comes before the output of a program shown again, still running (F43). */
+type RunningMessage = { running: true };
 
 // Rendered output is acknowledged in batches, well below the backend's limit
 // of unacknowledged bytes (MAX_UNACKED_BYTES in src-tauri/src/pty.rs).
@@ -87,11 +89,17 @@ export type TerminalHandle = {
   setFontSize(size: number): void;
   /** Ends the shell and removes the terminal. */
   dispose(): void;
+  /**
+   * Lets go of the terminal as the page goes, its program running on for
+   * the next page to show again where quasd runs it (F43-3).
+   */
+  release(): void;
 };
 
 export type TerminalEvents = {
   /** The backend's id for the terminal, once its program runs. */
-  onStart?: (id: number) => void;
+  /** With the agent's session as reported while no page showed it (F43-9). */
+  onStart?: (id: number, session?: string) => void;
   /** The program exited; the owner closes the terminal. */
   onExit?: (exitCode: number | null) => void;
   /** The program wrote output, changing what the terminal shows. */
@@ -123,6 +131,8 @@ export type TerminalStart = {
   agent?: string;
   /** The agent's session to resume, if any (F20). */
   session?: string;
+  /** The tab's id, which quasd runs the program under: shown again while it runs (F20-9, F43-2). */
+  key: string;
   /** What to show above the program and the command to offer it (F23, F24). */
   kept?: KeptTerminal;
   /** Font size in points; 13 when undefined (F31). */
@@ -167,12 +177,17 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // Fall back to the default DOM renderer.
   }
   fit.fit();
+  /** What is drawn above the program, which quasd keeps ahead of its output (F43-5). */
+  let shown: string | undefined;
   if (start.kept) {
     // Without the prompt the new shell draws again, or a full-screen
     // program's screen (F23-2).
     const screen = shownAgain(start.kept.screen, Boolean(start.kept.command));
     // The new shell starts on a line of its own.
-    if (screen) term.write(`${screen}\r\n`);
+    if (screen) {
+      shown = `${screen}\r\n`;
+      term.write(shown);
+    }
   }
   term.focus();
   forwardImeInput(term, container);
@@ -214,9 +229,15 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   async function launch() {
     let rendered = 0;
-    const channel = new Channel<ArrayBuffer | ExitMessage>();
+    const channel = new Channel<ArrayBuffer | ExitMessage | RunningMessage>();
     channel.onmessage = (message) => {
       if (disposed) return;
+      if (!(message instanceof ArrayBuffer) && "running" in message) {
+        // Its recent output follows and draws it again, so what was drawn
+        // for it meanwhile, such as its kept screen, goes (F43-5).
+        term.reset();
+        return;
+      }
       if (message instanceof ArrayBuffer) {
         lastOutput = performance.now();
         events.onOutput?.();
@@ -238,14 +259,17 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       }
     };
     const { cols, rows } = term;
-    id = await invoke<number>("terminal_open", {
+    const opened = await invoke<{ id: number; running: boolean; session: string | null }>("terminal_open", {
       cols,
       rows,
       cwd: start.cwd,
       agent: start.agent,
       session: start.session,
+      key: start.key,
+      shown,
       channel,
     });
+    id = opened.id;
     // Disposed of while opening: no one else will close it.
     if (disposed) {
       invoke("terminal_close", { id });
@@ -260,10 +284,10 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // zsh then wraps the spaces after its end-of-line mark, an extra line
     // after every prompt.
     if (term.cols !== cols || term.rows !== rows) invoke("terminal_resize", { id, cols: term.cols, rows: term.rows });
-    events.onStart?.(id);
+    events.onStart?.(id, opened.session ?? undefined);
     // The command it ran before is typed, not run, once the shell has drawn
-    // its prompt and gone quiet (F24-3).
-    const command = start.kept?.command;
+    // its prompt and gone quiet (F24-3); a program shown again runs it still.
+    const command = opened.running ? undefined : start.kept?.command;
     if (command) {
       const started = performance.now();
       const timer = setInterval(() => {
@@ -319,7 +343,12 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   const observer = new ResizeObserver(fitAndDraw);
   observer.observe(container);
 
-  launch();
+  // Without quasd no program runs; the tab says why, and closing it and
+  // opening another tries again (F43-1).
+  launch().catch((cause) => {
+    ended = true;
+    term.write(`\r\n\x1b[31mQuas could not run this tab's program: ${String(cause)}\x1b[0m\r\n`);
+  });
 
   return {
     focus: () => term.focus(),
@@ -342,6 +371,13 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       observer.disconnect();
       clearTimeout(sizeTimer);
 
+      term.dispose();
+    },
+    release: () => {
+      disposed = true;
+      if (id !== null) invoke("terminal_detach", { id });
+      observer.disconnect();
+      clearTimeout(sizeTimer);
       term.dispose();
     },
   };

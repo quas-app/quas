@@ -26,6 +26,12 @@ export type Tab = {
    * tab the key its screen is kept under (F23).
    */
   session?: string;
+  /**
+   * The tab's own id, chosen when it opened and never changed, unlike an
+   * agent's session after /clear; quasd runs its program under it, so the
+   * tab finds its program again after a reload or restart (F20-9, F43-2).
+   */
+  terminal?: string;
   /** Its terminal's font size in points, when not the default (F31). */
   fontSize?: number;
 };
@@ -213,7 +219,7 @@ export function renameTab(state: Tabs, id: number, name: string): boolean {
 }
 
 /** One tab as kept across restarts (F20): its name, what it runs and how it was arranged. */
-export type KeptTab = { name: string; group: Group; agent?: string; session?: string; fontSize?: number };
+export type KeptTab = { name: string; group: Group; agent?: string; session?: string; terminal?: string; fontSize?: number };
 
 /** A workspace's tabs as kept across restarts, the active and shown ones by position. */
 export type KeptTabs = { tabs: KeptTab[]; active: number | null; shown: [number | null, number | null] };
@@ -230,6 +236,7 @@ export function keepTabs(state: Tabs): KeptTabs {
       const kept: KeptTab = { name: tab.name, group: tab.group };
       if (tab.agent !== undefined) kept.agent = tab.agent;
       if (tab.session !== undefined) kept.session = tab.session;
+      if (tab.terminal !== undefined) kept.terminal = tab.terminal;
       if (tab.fontSize !== undefined) kept.fontSize = tab.fontSize;
       return kept;
     }),
@@ -254,7 +261,7 @@ export function readKeptTabs(value: unknown): KeptTabs | null {
     const name = text(item?.name) ?? text(item?.base);
     if (!name) return null;
     const tab: KeptTab = { name, group: item.group === 1 ? 1 : 0 };
-    for (const key of ["agent", "session"] as const) {
+    for (const key of ["agent", "session", "terminal"] as const) {
       const field = text(item[key]);
       if (field) tab[key] = field;
     }

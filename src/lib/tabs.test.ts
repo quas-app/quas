@@ -331,6 +331,15 @@ describe("keeping tabs across restarts (F20)", () => {
     expect(readKeptTabs({ tabs: [{ base: "Terminal", group: 0, fontSize: 99 }] })?.tabs[0].fontSize).toBeUndefined();
   });
 
+  it("keeps a tab's terminal key apart from its agent's session (F43)", () => {
+    const state = arranged();
+    state.tabs[0].terminal = "k1";
+    state.tabs[0].session = "s2";
+    const kept = readKeptTabs(JSON.parse(JSON.stringify(keepTabs(state))))!;
+    expect(kept.tabs[0]).toMatchObject({ session: "s2", terminal: "k1" });
+    expect(kept.tabs[1].terminal).toBeUndefined();
+  });
+
   it("survives storage: JSON round trips, and rejects what it cannot use", () => {
     const kept = keepTabs(arranged());
     expect(readKeptTabs(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
