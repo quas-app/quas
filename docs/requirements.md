@@ -1801,3 +1801,25 @@ Turning items into tasks with deadlines and keeping work context (see the [backl
 ### Verification
 
 `src/lib/aide.test.ts` checks the feed, kept reports and the cost summary, and `cargo test` reading a run's answer and cost, the back-off and the links opened. [tests/manual/f50-aide.md](../tests/manual/f50-aide.md) has the steps.
+
+## F51. Claude's usage
+
+### Goal
+
+How much of Claude's usage limits is left decides how much work can be handed to agents, but it showed only in Claude Code's `/usage`, one tab at a time. Claude Code gives its status line the limits, so the status line Quas passes its agent tabs hands them on, and the sidebar shows them.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F51-1 | An agent tab Quas starts takes a status line with its settings (F22), `quas-app status-line`, which passes the `rate_limits` Claude Code gives it to the app as the tab's hooks reach it (F43-9), under no hook's name, for no tab. Without them, or outside a Quas terminal, it sends nothing. |
+| F51-2 | It then runs the status line command in the user's settings, if one is set, with the same input, and prints what it prints, so that status line still shows. A status line set in a project's settings is not run. |
+| F51-3 | At the bottom of the sidebar, under New workspace, it shows the five-hour and the weekly limit's use, each with how long until it resets: `5h 42% · 2h 13m  7d 18% · 4d 6h`. A use from 70% is amber, from 90% red. Pointing at it tells each limit's reset and when it was last told. The latest is kept across restarts; before any agent tells it, nothing shows. |
+
+### Out of scope
+
+Asking Claude for the usage when no agent runs, and per-model limits.
+
+### Verification
+
+`src/lib/usage.test.ts` checks reading and showing the limits, and `cargo test` the status line's settings and passing them on.
