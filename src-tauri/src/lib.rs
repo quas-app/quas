@@ -1,4 +1,5 @@
 mod agent;
+mod aide;
 mod daemon;
 #[cfg(debug_assertions)]
 mod dev;
@@ -273,6 +274,21 @@ async fn open_in_finder(path: String) -> Result<(), String> {
     std::process::Command::new("open").arg(&path).status().map_err(|error| error.to_string()).and_then(|status| {
         if status.success() { Ok(()) } else { Err(format!("could not open {path}")) }
     })
+}
+
+/// Opens a link from what an agent or Aide wrote in the default browser, or
+/// mail app; only web and mail links, never a file or an app's scheme.
+#[tauri::command]
+async fn open_link(url: String) -> Result<(), String> {
+    if !is_web_link(&url) {
+        return Err(format!("not a web link: {url}"));
+    }
+    std::process::Command::new("open").arg(&url).status().map_err(|error| error.to_string()).map(|_| ())
+}
+
+fn is_web_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["https://", "http://", "mailto:"].iter().any(|scheme| lower.starts_with(scheme))
 }
 
 /// Puts `text` on the clipboard, for menu items the page runs outside a
@@ -835,6 +851,7 @@ pub fn run() {
         .manage(Terminals::default())
         .menu(menu::build)
         .manage(Quit::default())
+        .manage(aide::Aide::default())
         .manage(Browsing::default())
         .on_menu_event(|app, event| {
             if event.id().0 == menu::QUIT {
@@ -859,6 +876,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Aide reads Slack every ten minutes (experimental).
+            aide::start(app.handle());
             // quasd for these workspaces, started when none runs (F43).
             let root = Workspaces::from_env().map(|workspaces| workspaces.root().to_path_buf()).unwrap_or_default();
             let hooks_app = app.handle().clone();
@@ -900,6 +919,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             notice::notice_show,
+            aide::aide_collect,
+            aide::aide_read,
             terminal_open,
             terminal_write,
             terminal_resize,
@@ -912,6 +933,7 @@ pub fn run() {
             terminal_prune,
             quit_jobs,
             open_in_finder,
+            open_link,
             drop_paths,
             dev_checkouts,
             dev_run_as_quas,
@@ -958,6 +980,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn opens_only_web_and_mail_links() {
+        assert!(super::is_web_link("https://example.slack.com/archives/C1/p2"));
+        assert!(super::is_web_link("HTTP://example.com"));
+        assert!(super::is_web_link("mailto:someone@example.com"));
+        assert!(!super::is_web_link("file:///etc/passwd"));
+        assert!(!super::is_web_link("/Applications/Calculator.app"));
+        assert!(!super::is_web_link("slack://open"));
+    }
+
     use super::*;
 
     fn hook(tab: &str) -> hooks::HookMessage {

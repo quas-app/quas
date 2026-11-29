@@ -20,6 +20,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
+  import { addAgentItem, feed, readAgentItems, tokens, usage, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -171,7 +172,7 @@
   // The tab being looked at, the active one while the window has the focus,
   // reads its notifications; shown in the other group is not enough (F47-2, F47-4).
   $effect(() => {
-    if (!windowFocused || !currentTabs) return;
+    if (!windowFocused || !currentTabs || aideShown) return;
     const tab = currentTabs.tabs.find((candidate) => candidate.id === currentTabs?.active);
     if (tab?.terminal) notices = markRead(notices, tab.terminal);
   });
@@ -183,6 +184,9 @@
       ...inWorkspace(notices, entry.cwd).map((notice) => ({ entry, notice })),
     ]),
   );
+
+  /** The sidebar row of Aide, above the workspaces' rows. */
+  const AIDE_ROW = -1;
 
   /** The sidebar row of a workspace's entry. */
   function entryRow(key: string): number {
@@ -205,6 +209,7 @@
 
   /** Goes to a notification's workspace and tab, reading it (F47-5). */
   async function openNotice(entry: Entry, notice: Notice) {
+    leaveAide();
     if (entry.key !== selected) await select(entry);
     else sidebarFocus = null;
     const tab = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.terminal === notice.terminal);
@@ -280,6 +285,143 @@
     return null;
   }
 
+  // Aide (experimental): what may need the user, gathered in a view of its
+  // own: agents' reports at once, other sources gathered every so often, with
+  // what each gathering cost.
+  const AIDE_AGENT_KEY = "quas.aideAgentItems";
+  const AIDE_SEEN_KEY = "quas.aideSeen";
+  let aideShown = $state(false);
+  let agentItems = $state<AgentItem[]>(readKeptAgentItems());
+  let slackFound = $state<SlackFound[]>([]);
+  let aideRuns = $state<Run[]>([]);
+  let aideCollecting = $state(false);
+  /** When the sources are gathered next, in Unix seconds. */
+  let aideNext = $state(0);
+  /** The item highlighted in the view, moved with ↑ ↓. */
+  let aideFocus = $state(0);
+  /** When the view was last left, in milliseconds: what came after is new. */
+  let aideSeen = $state(readAideSeen());
+  const aideFeed = $derived(feed(agentItems, slackFound));
+  const aideNew = $derived(aideFeed.filter((item) => item.at > aideSeen).length);
+  const lastRun = $derived(aideRuns.at(-1));
+  /** Today's runs, from local midnight. */
+  const aideUsage = $derived(usage(aideRuns, Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000)));
+
+  function readKeptAgentItems(): AgentItem[] {
+    try {
+      return readAgentItems(JSON.parse(localStorage.getItem(AIDE_AGENT_KEY) ?? "null"));
+    } catch {
+      return [];
+    }
+  }
+
+  function readAideSeen(): number {
+    try {
+      return Number(localStorage.getItem(AIDE_SEEN_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  $effect(() => {
+    const kept = JSON.stringify(agentItems);
+    try {
+      localStorage.setItem(AIDE_AGENT_KEY, kept);
+    } catch {
+      // Still shown; it is only not kept.
+    }
+  });
+
+  async function readAide() {
+    const [found, runs, collecting, next] = await invoke<[SlackFound[], Run[], boolean, number]>("aide_read").catch(
+      () => [[], [], false, 0] as [SlackFound[], Run[], boolean, number],
+    );
+    slackFound = found;
+    aideRuns = runs;
+    aideCollecting = collecting;
+    aideNext = next;
+  }
+
+  /** Shows Aide in place of the workspace, or, shown, goes back to it. */
+  function toggleAide() {
+    if (aideShown) {
+      leaveAide();
+      show();
+      return;
+    }
+    sidebarFocus = null;
+    aideShown = true;
+    aideFocus = 0;
+    readAide();
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Leaves the view; what it showed is no longer new. */
+  function leaveAide() {
+    if (!aideShown) return;
+    aideShown = false;
+    aideSeen = Date.now();
+    try {
+      localStorage.setItem(AIDE_SEEN_KEY, String(aideSeen));
+    } catch {
+      // Only not remembered.
+    }
+  }
+
+  /** Gathers from the sources now, as the user asked. */
+  function collectNow() {
+    if (aideCollecting) return;
+    aideCollecting = true;
+    invoke("aide_collect").catch(() => {});
+  }
+
+  /** The view's keys, wherever the focus is: ↑ ↓ move, ↵ opens, R gathers now, esc goes back. */
+  function onAideKey(event: KeyboardEvent): boolean {
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    const last = aideFeed.length - 1;
+    if (event.key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
+    else if (event.key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
+    else if (event.key === "Home") aideFocus = 0;
+    else if (event.key === "End") aideFocus = Math.max(last, 0);
+    else if (event.key === "Enter" && aideFeed[aideFocus]) openAideItem(aideFeed[aideFocus]);
+    else if (event.key.toLowerCase() === "r" && !event.shiftKey) collectNow();
+    else if (event.key === "Escape") toggleAide();
+    // Tab moves the focus nowhere in the view.
+    else if (event.key !== "Tab") return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+      tick().then(() => document.querySelector(".aide-item.highlighted")?.scrollIntoView({ block: "nearest" }));
+    }
+    return true;
+  }
+
+  /** Goes to what an item is about: an agent's tab, or a message's link in the browser. */
+  function openAideItem(item: FeedItem) {
+    if (item.source === "slack") {
+      if (item.link) invoke("open_link", { url: item.link }).catch(() => {});
+      return;
+    }
+    const entry = entries.find((candidate) => candidate.cwd === item.workspace);
+    if (!entry) return;
+    leaveAide();
+    const notice = notices.find((candidate) => candidate.terminal === item.terminal);
+    if (notice) openNotice(entry, notice);
+    else {
+      select(entry).then(() => {
+        const tab = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.terminal === item.terminal);
+        if (tab) activateTab(tab.id);
+      });
+    }
+  }
+
+  /** When an item came, as a clock time today or a date before. */
+  function aideTime(at: number): string {
+    const date = new Date(at);
+    const today = new Date(now).toDateString() === date.toDateString();
+    return today ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : date.toLocaleDateString([], { month: "numeric", day: "numeric" });
+  }
+
   /** Notifies for what the agent of the tab running under `key` reported, opened or not (F47-1, F49-1). */
   function onAgentActivity(key: string, event: string, detail?: string | null, text?: string | null) {
     const activity = hookActivity(event);
@@ -295,6 +437,7 @@
     if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
     notices = notify(notices, notice);
+    agentItems = addAgentItem(agentItems, { source: "agent", at: notice.at, workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, ...(detail ? { detail } : {}) });
     // While Quas is in the back, Notification Center shows it too (F47-8).
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
@@ -340,8 +483,10 @@
     event.stopPropagation();
     const last = sidebarRows.length - 1;
     const row = sidebarRows[Math.min(sidebarFocus, last)];
-    if (event.key === "ArrowUp") sidebarFocus = Math.min(Math.max(sidebarFocus - 1, 0), last);
+    // Aide, above the workspaces, is row AIDE_ROW.
+    if (event.key === "ArrowUp") sidebarFocus = Math.min(Math.max(sidebarFocus - 1, AIDE_ROW), last);
     else if (event.key === "ArrowDown") sidebarFocus = Math.min(sidebarFocus + 1, last);
+    else if (event.key === "Enter" && sidebarFocus === AIDE_ROW) toggleAide();
     else if (event.key === "Enter" && row?.notice) openNotice(row.entry, row.notice);
     else if (event.key === "Enter") select(row?.entry);
     else if (event.key === "Backspace" && row?.notice) dismissNotice(row.notice);
@@ -545,6 +690,8 @@
   /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's, the groups' and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
+    // Aide's view shows no tab to zoom, size or split, nor the sidebar.
+    if (aideShown && (id === "zoom-tab" || /^(text|split|sidebar|toggle-sidebar)/.test(id))) return;
     closeContextMenu();
     // Other shortcuts end the sidebar's focus first (F39-4), and the
     // keyboard goes back to the terminal.
@@ -1177,6 +1324,8 @@
   // that had none.
   async function focusActive() {
     sidebarFocus = null;
+    // Aide's view has no terminal to take the focus.
+    if (aideShown) return;
     await tick();
     const active = tabsByEntry[selected]?.active;
     // The rename input keeps the focus it took in the same update, and an
@@ -1680,6 +1829,7 @@
   }
 
   async function select(entry: Entry | undefined) {
+    leaveAide();
     sidebarFocus = null;
     selected = entry?.key ?? "";
     if (entry) {
@@ -1802,6 +1952,30 @@
     if (onContextMenuKey(event)) return;
     if (tabMenu) return onTabMenuKey(event);
     if (onSidebarKey(event)) return;
+    if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "Slash") {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleAide();
+      return;
+    }
+    if (aideShown) {
+      if (onAideKey(event)) return;
+      // The view has no tabs and is no workspace: their keys do nothing there.
+      const forTabs =
+        recentTabStep(event) !== 0 ||
+        tabShortcut(event) !== null ||
+        moveToGroupShortcut(event) !== null ||
+        moveTabStep(event) !== 0 ||
+        isAddRepositoriesShortcut(event) ||
+        isRemoveRepositoriesShortcut(event) ||
+        isRemoveWorkspaceShortcut(event) ||
+        isFocusSidebarShortcut(event);
+      if (forTabs) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
     const recentStep = recentTabStep(event);
     if (recentStep !== 0) {
       // Captured before the terminal sees it.
@@ -1946,6 +2120,9 @@
       if (notice && entry) openNotice(entry, notice);
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
+    readAide();
+    const stopAideCollecting = listen("aide-collecting", () => (aideCollecting = true));
+    const stopAideCollected = listen("aide-collected", () => readAide());
     const stopQuit = listen("quit-requested", () => onQuitRequested());
     const stopDrops = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "leave") outlineDropTarget(null);
@@ -1961,6 +2138,8 @@
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
       stopNoticeClicks.then((stop) => stop());
+      stopAideCollecting.then((stop) => stop());
+      stopAideCollected.then((stop) => stop());
       stopQuit.then((stop) => stop());
       stopDrops.then((stop) => stop());
       // The page goes, as when Svelte replaces it while Quas is developed:
@@ -1983,6 +2162,15 @@
           </span>
           <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">Hide <kbd>⌘B</kbd></button>
         </span>
+      </div>
+      <!-- Aide, experimental: what it gathered since last looked at. -->
+      <div class="aide-entry">
+        <button class:highlighted={sidebarFocus === AIDE_ROW} onclick={toggleAide}>
+          <span class="name titled">Aide <span class="experimental">Experimental</span></span>
+          {#if aideCollecting}<span class="working" role="img" aria-label="Gathering"></span>{/if}
+          {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
+          <kbd>⌘/</kbd>
+        </button>
       </div>
       <ul>
         {#each entries as entry, index (entry.key)}
@@ -2298,7 +2486,76 @@
     </div>
   {/if}
 
-  {#if popupRow?.notice}
+  {#if aideShown}
+    <!-- Aide over the workspace, dimmed behind, until it has enough to fill the window. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="aide-backdrop" onclick={toggleAide}></div>
+    <div class="aide-popup" role="dialog" aria-label="Aide">
+      <header class="aide-head">
+        <div class="summary"><h1 class="titled">Aide <span class="experimental">Experimental</span></h1></div>
+        <div class="aide-status">
+          {#if aideCollecting}
+            <span class="working" role="img" aria-label="Gathering"></span> Gathering…
+          {:else if lastRun}
+            Gathered {aideTime(lastRun.at * 1000)}{lastRun.error ? ` · failed: ${lastRun.error}` : ""}{aideNext
+              ? ` · next ${aideTime(aideNext * 1000)}`
+              : ""}
+          {/if}
+          <button class="aide-collect" onclick={collectNow} disabled={aideCollecting}>Gather now <kbd>R</kbd></button>
+        </div>
+      </header>
+      <section class="aide" aria-label="Aide">
+        <p class="aide-usage">
+          Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
+          {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
+        </p>
+        {#if aideFeed.length}
+          <ul class="aide-feed">
+            {#each aideFeed as item, index (`${item.source}:${item.at}:${index}`)}
+              <li>
+                <button
+                  class="aide-item"
+                  class:new={item.at > aideSeen}
+                  class:highlighted={index === Math.min(aideFocus, aideFeed.length - 1)}
+                  onclick={() => openAideItem(item)}
+                  onmouseenter={() => (aideFocus = index)}
+                >
+                  <span class="aide-source {item.source}">{item.source === "agent" ? "Agent" : "Slack"}</span>
+                  <span class="aide-where">
+                    {#if item.source === "agent"}
+                      {entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}
+                    {:else}
+                      {item.place} · {item.from}
+                    {/if}
+                  </span>
+                  <span class="aide-time">{aideTime(item.at)}</span>
+                  <span class="aide-summary">
+                    {#if item.source === "agent"}
+                      <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
+                      {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
+                    {:else}
+                      {item.summary}{#if item.why}<span class="aide-why"> — {item.why}</span>{/if}
+                    {/if}
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
+        {/if}
+      </section>
+      {#if !keyBarHidden}
+        <footer class="keybar" aria-label="Aide keys">
+          <span class="hint">Move <kbd>↑↓</kbd></span>
+          <span class="hint">Open <kbd>↵</kbd></span>
+          <span class="hint">Gather <kbd>R</kbd></span>
+          <span class="hint">Close <kbd>esc</kbd></span>
+        </footer>
+      {/if}
+    </div>
+  {/if}
+  {#if popupRow?.notice && !aideShown}
     {@const notice = popupRow.notice}
     <div
       class="notice-popup"
@@ -2422,6 +2679,7 @@
   main > .empty,
   .group > .empty,
   .switcher > *,
+  .aide > *,
   .tab-menu > *,
   .notice-popup > *,
   .context-menu > * {
@@ -2940,6 +3198,7 @@
 
   /* A button's key reads as a key, as bright as in hints (F33-6). */
   .tools button kbd,
+  .aide-collect kbd,
   .new kbd,
   .new-tab kbd {
     color: #b4b4b4;
@@ -3196,6 +3455,184 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  /* Aide at the top of the sidebar, experimental. */
+  .aide-entry {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #222222;
+  }
+
+  .experimental {
+    padding: 0 5px;
+    border: 1px solid #4a3f22;
+    border-radius: 4px;
+    color: #c99a2e;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    line-height: 15px;
+  }
+
+  /* A title with a badge: side by side, the badge centered on the title. */
+  .titled {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .aide-count {
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: #3b82f6;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .aide-backdrop {
+    position: fixed;
+    z-index: 6;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .aide-popup {
+    position: fixed;
+    z-index: 6;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(calc(760px * var(--ui-zoom, 1)), calc(100% - 32px));
+    max-height: min(calc(560px * var(--ui-zoom, 1)), calc(100% - 64px));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #4a4a4a;
+    border-radius: 9px;
+    background: #1a1a1a;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  }
+
+  .aide-head {
+    align-items: center;
+  }
+
+
+  .aide-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    font-size: 12px;
+    color: #8c8c8c;
+  }
+
+  /* As the header's tool buttons (F33-5). */
+  .aide-collect {
+    width: auto;
+    gap: 6px;
+    padding: 4px 8px;
+    color: #8c8c8c;
+    font-size: 12px;
+  }
+
+  /* The popup's ground is the sidebar's hover color: a step lighter. */
+  .aide-popup button:hover {
+    background: #242424;
+  }
+
+  .aide-collect:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* The feed: one card a line or two, newest first. */
+  .aide {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 20px;
+  }
+
+  .aide-usage {
+    margin: 0 0 10px;
+    font-size: 11px;
+    color: #6e6e6e;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .aide-feed {
+    max-width: 860px;
+  }
+
+  .aide-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "source where time" "source summary summary";
+    align-items: baseline;
+    column-gap: 10px;
+    row-gap: 2px;
+    color: #e6e6e6;
+  }
+
+  .aide-item.new {
+    background: #171a1f;
+  }
+
+  .aide-source {
+    grid-area: source;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .aide-source.agent {
+    color: #8ab4f8;
+    border: 1px solid #2a3a55;
+  }
+
+  .aide-source.slack {
+    color: #d29be8;
+    border: 1px solid #4a2f55;
+  }
+
+  .aide-where {
+    grid-area: where;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: #b4b4b4;
+  }
+
+  .aide-time {
+    grid-area: time;
+    font-size: 11px;
+    color: #6e6e6e;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .aide-summary {
+    grid-area: summary;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  .aide-why {
+    color: #8c8c8c;
+  }
+
+  .aide-empty {
+    color: #6e6e6e;
   }
 
   /* The recent tabs list (F21), in the middle of the window. */
