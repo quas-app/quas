@@ -375,12 +375,21 @@
     invoke("aide_collect").catch(() => {});
   }
 
-  /** The view's keys, wherever the focus is: ↑ ↓ move, ↵ opens, R gathers now, esc goes back. */
+  /** How many items a page of the feed holds, as shown. */
+  function aidePageSize(): number {
+    const feedBox = document.querySelector(".aide")?.getBoundingClientRect();
+    const item = document.querySelector(".aide-item")?.getBoundingClientRect();
+    return feedBox && item?.height ? Math.max(1, Math.floor(feedBox.height / item.height) - 1) : 5;
+  }
+
+  /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ a page, ↵ opens, R gathers now, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     const last = aideFeed.length - 1;
     if (event.key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
     else if (event.key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
+    else if (event.key === "PageUp") aideFocus = Math.max(Math.min(aideFocus, last) - aidePageSize(), 0);
+    else if (event.key === "PageDown") aideFocus = Math.min(aideFocus + aidePageSize(), Math.max(last, 0));
     else if (event.key === "Home") aideFocus = 0;
     else if (event.key === "End") aideFocus = Math.max(last, 0);
     else if (event.key === "Enter" && aideFeed[aideFocus]) openAideItem(aideFeed[aideFocus]);
@@ -390,7 +399,7 @@
     else if (event.key !== "Tab") return false;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+    if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
       tick().then(() => document.querySelector(".aide-item.highlighted")?.scrollIntoView({ block: "nearest" }));
     }
     return true;
@@ -2549,6 +2558,7 @@
       {#if !keyBarHidden}
         <footer class="keybar" aria-label="Aide keys">
           <span class="hint">Move <kbd>↑↓</kbd></span>
+          <span class="hint">Page <kbd>fn↑↓</kbd></span>
           <span class="hint">Open <kbd>↵</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
           <span class="hint">Close <kbd>esc</kbd></span>
