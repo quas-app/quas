@@ -12,6 +12,7 @@ mod process;
 mod pty;
 mod quasd;
 mod refresh_rate;
+mod usage;
 mod system_quit;
 mod zsh;
 
@@ -903,6 +904,8 @@ pub fn run() {
         .setup(|app| {
             // Aide reads Slack every ten minutes (experimental).
             aide::start(app.handle());
+            // Claude's usage limits, asked every few minutes (F51-5).
+            usage::start(app.handle());
             // quasd for these workspaces, started when none runs (F43).
             let root = Workspaces::from_env().map(|workspaces| workspaces.root().to_path_buf()).unwrap_or_default();
             let hooks_app = app.handle().clone();

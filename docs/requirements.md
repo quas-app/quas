@@ -1816,10 +1816,11 @@ How much of Claude's usage limits is left decides how much work can be handed to
 | F51-2 | It then runs the status line command in the user's settings, if one is set, with the same input, and prints what it prints, so that status line still shows. A status line set in a project's settings is not run. |
 | F51-3 | At the bottom of the sidebar, left-aligned, with no line of its own, each limit has a row: `5h` or `7d`, a meter filled to its use, its use, and the time left until it resets: `5h ▕██··│···▏ 42%  2h 13m`. A mark on the meter shows how much of the window has passed; a fill past it means the limit is reached before it resets at this pace. The bottom row's text is level with the key bar's (F19), both 9 pixels above the window's edge, clear of its rounded corner; the key bar is 32 pixels high. From 70% the fill and use are amber, from 90% red and bold. When no agent told it for 15 minutes, a row is dim, still with the time left, and the tooltip says when it was updated; a limit whose reset has passed shows `—` and an empty meter. A narrow sidebar drops the time left, by the sidebar's own width, so UI zoom (F32) counts. Pointing at it shows a tooltip (F33-9) with a block per limit, its use, when it resets and in how long, and whether it is within pace or ahead of it (`5-hour limit · 42% used` / `Resets 3:40 PM, in 2h 13m · within pace`), then when it was updated (`Updated 23m ago`, saying it waits for an agent once stale). The latest is kept across restarts; before any agent tells it, nothing shows. |
 | F51-4 | A limit at 90% or more, or at 70% while the sidebar is hidden, also shows at the end of the key bar, as `5h 93% · 41m` in its color; not when stale. No sound or system notification. |
+| F51-5 | Quas also asks Claude Code for the limits when it starts and every five minutes, as `/usage` gets them: a `claude -p` taking control requests answers `get_usage` without running a model, so asking costs nothing, keeps no session and starts no MCP server. The answer updates the sidebar as an agent's status line does (F51-1), so the limits stay fresh while agents are idle or were started before Quas passed its status line. |
 
 ### Out of scope
 
-Asking Claude for the usage when no agent runs, and per-model limits.
+Per-model limits.
 
 ### Verification
 
