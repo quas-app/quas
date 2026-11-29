@@ -18,6 +18,10 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Status for `claude` typed in terminal tabs** without `quas hook install`. Agent tabs get their hooks when Quas starts them ([F22](requirements.md#f22-agent-tabs-without-setup)); a `claude` the user starts by hand still needs them installed, from the app or the CLI.
 
+## Resources
+
+- **Let go of workspaces left unused.** A workspace's tabs stay in the page once opened, each with its terminal, scrollback and WebGL context (browsers allow only about sixteen of those), and keep drawing output nobody sees. When a workspace has not been looked at for a long time, such as some hours, let go of its terminals in the page while its programs run on in quasd, as a page reload does ([F43-3](requirements.md#f43-programs-that-outlive-a-restart)), and bring them back as at start when it is opened again ([F20](requirements.md#f20-keeping-tabs-across-restarts)). Reports of its agents still arrive by tab key, so notifications and the working ring do not depend on it. To decide: how long counts as unused, whether the time is a setting, whether a tab running a program in the foreground is let go of too, and whether long-idle agents or shells could also be ended in quasd, which would lose their state.
+
 ## Quality
 
 - **License checks** for Rust and JavaScript dependencies (`cargo-deny` and a JS license checker), so every dependency stays MIT-compatible.
