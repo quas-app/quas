@@ -141,26 +141,32 @@
   // the sidebar has it, else null. The highlight moves without selecting.
   let sidebarFocus = $state<number | null>(null);
 
-  // Agent notifications (F47), one per tab, kept across restarts.
+  // Agent notifications (F47), one history with Aide's (F50-4), kept across restarts.
   const NOTICES_KEY = "quas.notifications";
+  /** Where Aide kept agents' reports apart before it shared the notifications' history. */
+  const OLD_AIDE_REPORTS_KEY = "quas.aideAgentItems";
   let notices = $state<Notice[]>(readKeptNotices());
   // What "how long ago" is measured from, moved on every half minute.
   let now = $state(Date.now());
   let windowFocused = $state(document.hasFocus());
 
-  /** Where Aide kept agents' reports apart before it shared the notifications' history. */
-  const OLD_AIDE_REPORTS_KEY = "quas.aideAgentItems";
-
   function readKeptNotices(): Notice[] {
+    let kept: Notice[] = [];
     try {
-      const kept = readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
-      const old = localStorage.getItem(OLD_AIDE_REPORTS_KEY);
-      if (old === null) return kept;
-      // Once: Aide's own reports join the history, and their key goes.
-      localStorage.removeItem(OLD_AIDE_REPORTS_KEY);
-      return withOldReports(kept, JSON.parse(old));
+      kept = readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
     } catch {
       return [];
+    }
+    // Once: Aide's own reports join the history, and their key goes. A
+    // failure here leaves the history as it was, never empty.
+    try {
+      const old = localStorage.getItem(OLD_AIDE_REPORTS_KEY);
+      if (old === null) return kept;
+      const merged = withOldReports(kept, JSON.parse(old));
+      localStorage.removeItem(OLD_AIDE_REPORTS_KEY);
+      return merged;
+    } catch {
+      return kept;
     }
   }
 
