@@ -2859,12 +2859,36 @@
 {/if}
 
 <style>
+  /* The palette (design review, 2026-11-29): grounds from darkest, lines,
+     text from dimmest, then the accent and state colors. A literal color left
+     below belongs to one thing only, such as an agent's orange. */
+  :global(:root) {
+    --bg-0: #111111;
+    --bg-1: #181818;
+    --bg-2: #202020;
+    --bg-3: #282828;
+    --line: #262626;
+    --line-strong: #3a3a3a;
+    --fg-dim: #7a7a7a;
+    --fg-mid: #9a9a9a;
+    --fg: #b4b4b4;
+    --fg-strong: #e6e6e6;
+    --accent: #3b82f6;
+    --accent-strong: #2563eb;
+    --accent-soft: #8ab4f8;
+    --accent-bg: #1b1f26;
+    --danger: #f08a80;
+    --danger-bg: #241818;
+    --amber: #f0b429;
+    --success: #3fb950;
+  }
+
   :global(html),
   :global(body) {
     margin: 0;
     height: 100%;
-    background: #111111;
-    color: #e6e6e6;
+    background: var(--bg-0);
+    color: var(--fg-strong);
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     font-size: 13px;
     overflow: hidden;
@@ -2928,10 +2952,10 @@
     align-items: center;
     gap: 16px;
     padding: 0 20px;
-    border-top: 1px solid #222222;
+    border-top: 1px solid var(--line);
     font-size: 11px;
     line-height: 16px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     white-space: nowrap;
     /* What does not fit scrolls sideways, without a scroll bar, as the tab
        bars do (F19-2). */
@@ -2942,7 +2966,7 @@
 
   .keybar .zoomed-tab {
     flex-shrink: 0;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .keybar .hint {
@@ -2953,7 +2977,7 @@
   /* Keys are brighter than what they do, everywhere, so they read as keys
      (F33-6): kbd's own color, and the context menu's drawn keys. */
   .context-menu-key {
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   nav {
@@ -2962,7 +2986,7 @@
     flex-direction: column;
     gap: 16px;
     padding: 14px 8px;
-    border-right: 1px solid #222222;
+    border-right: 1px solid var(--line);
     box-sizing: border-box;
     overflow-y: auto;
   }
@@ -3001,7 +3025,7 @@
   .resizer:global(.dragging)::after,
   .split:hover::after,
   .split:global(.dragging)::after {
-    background: #8c8c8c;
+    background: var(--fg-mid);
   }
 
   /* Carrying a tab (F46). */
@@ -3023,7 +3047,7 @@
     top: 5px;
     bottom: 5px;
     width: 2px;
-    background: #8ab4f8;
+    background: var(--accent-soft);
   }
 
   .tab.drop-before::before {
@@ -3039,7 +3063,7 @@
     bottom: 0;
     z-index: 3;
     background: rgba(138, 180, 248, 0.12);
-    outline: 1px solid #8ab4f8;
+    outline: 1px solid var(--accent-soft);
     outline-offset: -1px;
     pointer-events: none;
   }
@@ -3074,7 +3098,7 @@
     font-size: 11px;
     font-weight: normal;
     line-height: 16px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     white-space: nowrap;
     cursor: default;
   }
@@ -3119,13 +3143,13 @@
   }
 
   button:hover {
-    background: var(--hover, #1a1a1a);
+    background: var(--hover, var(--bg-2));
   }
 
   /* A button the keyboard reached, as by Tab, shows it (the app's own
      highlights mark where its keys act; this marks the DOM focus). */
   button:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
@@ -3136,7 +3160,7 @@
   /* Where the user is: a ground clearly apart from the hover's, and the
      name bright and a little heavier. */
   button.selected {
-    background: #262626;
+    background: var(--bg-3);
     color: #ffffff;
     font-weight: 500;
   }
@@ -3144,8 +3168,8 @@
   /* The keyboard's place, in the focused tab's language (F7-10): a blue
      edge on a blue-tinted ground, clear on any of the dark grounds. */
   button.highlighted {
-    background: #1b1f26;
-    box-shadow: inset 0 0 0 1px #3b82f6;
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   /* Agent notifications (F47-3): a card each under their workspace, tinted
@@ -3162,7 +3186,7 @@
     align-items: flex-start;
     margin-left: 10px;
     border-radius: 5px;
-    background: #161616;
+    background: var(--bg-1);
   }
 
   /* Needing input is what most needs the user: a warmer tint than done's,
@@ -3176,13 +3200,13 @@
   }
 
   .notice.done:not(.read) {
-    background: #171a1f;
+    background: var(--accent-bg);
   }
 
   /* The keyboard's highlight frames the card on its edge, as an entry's. */
   .notice.highlighted {
-    background: #1b1f26;
-    box-shadow: inset 0 0 0 1px #3b82f6;
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   /* Pointing lights the whole card, its × too, not only the part pointed at. */
@@ -3191,7 +3215,7 @@
   }
 
   .notice:hover {
-    background: #1e1e1e;
+    background: var(--bg-2);
   }
 
   .notice.input:not(.read):hover {
@@ -3199,7 +3223,7 @@
   }
 
   .notice.done:not(.read):hover {
-    background: #1d2128;
+    background: var(--accent-bg);
   }
 
 
@@ -3212,7 +3236,7 @@
     padding: 5px 8px 6px 8px;
     border-radius: 0;
     font-size: 12px;
-    color: #8c8c8c;
+    color: var(--fg-mid);
   }
 
   .notice-line {
@@ -3231,12 +3255,12 @@
   }
 
   .notice:not(.read) .notice-tab {
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .notice-ago {
     flex-shrink: 0;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     font-size: 11px;
   }
 
@@ -3251,7 +3275,7 @@
     overflow: hidden;
     font-size: 11px;
     line-height: 1.35;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     white-space: normal;
     text-align: left;
     overflow-wrap: anywhere;
@@ -3259,20 +3283,20 @@
 
   .notice.read .notice-about,
   .notice.read .notice-tab {
-    color: #5e5e5e;
+    color: var(--fg-dim);
   }
 
   /* Pointed at or highlighted, read or not, its text brightens (F47-5). */
   .notice:hover .notice-tab,
   .notice.highlighted .notice-tab {
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .notice:hover .notice-about,
   .notice.highlighted .notice-about,
   .notice:hover .notice-ago,
   .notice.highlighted .notice-ago {
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   /* A highlighted notification whole, beside the sidebar (F47-12). */
@@ -3283,9 +3307,9 @@
     flex-direction: column;
     width: 440px;
     padding: 10px 12px;
-    border: 1px solid #2f2f2f;
+    border: 1px solid var(--line);
     border-radius: 7px;
-    background: #181818;
+    background: var(--bg-1);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
 
@@ -3294,7 +3318,7 @@
     align-items: baseline;
     gap: 6px;
     padding-bottom: 6px;
-    border-bottom: 1px solid #262626;
+    border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
 
@@ -3304,12 +3328,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .notice-popup-kind {
     flex-shrink: 0;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     font-size: 11px;
   }
 
@@ -3319,7 +3343,7 @@
     overflow: auto;
     font-size: 12px;
     line-height: 1.5;
-    color: #c8c8c8;
+    color: var(--fg);
     overflow-wrap: anywhere;
   }
 
@@ -3334,7 +3358,7 @@
   .notice-popup-text :global(:is(h1, h2, h3, h4)) {
     margin: 10px 0 6px;
     font-size: 13px;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .notice-popup-text :global(:is(ul, ol)) {
@@ -3344,14 +3368,14 @@
   .notice-popup-text :global(code) {
     padding: 1px 4px;
     border-radius: 3px;
-    background: #242424;
+    background: var(--bg-2);
     font: 11px Menlo, monospace;
   }
 
   .notice-popup-text :global(pre) {
     padding: 8px;
     border-radius: 5px;
-    background: #111111;
+    background: var(--bg-0);
     overflow-x: auto;
   }
 
@@ -3366,23 +3390,23 @@
 
   .notice-popup-text :global(:is(th, td)) {
     padding: 2px 8px;
-    border: 1px solid #2f2f2f;
+    border: 1px solid var(--line);
   }
 
   .notice-popup-text :global(blockquote) {
     padding-left: 8px;
-    border-left: 2px solid #3a3a3a;
-    color: #9a9a9a;
+    border-left: 2px solid var(--line-strong);
+    color: var(--fg-mid);
   }
 
   /* Shown, not followed: the popup is no place to leave Quas from. */
   .notice-popup-text :global(a) {
-    color: #8ab4f8;
+    color: var(--accent-soft);
     pointer-events: none;
   }
 
   .notice-mark.read {
-    color: #5e5e5e;
+    color: var(--fg-dim);
   }
 
   .notice-mark {
@@ -3393,7 +3417,7 @@
   }
 
   .notice.read .notice-mark {
-    color: #5e5e5e;
+    color: var(--fg-dim);
   }
 
   /* Spaced by the tab's gap, with its kind before them. */
@@ -3407,7 +3431,7 @@
     display: inline-block;
     width: 8px;
     height: 8px;
-    border: 1.5px solid #8c8c8c;
+    border: 1.5px solid var(--fg-mid);
     border-top-color: transparent;
     border-radius: 50%;
     animation: working 0.9s linear infinite;
@@ -3424,11 +3448,11 @@
   }
 
   .notice-mark.input {
-    color: #f0b429;
+    color: var(--amber);
   }
 
   .notice-mark.done {
-    color: #8ab4f8;
+    color: var(--accent-soft);
   }
 
   .name {
@@ -3441,7 +3465,7 @@
   kbd {
     font-family: Menlo, monospace;
     font-size: 11px;
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   /* Tool buttons, what a key does and the key (F33-8): the header's, New
@@ -3454,7 +3478,7 @@
     align-items: baseline;
     gap: 6px;
     padding: 4px 8px;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     font-size: 12px;
   }
 
@@ -3472,11 +3496,11 @@
     top: 5px;
     bottom: 5px;
     width: 1px;
-    background: #2a2a2a;
+    background: var(--bg-3);
   }
 
   .tool.danger:hover {
-    color: #f08a80;
+    color: var(--danger);
   }
 
   .tool:disabled {
@@ -3503,7 +3527,7 @@
     border-top: 1px solid transparent;
     font-size: 11px;
     line-height: 16px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
     cursor: default;
   }
@@ -3513,15 +3537,15 @@
   }
 
   .usage b.calm {
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   .usage b.warm {
-    color: #f0b429;
+    color: var(--amber);
   }
 
   .usage b.hot {
-    color: #e5806b;
+    color: var(--danger);
   }
 
   .groups {
@@ -3553,14 +3577,14 @@
   }
 
   .split + .group {
-    border-left: 1px solid #222222;
+    border-left: 1px solid var(--line);
   }
 
   .tabrow {
     flex-shrink: 0;
     display: flex;
     align-items: stretch;
-    border-bottom: 1px solid #222222;
+    border-bottom: 1px solid var(--line);
   }
 
   .tabbar {
@@ -3589,13 +3613,13 @@
   /* An inset line, which the scrolling tab bar cannot clip: bright in the
      focused group, dim in the other (F17). */
   .tab.shown {
-    box-shadow: inset 0 -2px 0 #6e6e6e;
+    box-shadow: inset 0 -2px 0 var(--fg-dim);
   }
 
   /* The tab with the keyboard: a blue line and a lighter ground. */
   .group.focused .tab.shown {
-    background: #1b1f26;
-    box-shadow: inset 0 -2px 0 #3b82f6;
+    background: var(--accent-bg);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 
   .tab button {
@@ -3603,7 +3627,7 @@
     gap: 6px;
     padding: 7px 8px;
     border-radius: 0;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     white-space: nowrap;
   }
 
@@ -3614,7 +3638,7 @@
     gap: 6px;
     margin-left: 8px;
     padding-left: 12px;
-    border-left: 1px solid #2a2a2a;
+    border-left: 1px solid var(--line);
     align-self: center;
   }
 
@@ -3630,7 +3654,7 @@
     gap: 6px;
     padding: 2px 8px;
     border-radius: 5px;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     font-size: 12px;
     white-space: nowrap;
   }
@@ -3641,9 +3665,9 @@
     z-index: 5;
     min-width: 200px;
     padding: 4px;
-    border: 1px solid #2f2f2f;
+    border: 1px solid var(--line);
     border-radius: 7px;
-    background: #181818;
+    background: var(--bg-1);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
 
@@ -3652,7 +3676,7 @@
     gap: 10px;
     padding: 6px 8px;
     border-radius: 5px;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   /* The key follows what it does, at the right edge (F33-1). */
@@ -3667,18 +3691,18 @@
 
   .tab-menu-kind {
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   .tab-menu-divider {
     margin: 4px 8px;
     border: 0;
-    border-top: 1px solid #242424;
+    border-top: 1px solid var(--line);
   }
 
   .tab-menu button.highlighted,
   .context-menu button.highlighted {
-    background: #262626;
+    background: var(--bg-3);
   }
 
   .context-menu {
@@ -3688,9 +3712,9 @@
   .tab-menu-keys {
     margin: 4px 0 0;
     padding: 6px 8px 2px;
-    border-top: 1px solid #242424;
+    border-top: 1px solid var(--line);
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   .new-tab .plus {
@@ -3699,24 +3723,24 @@
   }
 
   .new-tab:hover {
-    background: #1e1e1e;
-    color: #e6e6e6;
+    background: var(--bg-2);
+    color: var(--fg-strong);
   }
 
   .tab.shown button {
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   /* The other group's shown tab: its name a step dimmer than the focused
      one's, so the line is not the only sign of where the keyboard is (F17-1). */
   .group:not(.focused) .tab.shown button {
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   .tab-kind {
     font-family: Menlo, monospace;
     font-size: 10px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   .tab-kind.agent {
@@ -3729,16 +3753,16 @@
   }
 
   .tab.shown .tab-kind {
-    color: #9a9a9a;
+    color: var(--fg-mid);
   }
 
   .tab button:hover {
     background: transparent;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   .rename.invalid {
-    border-color: #c25a5a;
+    border-color: var(--danger);
   }
 
   .rename-problem {
@@ -3748,8 +3772,8 @@
     padding: 4px 8px;
     border: 1px solid #5a2f2f;
     border-radius: 5px;
-    background: #241818;
-    color: #e8a0a0;
+    background: var(--danger-bg);
+    color: var(--danger);
     font-size: 11px;
     pointer-events: none;
   }
@@ -3759,14 +3783,14 @@
     padding: 2px 6px;
     border: 1px solid #3b4a63;
     border-radius: 4px;
-    background: #181818;
-    color: #e6e6e6;
+    background: var(--bg-1);
+    color: var(--fg-strong);
     font: inherit;
     outline: none;
   }
 
   .rename:focus {
-    border-color: #3b82f6;
+    border-color: var(--accent);
   }
 
   .close-tab {
@@ -3781,7 +3805,7 @@
     flex-direction: column;
     justify-content: center;
     text-align: center;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     line-height: 1.6;
   }
 
@@ -3792,7 +3816,7 @@
   .error {
     margin: 0;
     padding: 0 8px;
-    color: #f08a80;
+    color: var(--danger);
     font-size: 12px;
   }
 
@@ -3807,15 +3831,15 @@
   .aide-entry {
     margin-bottom: 8px;
     padding-bottom: 8px;
-    border-bottom: 1px solid #222222;
+    border-bottom: 1px solid var(--line);
   }
 
   /* Neutral: amber means something needs the user (F47), not a label. */
   .experimental {
     padding: 0 5px;
-    border: 1px solid #3a3a3a;
+    border: 1px solid var(--line-strong);
     border-radius: 4px;
-    color: #8c8c8c;
+    color: var(--fg-mid);
     font-size: 10px;
     font-weight: 500;
     letter-spacing: 0.02em;
@@ -3834,7 +3858,7 @@
     padding: 0 5px;
     border-radius: 8px;
     /* White on it reads at 5:1; on #3b82f6 it was 3.7:1. */
-    background: #2563eb;
+    background: var(--accent-strong);
     color: #ffffff;
     font-size: 11px;
     font-weight: 600;
@@ -3860,12 +3884,12 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid #4a4a4a;
+    border: 1px solid var(--line-strong);
     border-radius: 9px;
-    background: #1a1a1a;
+    background: var(--bg-1);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
     /* Its ground is the sidebar's hover color: hover a step lighter. */
-    --hover: #242424;
+    --hover: var(--bg-3);
   }
 
   .aide-head {
@@ -3879,7 +3903,7 @@
     gap: 8px;
     margin-left: auto;
     font-size: 12px;
-    color: #8c8c8c;
+    color: var(--fg-mid);
   }
 
 
@@ -3903,16 +3927,16 @@
     min-width: 0;
     overflow-y: auto;
     padding: 12px 20px 12px 16px;
-    border-left: 1px solid #262626;
+    border-left: 1px solid var(--line);
   }
 
   /* The user's comment under the item: set off as their own. */
   .aide-comment {
     margin-top: 12px;
     padding: 8px 10px;
-    border-left: 2px solid #3b82f6;
+    border-left: 2px solid var(--accent);
     border-radius: 0 6px 6px 0;
-    background: #1e2229;
+    background: var(--accent-bg);
   }
 
   .aide-comment-input {
@@ -3920,10 +3944,10 @@
     box-sizing: border-box;
     margin-top: 12px;
     padding: 8px 10px;
-    border: 1px solid #3a3a3a;
+    border: 1px solid var(--line-strong);
     border-radius: 6px;
-    background: #111111;
-    color: #e6e6e6;
+    background: var(--bg-0);
+    color: var(--fg-strong);
     font: inherit;
     font-size: 13px;
     line-height: 1.4;
@@ -3933,13 +3957,13 @@
   /* Gray at rest, blue while typing in it. */
   .aide-comment-input:focus {
     outline: none;
-    border-color: #3b82f6;
+    border-color: var(--accent);
   }
 
   .aide-comment-keys {
     margin: 4px 0 0;
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
 
@@ -3948,7 +3972,7 @@
   }
 
   .aide-commented {
-    color: #8ab4f8;
+    color: var(--accent-soft);
   }
 
   .aide-preview .notice-popup-text p:first-child {
@@ -3968,13 +3992,13 @@
     align-items: baseline;
     column-gap: 10px;
     row-gap: 2px;
-    color: #e6e6e6;
+    color: var(--fg-strong);
   }
 
   /* New: its place and summary bright and a blue dot after its time, apart
      from the keyboard's blue frame (#2), whatever the ground. */
   .aide-item.new .aide-where {
-    color: #e6e6e6;
+    color: var(--fg-strong);
     font-weight: 600;
   }
 
@@ -3984,7 +4008,7 @@
     height: 6px;
     margin-left: 6px;
     border-radius: 50%;
-    background: #3b82f6;
+    background: var(--accent);
     vertical-align: 1px;
   }
 
@@ -3997,7 +4021,7 @@
   }
 
   .aide-source.agent {
-    color: #8ab4f8;
+    color: var(--accent-soft);
     border: 1px solid #2a3a55;
   }
 
@@ -4012,13 +4036,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 12px;
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   .aide-time {
     grid-area: time;
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
   }
 
@@ -4032,18 +4056,18 @@
   }
 
   .aide-why {
-    color: #8c8c8c;
+    color: var(--fg-mid);
   }
 
   .aide-end {
     margin: 12px 0 4px;
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
     text-align: center;
   }
 
   .aide-empty {
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   /* The recent tabs list (F21), in the middle of the window. */
@@ -4056,9 +4080,9 @@
     /* Only the rows are zoomed (F32), so the box scales its own sizes. */
     max-width: calc(100% - 32px);
     padding: calc(8px * var(--ui-zoom, 1));
-    border: 1px solid #4a4a4a;
+    border: 1px solid var(--line-strong);
     border-radius: calc(7px * var(--ui-zoom, 1));
-    background: #222222;
+    background: var(--bg-2);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
   }
 
@@ -4088,11 +4112,11 @@
     padding: 12px 8px 8px;
     border: 1px solid transparent;
     border-radius: 6px;
-    color: #b4b4b4;
+    color: var(--fg);
   }
 
   .switch-tile.highlighted {
-    border-color: #3b82f6;
+    border-color: var(--accent);
     background: #2a3242;
     color: #ffffff;
   }
@@ -4104,10 +4128,10 @@
     width: 40px;
     height: 40px;
     border-radius: 8px;
-    background: #2e2e2e;
+    background: var(--bg-3);
     font-family: Menlo, monospace;
     font-size: 16px;
-    color: #9a9a9a;
+    color: var(--fg-mid);
   }
 
   .switch-kind.agent {
@@ -4143,20 +4167,20 @@
   .switch-group {
     width: 16px;
     height: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   .switch-tile.highlighted .switch-group {
-    color: #9fb4d6;
+    color: var(--accent-soft);
   }
 
   .switcher-keys {
     margin: 4px 0 0;
     padding: 6px 8px 2px;
-    border-top: 1px solid #333333;
+    border-top: 1px solid var(--line-strong);
     text-align: center;
     font-size: 11px;
-    color: #6e6e6e;
+    color: var(--fg-dim);
   }
 
   header {
@@ -4165,7 +4189,7 @@
     align-items: flex-start;
     gap: 0 12px;
     padding: 14px 12px 12px 20px;
-    border-bottom: 1px solid #222222;
+    border-bottom: 1px solid var(--line);
   }
 
   .summary {
@@ -4197,7 +4221,7 @@
   }
 
   .branch {
-    color: #8c8c8c;
+    color: var(--fg-mid);
   }
 
   /* A repository, its branch and its changes (F38), spaced as words. */
@@ -4215,25 +4239,25 @@
   }
 
   .git .staged {
-    color: #3fb950;
+    color: var(--success);
   }
 
   .git .modified {
-    color: #f2c94c;
+    color: var(--amber);
   }
 
   .git .deleted {
-    color: #f85149;
+    color: var(--danger);
   }
 
   .git .untracked {
-    color: #c8c8c8;
+    color: var(--fg);
   }
 
   .git .unpushed,
   .git .ahead,
   .git .behind {
-    color: #58a6ff;
+    color: var(--accent-soft);
   }
 
   .terminals {
@@ -4257,9 +4281,9 @@
     z-index: 4;
     transform: translate(-50%, -50%);
     padding: 10px 20px;
-    border: 1px solid #8ab4f8;
+    border: 1px solid var(--accent-soft);
     border-radius: 10px;
-    background: #1c2736;
+    background: var(--accent-bg);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
     color: #ffffff;
     font: 600 22px Menlo, monospace;
@@ -4275,7 +4299,7 @@
 
   /* The terminal dropped files go to (F30-2). */
   .terminals :global(.pane.drop-target) {
-    outline: 1px solid #8ab4f8;
+    outline: 1px solid var(--accent-soft);
     outline-offset: -1px;
   }
 
