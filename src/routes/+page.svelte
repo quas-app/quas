@@ -2948,12 +2948,8 @@
     padding: 0 8px;
   }
 
-  /* Keys in hint lines are brighter than what they do, so they read as keys
-     (F33-6); buttons show theirs in their own color. */
-  .keybar kbd,
-  .key-hint kbd,
-  .switcher-keys kbd,
-  .tab-menu-keys kbd,
+  /* Keys are brighter than what they do, everywhere, so they read as keys
+     (F33-6): kbd's own color, and the context menu's drawn keys. */
   .context-menu-key {
     color: #b4b4b4;
   }
@@ -3447,12 +3443,6 @@
   kbd {
     font-family: Menlo, monospace;
     font-size: 11px;
-    color: #8c8c8c;
-  }
-
-  /* A button's key reads as a key, as bright as in hints (F33-6). */
-  .tool kbd,
-  .new-tab kbd {
     color: #b4b4b4;
   }
 
@@ -3940,9 +3930,6 @@
     color: #6e6e6e;
   }
 
-  .aide-comment-keys kbd {
-    color: #b4b4b4;
-  }
 
   .aide-comment-button {
     margin: 8px 0 0 -8px;
