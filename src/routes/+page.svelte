@@ -2765,7 +2765,7 @@
               bind:value={commenting.text}
               bind:this={commentInput}
             ></textarea>
-            <p class="aide-comment-keys">Keep <kbd>⌘↵</kbd> Cancel <kbd>esc</kbd></p>
+            <p class="aide-comment-keys">Keep <kbd>⌘↵</kbd></p>
           {:else}
             {#if aideComments[itemKey(item)]}
               <div class="aide-comment notice-popup-text">{@html renderMarkdown(aideComments[itemKey(item)])}</div>
@@ -2783,7 +2783,6 @@
           <span class="hint">Open <kbd>↵</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
-          <span class="hint">Close <kbd>esc</kbd></span>
         </footer>
       {/if}
     </div>

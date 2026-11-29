@@ -1775,7 +1775,7 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 |                           |  |        ✓ Tests pass.                  |  |
 |                           |  | Slack  #dev · Flora            00:12  |  |
 |                           |  |        Deploy moved to Monday — date  |  |
-|                           |  | Move ↑↓  Open ↵  Gather R  Close esc  |  |
+|                           |  | Move ↑↓  Open ↵  Gather R             |  |
 |                           |  +---------------------------------------+  |
 +---------------------------+---------------------------------------------+
 ```
