@@ -2921,8 +2921,13 @@
   .keybar {
     flex-shrink: 0;
     display: flex;
+    /* A fixed height: keys in another face would grow the line otherwise,
+       and the sidebar's usage band matches it (F51-3). */
+    box-sizing: border-box;
+    height: 27px;
+    align-items: center;
     gap: 16px;
-    padding: 5px 20px;
+    padding: 0 20px;
     border-top: 1px solid #222222;
     font-size: 11px;
     line-height: 16px;
@@ -3488,9 +3493,12 @@
      the same height, line and padding, so the two read as one line. */
   .usage {
     display: flex;
+    box-sizing: border-box;
+    height: 27px;
+    align-items: center;
     gap: 12px;
     margin: auto -8px -14px;
-    padding: 5px 16px;
+    padding: 0 16px;
     border-top: 1px solid #222222;
     font-size: 11px;
     line-height: 16px;
