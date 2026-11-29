@@ -3171,8 +3171,14 @@
     background: #161616;
   }
 
+  /* Needing input is what most needs the user: a warmer tint than done's,
+     and its tab's name heavier (no bar, F47-10). */
   .notice.input:not(.read) {
-    background: #1d1b16;
+    background: #2a2414;
+  }
+
+  .notice.input:not(.read) .notice-tab {
+    font-weight: 600;
   }
 
   .notice.done:not(.read) {
@@ -3195,7 +3201,7 @@
   }
 
   .notice.input:not(.read):hover {
-    background: #25221a;
+    background: #332c18;
   }
 
   .notice.done:not(.read):hover {
@@ -3388,7 +3394,7 @@
   .notice-mark {
     flex-shrink: 0;
     width: 12px;
-    font-size: 10px;
+    font-size: 11px;
     text-align: center;
   }
 
