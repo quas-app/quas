@@ -334,6 +334,8 @@
       sidebarFocus = null;
       return false;
     }
+    // ⌃Tab walks the tabs from here too; the tab reached takes the focus (F7-5).
+    if (recentTabStep(event) !== 0) return false;
     event.preventDefault();
     event.stopPropagation();
     const last = sidebarRows.length - 1;
@@ -1624,6 +1626,8 @@
     if (!state) return [];
     return state.recent.flatMap((id) => state.tabs.find((tab) => tab.id === id) ?? []);
   });
+  /** Whether the recent tabs list names each tab's group: the window is split (F21-2). */
+  const switchSplit = $derived(switchList.some((tab) => tab.group === 1) && switchList.some((tab) => tab.group === 0));
 
   function switchRecent(step: number) {
     const state = tabsByEntry[selected];
@@ -2052,14 +2056,33 @@
 
   <main>
     {#if switchList.length}
-      <!-- The recent tabs ⌃Tab walks, while Ctrl is held (F21). -->
+      <!-- The recent tabs ⌃Tab walks, while Ctrl is held (F21), over the window dimmed. -->
+      <div class="switcher-backdrop" aria-hidden="true"></div>
       <div class="switcher" role="listbox" aria-label="Recent tabs">
-        {#each switchList as tab, index (tab.id)}
-          <div class="switch-row" role="option" aria-selected={index === switching?.index} class:highlighted={index === switching?.index}>
-            <span class="switch-label">{tabLabel(tab)}</span>
-            {#if tab.group === 1}<span class="switch-group">right</span>{/if}
-          </div>
-        {/each}
+        <div class="switch-tiles">
+          {#each switchList as tab, index (tab.id)}
+            {@const notice = unreadNotice(tab)}
+            <div class="switch-tile" role="option" aria-selected={index === switching?.index} class:highlighted={index === switching?.index}>
+              <span class="switch-kind" class:agent={tab.agent} aria-label={tab.agent ? "Agent" : "Terminal"}>{tab.agent ? "✱" : ">_"}</span>
+              <span class="switch-label">{tabLabel(tab)}</span>
+              <span class="switch-meta">
+                {#if tab.terminal && workingAgents.has(tab.terminal)}
+                  <span class="working" role="img" aria-label="At work"></span>
+                {:else if notice}
+                  <span class="notice-mark {notice.kind}" aria-label={notice.kind === "input" ? "Needs input" : "Done"}>{notice.kind === "input" ? "●" : "✓"}</span>
+                {/if}
+                {#if switchSplit}
+                  <!-- The window split in two, the tab's half filled. -->
+                  <svg class="switch-group" viewBox="0 0 16 11" role="img" aria-label={tab.group === 1 ? "Right group" : "Left group"}>
+                    <rect x="0.5" y="0.5" width="15" height="10" rx="1.5" fill="none" stroke="currentColor" />
+                    <rect x={tab.group === 1 ? 8 : 0.5} y="0.5" width="7.5" height="10" rx="1.5" fill="currentColor" />
+                    <line x1="8" y1="0.5" x2="8" y2="10.5" stroke="currentColor" />
+                  </svg>
+                {/if}
+              </span>
+            </div>
+          {/each}
+        </div>
         <p class="switcher-keys">Next <kbd>⌃Tab</kbd> Back <kbd>⌃⇧Tab</kbd></p>
       </div>
     {/if}
@@ -3183,45 +3206,107 @@
     left: 50%;
     transform: translate(-50%, -50%);
     /* Only the rows are zoomed (F32), so the box scales its own sizes. */
-    min-width: calc(260px * var(--ui-zoom, 1));
-    max-width: min(calc(420px * var(--ui-zoom, 1)), calc(100% - 32px));
-    padding: calc(4px * var(--ui-zoom, 1));
-    border: 1px solid #2f2f2f;
+    max-width: calc(100% - 32px);
+    padding: calc(8px * var(--ui-zoom, 1));
+    border: 1px solid #4a4a4a;
     border-radius: calc(7px * var(--ui-zoom, 1));
-    background: #181818;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    background: #222222;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
   }
 
-  .switch-row {
+  /* Dims the window behind the list, so the list stands out (F21-2). */
+  .switcher-backdrop {
+    position: fixed;
+    z-index: 5;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+
+  /* Tabs side by side, as ⌘Tab shows apps, wrapping when many. */
+  .switch-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .switch-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 116px;
+    padding: 12px 8px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #b4b4b4;
+  }
+
+  .switch-tile.highlighted {
+    border-color: #3b82f6;
+    background: #2a3242;
+    color: #ffffff;
+  }
+
+  .switch-kind {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 8px;
-    border-radius: 5px;
-    color: #e6e6e6;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: #2e2e2e;
+    font-family: Menlo, monospace;
+    font-size: 16px;
+    color: #9a9a9a;
   }
 
-  .switch-row.highlighted {
-    background: #262626;
+  .switch-kind.agent {
+    font-size: 22px;
+    color: #d97757;
+  }
+
+  .switch-tile.highlighted .switch-kind {
+    background: #3a4558;
   }
 
   .switch-label {
-    flex: 1;
-    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-width: 100%;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.3;
+    min-height: 2.6em;
+  }
+
+  .switch-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 14px;
   }
 
   .switch-group {
-    font-size: 11px;
+    width: 16px;
+    height: 11px;
     color: #6e6e6e;
+  }
+
+  .switch-tile.highlighted .switch-group {
+    color: #9fb4d6;
   }
 
   .switcher-keys {
     margin: 4px 0 0;
     padding: 6px 8px 2px;
-    border-top: 1px solid #242424;
+    border-top: 1px solid #333333;
+    text-align: center;
     font-size: 11px;
     color: #6e6e6e;
   }
