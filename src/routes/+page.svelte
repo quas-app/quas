@@ -2458,6 +2458,8 @@
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
+                      <!-- What it runs: an agent or a terminal, as in the recent tabs list (F21-5). -->
+                      <span class="tab-kind" class:agent={tab.agent} aria-hidden="true">{tab.agent ? "✱" : ">_"}</span>
                       {#if tab.terminal && workingAgents.has(tab.terminal)}
                         <span class="working" role="img" aria-label="At work"></span>
                       {:else if unreadNotice(tab)}
@@ -3269,8 +3271,9 @@
     color: #5e5e5e;
   }
 
+  /* Spaced by the tab's gap, with its kind before them. */
   .tab .notice-mark {
-    margin-right: 5px;
+    width: auto;
   }
 
   /* An agent at work (F48): a small spinning ring. */
@@ -3286,7 +3289,6 @@
   }
 
   .tab .working {
-    margin-right: 6px;
     vertical-align: -1px;
   }
 
@@ -3411,15 +3413,18 @@
   /* An inset line, which the scrolling tab bar cannot clip: bright in the
      focused group, dim in the other (F17). */
   .tab.shown {
-    box-shadow: inset 0 -1px 0 #555555;
+    box-shadow: inset 0 -2px 0 #555555;
   }
 
+  /* The tab with the keyboard: a blue line and a lighter ground. */
   .group.focused .tab.shown {
-    box-shadow: inset 0 -1px 0 #e6e6e6;
+    background: #1b1f26;
+    box-shadow: inset 0 -2px 0 #3b82f6;
   }
 
   .tab button {
     width: auto;
+    gap: 6px;
     padding: 7px 8px;
     border-radius: 0;
     color: #8c8c8c;
@@ -3524,6 +3529,25 @@
 
   .tab.shown button {
     color: #e6e6e6;
+  }
+
+  .tab-kind {
+    font-family: Menlo, monospace;
+    font-size: 10px;
+    color: #6e6e6e;
+  }
+
+  .tab-kind.agent {
+    font-size: 13px;
+    color: #a8664d;
+  }
+
+  .tab.shown .tab-kind.agent {
+    color: #d97757;
+  }
+
+  .tab.shown .tab-kind {
+    color: #9a9a9a;
   }
 
   .tab button:hover {
