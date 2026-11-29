@@ -1143,7 +1143,7 @@ The mouse leads to the same actions as the keys, and teaches them: right-clickin
  a tab                        a workspace in the sidebar         a terminal
 +--------------------------+ +------------------------------+ +----------------------+
 | Rename          ⇧⌘R      | | Add Repositories…     ⇧⌘A    | | Copy             ⌘C  |  <- with a selection
-| Move to Right Group  ⌥⌘→ | | Remove Repositories…  ⇧⌘⌫    | | Paste            ⌘V  |
+| Move Right           ⇧⌘→ | | Remove Repositories…  ⇧⌘⌫    | | Paste            ⌘V  |
 | Zoom            ⇧⌘↵      | | ---------------------------- | | Select All           |
 | ------------------------ | | Open in Finder               | | -------------------- |
 | Close           ⌘W       | | Copy Path                    | | Zoom Tab         ⇧⌘↵ |
@@ -1160,7 +1160,7 @@ The mouse leads to the same actions as the keys, and teaches them: right-clickin
 
 | ID | Criterion |
 |---|---|
-| F29-1 | Right-clicking a tab opens a menu with Rename, Move to Right Group or Move to Left Group (by its group, with two or more tabs, and both with a single group since F45-7; named Move to Right and Move to Left until F29-10), Zoom, and Close, each acting on that tab, active or not. |
+| F29-1 | Right-clicking a tab opens a menu with Rename, Move Left and Move Right (since F29-10; before, the items moved it to the other group), Zoom, and Close, each acting on that tab, active or not. |
 | F29-2 | Right-clicking a workspace in the sidebar selects it and opens a menu with Add Repositories…, Remove Repositories…, Open in Finder, Copy Path and Remove Workspace…. The dialogs are those of their keys; Open in Finder opens its directory, and Copy Path copies the directory's path. |
 | F29-3 | Right-clicking a terminal opens a menu with Copy (only with a selection), Paste, Select All, Zoom Tab and Close Tab, acting on that terminal's tab. Paste pastes as `⌘V` does. |
 | F29-4 | Right-clicking the tab bar around its tabs opens a menu with New Terminal and one item per agent, as the new tab menu (F16), opening the tab in that group. |
@@ -1169,7 +1169,7 @@ The mouse leads to the same actions as the keys, and teaches them: right-clickin
 | F29-7 | Running an item, `esc`, clicking outside the menu, or the window going to the back closes it, and keyboard focus goes back where it was, unless the item moves it, as Rename does. Right-clicking elsewhere closes it and opens the menu there, if any. A `⌘` shortcut closes it and then does what it does. |
 | F29-8 | _Replaced by F29-9: the keys came back._ No item of a context menu shows a key, including the new tab menu's items in the tab bar's menu (F29-4); the new tab menu (F16) keeps its numbers. |
 | F29-9 | Each item that has a key shows it at its right, written as F33 writes keys (`⇧⌘R`) and as bright as keys in hints (F33-6), as the items did before F29-8: without them the menus no longer taught the keys. Move to Right Group and Move to Left Group show `⌥⌘→` and `⌥⌘←` (F45-7), not `⇧⌘→` `⇧⌘←`, which move a tab one place and reach the other group only from the end of its own (F45); the tab bar's menu shows no numbers, which belong to the new tab menu (F16). |
-| F29-10 | The tab menu's items that move a tab to the other group are named Move to Right Group and Move to Left Group, so they read apart from `⇧⌘→` `⇧⌘←`, which move it one place (F45). |
+| F29-10 | The tab menu moves a tab a place with Move Left and Move Right, showing `⇧⌘←` `⇧⌘→`, as those keys move it, into the other group at its end (F45); an item that would do nothing is left out. (They were Move to Right Group and Move to Left Group, straight to the other group, until F45-7 was removed.) |
 
 ### Out of scope
 
@@ -1610,8 +1610,8 @@ one group [A B C], A active, ⇧⌘←:
 | F45-6 | With a single group, `⇧⌘←` on its first tab splits the other way: the tab stays alone in the left group, active, and the other tabs move, in their order, into a new right group, which shows the most recently used of them and starts half and half (F27-4). `⇧⌘→` then puts them back as one group in the order they had (F45-2). |
 | F45-3 | With two groups, `⇧⌘←` on the first tab of the left group and `⇧⌘→` on the last tab of the right group do nothing, and so does either key with a single tab. |
 | F45-4 | The keys work with any input source and never reach the terminal. The new order is kept across restarts (F20). |
-| F45-5 | With two or more tabs, the key bar (F19) lists `Move ⇧⌘← →` in place of `To right ⇧⌘→` and `To left ⇧⌘←`. The tab's context menu keeps `Move to Right Group` and `Move to Left Group` (F29-10), which move it to the other group at once (F29). |
-| F45-7 | `⌥⌘→` moves the active tab straight to the right group, wherever it is in its own, and `⌥⌘←` to the left group, as F17-2 moved it and as the tab menu's Move to Right Group and Move to Left Group do, which show these keys (F29-9). In the group already on that side, the key does nothing, except that with a single group `⌥⌘←` splits it the other way, as `⇧⌘←` on its first tab does (F45-6): the tab stays alone in the left group and the others move right. So with a single group of two or more tabs the tab menu offers both Move to Left Group and Move to Right Group. They are the arrows F15 once used, free since F7-4. |
+| F45-5 | With two or more tabs, the key bar (F19) lists `Move ⇧⌘← →` in place of `To right ⇧⌘→` and `To left ⇧⌘←`. The tab's context menu has Move Left and Move Right, as these keys (F29-10). |
+| F45-7 | _Removed: `⇧⌘←` `⇧⌘→` (F45-1, F45-2, F45-6), dragging (F46) and the tab menu's Move Left and Move Right (F29-10) cover it._ `⌥⌘→` and `⌥⌘←` moved the active tab straight to the right or left group. |
 
 ### Out of scope
 
