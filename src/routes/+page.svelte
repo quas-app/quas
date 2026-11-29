@@ -2743,12 +2743,15 @@
                   <span class="aide-time">{#if aideComments[itemKey(item)]}<span class="aide-commented" aria-label="Commented">✎</span> {/if}{aideTime(item.at)}{#if isAideNew(item)}<span class="aide-new-dot" aria-label="New"></span>{/if}</span>
                   <span class="aide-summary">
                     {#if item.source === "agent"}
-                      <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
                       {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
                     {:else}
                       {item.summary}{#if item.why}<span class="aide-why"> — {item.why}</span>{/if}
                     {/if}
                   </span>
+                  <!-- An agent's kind, under its source badge. -->
+                  {#if item.source === "agent"}
+                    <span class="aide-mark notice-mark {item.kind}" aria-label={item.kind === "input" ? "Needs input" : "Done"}>{item.kind === "input" ? "●" : "✓"}</span>
+                  {/if}
                 </button>
               </li>
             {/each}
@@ -4127,8 +4130,10 @@
 
   .aide-item {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "source where time" "source summary summary";
+    /* The left column holds where it came from and, under it, an agent's
+       kind, so the eye runs down one column; place and summary share an edge. */
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "source where time" "mark summary summary";
     align-items: baseline;
     column-gap: 10px;
     row-gap: 2px;
@@ -4152,8 +4157,12 @@
     vertical-align: 1px;
   }
 
+  /* One width for every source's label, so what follows starts in one column. */
   .aide-source {
     grid-area: source;
+    box-sizing: border-box;
+    width: 100%;
+    text-align: center;
     padding: 0 5px;
     border-radius: 4px;
     font-size: 10px;
@@ -4186,13 +4195,19 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* One flow of text for every source, so an agent's and a message's
+     summaries wrap alike; an agent's mark sits under the badge. */
   .aide-summary {
     grid-area: summary;
-    display: flex;
-    gap: 6px;
-    align-items: baseline;
+    display: block;
     font-size: 13px;
     white-space: normal;
+  }
+
+  .aide-mark {
+    grid-area: mark;
+    justify-self: center;
+    width: auto;
   }
 
   .aide-why {
