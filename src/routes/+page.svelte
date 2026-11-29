@@ -476,6 +476,16 @@
       return true;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    // ⇧↑ ⇧↓ scroll the preview a few lines, ⇧fn↑ ⇧fn↓ a page, as in a terminal (F44).
+    const preview = document.querySelector(".aide-preview");
+    if (event.shiftKey && preview && ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) {
+      const page = event.key.startsWith("Page");
+      const step = page ? preview.clientHeight * 0.9 : 60;
+      preview.scrollBy({ top: event.key.endsWith("Up") ? -step : step });
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     const last = aideFeed.length - 1;
     // Moving to another item lets a comment being written go.
     if (commenting && (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End")) endComment(false);
@@ -2720,6 +2730,7 @@
         <footer class="keybar" aria-label="Aide keys">
           <span class="hint">Move <kbd>↑↓</kbd></span>
           <span class="hint">Page <kbd>fn↑↓</kbd></span>
+          <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
           <span class="hint">Open <kbd>↵</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
