@@ -34,6 +34,7 @@
     addTab,
     arrangeKept,
     keepTabs,
+    keptTabByKey,
     readKeptTabs,
     changedFontSize,
     cycleTarget,
@@ -260,17 +261,36 @@
   }
 
   /** Notifies for what an agent tab's hook reported, or reads its notification when it works again (F47-1). */
-  function onAgentActivity(id: number, event: string, detail?: string | null, text?: string | null) {
+  /**
+   * The tab whose program runs under `key`, opened or only kept for a
+   * workspace not opened yet, with its workspace, name and agent (F49-1).
+   */
+  function tabByKey(key: string): { entry: Entry; name: string; agent?: string } | null {
+    for (const entry of entries) {
+      const state = tabsByEntry[entry.key];
+      if (state) {
+        const tab = state.tabs.find((candidate) => candidate.terminal === key);
+        if (tab) return { entry, name: tabLabel(tab), agent: tab.agent };
+        continue;
+      }
+      const kept = readKept(entry);
+      const tab = kept ? keptTabByKey(kept, key) : undefined;
+      if (tab) return { entry, name: tab.name, agent: tab.agent };
+    }
+    return null;
+  }
+
+  /** Notifies for what the agent of the tab running under `key` reported, opened or not (F47-1, F49-1). */
+  function onAgentActivity(key: string, event: string, detail?: string | null, text?: string | null) {
     const activity = hookActivity(event);
-    const key = Object.keys(tabsByEntry).find((candidate) => tabsByEntry[candidate].tabs.some((tab) => tab.id === id));
-    const tab = key ? tabsByEntry[key].tabs.find((candidate) => candidate.id === id) : undefined;
-    const entry = entries.find((candidate) => candidate.key === key);
-    if (!activity || !tab?.agent || !tab.terminal || !entry) return;
+    const found = tabByKey(key);
+    if (!activity || !found?.agent) return;
+    const { entry } = found;
     if (activity === "working") {
-      notices = markRead(notices, tab.terminal);
+      notices = markRead(notices, key);
       return;
     }
-    const notice: Notice = { workspace: entry.cwd, terminal: tab.terminal, tab: tabLabel(tab), kind: activity, at: Date.now(), read: false };
+    const notice: Notice = { workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, at: Date.now(), read: false };
     if (detail) notice.detail = detail;
     if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
@@ -279,7 +299,7 @@
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
       const subtitle = activity === "input" ? "Needs input" : "Done";
-      invoke("notice_show", { title, subtitle, message: detail ?? "", terminal: tab.terminal }).catch(() => {});
+      invoke("notice_show", { title, subtitle, message: detail ?? "", terminal: key }).catch(() => {});
     }
   }
 
@@ -1355,11 +1375,10 @@
     }
     // Agents in the middle of a turn, which quitting ends (F43-6, F26-1).
     const agents: Running[] = [];
-    for (const [id, pane] of panes) {
-      const tab = tabsByEntry[pane.entry]?.tabs.find((candidate) => candidate.id === id);
-      if (!tab?.agent || !workingAgents.has(id)) continue;
-      const workspace = entries.find((entry) => entry.key === pane.entry)?.name ?? "";
-      agents.push({ workspace, tab: tabLabel(tab), command: "working on a prompt" });
+    // Of any workspace, opened or not (F49-3).
+    for (const key of workingAgents) {
+      const found = tabByKey(key);
+      if (found?.agent) agents.push({ workspace: found.entry.name, tab: found.name, command: "working on a prompt" });
     }
     const jobs = await invoke<[number, string][]>("quit_jobs", { ids: [...terminals.keys()] }).catch(() => []);
     if (jobs.length === 0 && agents.length === 0) return quit();
@@ -1376,12 +1395,17 @@
     };
   }
 
-  /** Agent tabs whose agent is in the middle of a turn, as its hooks report (F26-1). */
-  const workingAgents = new SvelteSet<number>();
+  /**
+   * Agent tabs whose agent is in the middle of a turn, as its hooks report,
+   * by the id their program runs under, opened or not (F26-1, F48, F49).
+   */
+  const workingAgents = new SvelteSet<string>();
 
-  /** Whether an agent tab of the workspace is at work (F48-2). */
+  /** Whether an agent tab of the workspace is at work, its tabs opened or only kept (F48-2, F49-1). */
   function workingIn(entry: Entry): boolean {
-    return tabsByEntry[entry.key]?.tabs.some((tab) => workingAgents.has(tab.id)) ?? false;
+    const state = tabsByEntry[entry.key];
+    if (state) return state.tabs.some((tab) => tab.terminal !== undefined && workingAgents.has(tab.terminal));
+    return readKept(entry)?.tabs.some((tab) => workingAgents.has(tab.terminal ?? tab.session ?? "")) ?? false;
   }
 
   // Set once quitting is decided: programs ending then were ended by it,
@@ -1465,7 +1489,7 @@
     // What a closed terminal tab showed is not kept any more (F23-3).
     const tab = state?.tabs.find((candidate) => candidate.id === id);
     if (tab?.session && !tab.agent) invoke("terminal_forget", { keys: [tab.session] }).catch(() => {});
-    workingAgents.delete(id);
+    if (tab?.terminal) workingAgents.delete(tab.terminal);
     // A closed tab's notification has nowhere to go (F47-6).
     if (tab?.terminal) notices = removeTabNotice(notices, tab.terminal);
     if (!state || !removeTab(state, id)) return;
@@ -1886,19 +1910,28 @@
     // Agent tabs follow the session their hooks report, such as after
     // /clear (F22-4). Statuses are not shown for now.
     const ticking = setInterval(() => (now = Date.now()), 30_000);
-    const stopListening = listen<{ terminal: number; status: string; event?: string; detail?: string | null; text?: string | null; session?: string | null }>("agent-status", ({ payload }) => {
-      const id = shells.get(payload.terminal);
-      if (id === undefined) return;
+    const stopListening = listen<{
+      terminal: number | null;
+      key: string;
+      status: string;
+      event?: string;
+      detail?: string | null;
+      text?: string | null;
+      session?: string | null;
+    }>("agent-status", ({ payload }) => {
+      // Every report names its tab's id; one not opened has no terminal (F49-1).
       // Quitting asks while an agent is in the middle of a turn (F26-1).
-      if (payload.status === "working") workingAgents.add(id);
-      else workingAgents.delete(id);
+      if (payload.status === "working") workingAgents.add(payload.key);
+      else workingAgents.delete(payload.key);
+      onAgentActivity(payload.key, payload.event ?? "", payload.detail, payload.text);
+      const id = payload.terminal === null ? undefined : shells.get(payload.terminal);
+      if (id === undefined) return;
       const tab = Object.values(tabsByEntry)
         .flatMap((state) => state.tabs)
         .find((tab) => tab.id === id);
       // Only an agent tab follows a reported session; a terminal tab's id
       // names its kept screen (ADR 0011), even while it runs claude itself.
       if (tab?.agent && payload.session) tab.session = payload.session;
-      onAgentActivity(id, payload.event ?? "", payload.detail, payload.text);
       // An agent used a tool or ended its turn: files may have changed (F38-2).
       if (inSelected(id)) refreshGit();
     });
@@ -2143,7 +2176,7 @@
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
-                      {#if workingAgents.has(tab.id)}
+                      {#if tab.terminal && workingAgents.has(tab.terminal)}
                         <span class="working" role="img" aria-label="At work"></span>
                       {:else if unreadNotice(tab)}
                         {@const notice = unreadNotice(tab)!}

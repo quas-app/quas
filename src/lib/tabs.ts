@@ -304,6 +304,14 @@ export function renameTab(state: Tabs, id: number, name: string): boolean {
 /** One tab as kept across restarts (F20): its name, what it runs and how it was arranged. */
 export type KeptTab = { name: string; group: Group; agent?: string; session?: string; terminal?: string; fontSize?: number };
 
+/**
+ * The kept tab whose program runs under `key`: its own id, or for a tab
+ * kept before that was kept, its session, which it ran under (F43, F49-1).
+ */
+export function keptTabByKey(kept: KeptTabs, key: string): KeptTab | undefined {
+  return kept.tabs.find((tab) => (tab.terminal ?? tab.session) === key);
+}
+
 /** A workspace's tabs as kept across restarts, the active and shown ones by position. */
 export type KeptTabs = { tabs: KeptTab[]; active: number | null; shown: [number | null, number | null] };
 

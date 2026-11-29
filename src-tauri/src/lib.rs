@@ -60,6 +60,16 @@ impl Terminals {
         }
     }
 
+    /// Where a hook report goes: to terminal `id` when its tab is shown, and
+    /// to the page by the tab's id either way, so a tab not opened shows its
+    /// notifications and ring too (F49-1). Kept as well for its tab (F43-9).
+    fn report(&self, message: hooks::HookMessage) -> (Option<u32>, hooks::HookMessage) {
+        match self.route_hook(message.clone()) {
+            Some((id, message)) => (Some(id), message),
+            None => (None, message),
+        }
+    }
+
     /// Lets go of terminal `id`, its program running on in quasd, keeping
     /// its id for its tab (F43-3).
     fn detach(&self, id: u32, terminal: Option<Terminal>) {
@@ -854,9 +864,8 @@ pub fn run() {
             let hooks_app = app.handle().clone();
             let on_hook = move |line: String| {
                 let Ok(message) = serde_json::from_str::<hooks::HookMessage>(&line) else { return };
-                if let Some((id, message)) = hooks_app.state::<Terminals>().route_hook(message) {
-                    agent::emit(&hooks_app, id, message);
-                }
+                let (id, message) = hooks_app.state::<Terminals>().report(message);
+                agent::emit(&hooks_app, id, message);
             };
             app.manage(quasd::Quasd::connect(daemon::socket_path(&std::env::temp_dir(), &root), on_hook));
 
@@ -977,6 +986,19 @@ mod tests {
         assert!(terminals.route_hook(hook("tab-b")).is_none());
         let pending = terminals.pending_hooks.lock().unwrap().remove("tab-b").expect("kept");
         assert_eq!(pending.session.as_deref(), Some("session-tab-b"));
+    }
+
+    #[test]
+    fn a_report_of_a_tab_not_shown_still_goes_to_the_page() {
+        let terminals = Terminals::default();
+        let _quasd = showing(&terminals, 7, "tab-a");
+        let (id, message) = terminals.report(hook("tab-b"));
+        assert_eq!(id, None);
+        assert_eq!(message.terminal, "tab-b");
+        // Kept too, for the session its tab follows once opened (F49-4).
+        assert!(terminals.pending_hooks.lock().unwrap().contains_key("tab-b"));
+        let (id, _) = terminals.report(hook("tab-a"));
+        assert_eq!(id, Some(7));
     }
 
     #[test]

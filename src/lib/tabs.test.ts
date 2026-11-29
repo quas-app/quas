@@ -6,6 +6,7 @@ import {
   nameProblem,
   changedFontSize,
   keepTabs,
+  keptTabByKey,
   readKeptTabs,
   cycleTarget,
   emptyTabs,
@@ -565,6 +566,25 @@ describe("sending a tab straight to a group (F45-7)", () => {
     const single = emptyTabs();
     addTab(single, 1, "Terminal");
     expect(sendActiveTo(single, 0)).toBe(false);
+  });
+});
+
+describe("reports from tabs not opened (F49)", () => {
+  it("find a kept tab by the id its program runs under", () => {
+    const kept = {
+      tabs: [
+        { name: "Claude Code", group: 0 as const, agent: "claude", session: "s1", terminal: "t1" },
+        { name: "Old", group: 0 as const, agent: "claude", session: "s2" },
+        { name: "Terminal", group: 1 as const, terminal: "t3" },
+      ],
+      active: 0,
+      shown: [0, 2] as [number | null, number | null],
+    };
+    expect(keptTabByKey(kept, "t1")?.name).toBe("Claude Code");
+    // Tabs kept before their own id was kept ran under their session (F43).
+    expect(keptTabByKey(kept, "s2")?.name).toBe("Old");
+    expect(keptTabByKey(kept, "s1")).toBeUndefined();
+    expect(keptTabByKey(kept, "nope")).toBeUndefined();
   });
 });
 

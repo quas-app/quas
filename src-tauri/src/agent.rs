@@ -13,7 +13,10 @@ pub const STATUS_EVENT: &str = "agent-status";
 
 #[derive(Clone, Serialize)]
 struct StatusPayload {
-    terminal: u32,
+    /// The page's terminal id, when the tab is shown (F49-1).
+    terminal: Option<u32>,
+    /// The tab's own id, which quasd runs its program under (F20-9).
+    key: String,
     status: AgentStatus,
     /// The hook event, which tells a turn ending from a session starting (F47-1).
     event: String,
@@ -26,8 +29,8 @@ struct StatusPayload {
 }
 
 /// Tells the page what an agent's hook reported for terminal `terminal`.
-pub fn emit(app: &AppHandle, terminal: u32, message: HookMessage) {
+pub fn emit(app: &AppHandle, terminal: Option<u32>, message: HookMessage) {
     let Some(status) = message.status() else { return };
-    let HookMessage { event, session, detail, text, .. } = message;
-    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, status, event, detail, text, session });
+    let HookMessage { terminal: key, event, session, detail, text } = message;
+    let _ = app.emit(STATUS_EVENT, StatusPayload { terminal, key, status, event, detail, text, session });
 }
