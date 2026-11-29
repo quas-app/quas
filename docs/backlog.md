@@ -17,6 +17,7 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 ## Agent status
 
 - **Status for `claude` typed in terminal tabs** without `quas hook install`. Agent tabs get their hooks when Quas starts them ([F22](requirements.md#f22-agent-tabs-without-setup)); a `claude` the user starts by hand still needs them installed, from the app or the CLI.
+- **Follow a session reported before a restart.** A tab not opened follows another session, such as after `/clear`, only from the last report the app keeps ([F49-4](requirements.md#f49-reports-from-tabs-not-opened)); after a restart before it is opened, the tab resumes the session it had. Keep what is reported in the workspace's kept tabs ([F20](requirements.md#f20-keeping-tabs-across-restarts)) without racing the page's own keeping.
 
 ## Resources
 

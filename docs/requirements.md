@@ -1538,7 +1538,7 @@ Restarting Quas does not stop what runs in its tabs. While Quas is developed in 
 | F43-6 | Quitting ends every program, after asking as F26 does, also about an agent in the middle of a turn. Nothing of Quas runs after. |
 | F43-7 | Quitting from the Dock, or as the user logs out, asks and quits as `⌘Q` does. |
 | F43-8 | When no Quas shows quasd's programs for 5 minutes after one went without quitting, every program ends, then quasd. quasd also ends when it has had neither programs nor an app for 10 seconds. |
-| F43-9 | Agent hooks report through quasd, naming the tab's id, so an agent that outlived an app goes on reporting to the next one; quasd keeps each agent's last status and session for an app that comes later, and the tab follows them (F22-4). |
+| F43-9 | Agent hooks report through quasd, naming the tab's id, so an agent that outlived an app goes on reporting to the next one; quasd keeps each agent's last status and session for an app that comes later, and the tab follows them (F22-4). Since [F49](#f49-reports-from-tabs-not-opened) the app passes on reports of tabs it has not opened too. |
 | F43-10 | quasd and the app tell each other their protocol's version when they connect. A newer app speaks to an older quasd only in what that version understands, adding to messages but never changing them, and a quasd the app cannot speak to is left running its programs and started anew beside it under the next version's socket. |
 | F43-11 | Where programs did not outlive the restart, such as after a reboot, tabs come back as before: agents resume (F20-3, F22) and terminals show their kept screens (F23). |
 | F43-12 | With `QUAS_DEBUG=1` in its environment, the app, and the quasd it starts, write to a log beside quasd's socket each tab's opening, showing again and letting go, the output they pass on in bytes, and each program's end, so a tab that shows nothing can be traced to where its output stopped. Without it they write nothing. |
@@ -1722,3 +1722,26 @@ See which workspaces have an agent at work, and in which tab, without going to t
 ### Verification
 
 [tests/manual/f48-agents-at-work.md](../tests/manual/f48-agents-at-work.md) has the steps.
+
+## F49. Reports from tabs not opened
+
+### Goal
+
+A workspace's tabs come back only once it is opened after Quas starts (F20-2), while its agents run on in quasd (F43). Their reports were kept by the app for when the tab opens, so a workspace not opened yet showed no notification (F47) and no ring (F48), and quitting did not count its agents at work (F26-1). The page now gets every report, naming the tab by its id, and finds the tab among those kept, without opening any terminal.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F49-1 | A report of an agent tab not opened since Quas started reaches the page with the tab's id (F20-9), and the page finds the tab among those kept for its workspace (F20-1). Its notifications (F47) and its ring (F48) appear as for an opened tab: in the sidebar, the Dock and Notification Center. |
+| F49-2 | No terminal opens for it: its tabs still come back only when its workspace is opened (F20-2), and a notification opened goes there as before (F47-5). |
+| F49-3 | Quitting asks while an agent of any workspace is at work, opened or not (F26-1). |
+| F49-4 | A tab not opened that reports another session, such as after `/clear`, follows it when opened, from the last report the app keeps (F43-9); a session reported before Quas restarts is not followed then. |
+
+### Out of scope
+
+Showing a tab's screen without opening it, and following a session reported before a restart ([backlog](backlog.md)).
+
+### Verification
+
+`src/lib/tabs.test.ts` checks finding a tab by its id among kept ones, and `cargo test` the reports passed on. [tests/manual/f49-reports-from-tabs-not-opened.md](../tests/manual/f49-reports-from-tabs-not-opened.md) has the steps.
