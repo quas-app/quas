@@ -3824,7 +3824,8 @@
     min-width: 16px;
     padding: 0 5px;
     border-radius: 8px;
-    background: #3b82f6;
+    /* White on it reads at 5:1; on #3b82f6 it was 3.7:1. */
+    background: #2563eb;
     color: #ffffff;
     font-size: 11px;
     font-weight: 600;
