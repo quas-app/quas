@@ -23,6 +23,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
+  import { level, readKeptUsage, readUsage, untilReset, type Usage } from "$lib/usage";
   import { feed, itemKey, readComments, tokens, usage, withComment, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
@@ -294,6 +295,35 @@
       if (tab) return { entry, name: tab.name, agent: tab.agent };
     }
     return null;
+  }
+
+  // Claude's usage limits (F51), as agent tabs' status lines pass them on,
+  // the latest kept across restarts.
+  const USAGE_KEY = "quas.claudeUsage";
+  let claudeUsage = $state<Usage | null>(readKeptUsageValue());
+
+  function readKeptUsageValue(): Usage | null {
+    try {
+      return readKeptUsage(JSON.parse(localStorage.getItem(USAGE_KEY) ?? "null"));
+    } catch {
+      return null;
+    }
+  }
+
+  $effect(() => {
+    const kept = JSON.stringify(claudeUsage);
+    try {
+      localStorage.setItem(USAGE_KEY, kept);
+    } catch {
+      // Still shown; it is only not kept.
+    }
+  });
+
+  /** The usage line's tooltip: each limit's reset and when it was told. */
+  function usageTitle(usage: Usage): string {
+    const reset = (name: string, limit: Usage["fiveHour"]) =>
+      limit ? `${name} ${Math.round(limit.usedPercent)}% used${limit.resetsAt ? `, resets ${new Date(limit.resetsAt).toLocaleString()}` : ""}` : null;
+    return [reset("Five hours:", usage.fiveHour), reset("Week:", usage.sevenDay), `As of ${new Date(usage.at).toLocaleTimeString()}`].filter(Boolean).join("\n");
   }
 
   // Aide (experimental): what may need the user, gathered in a view of its
@@ -2193,6 +2223,9 @@
       if (notice && entry) openNotice(entry, notice);
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
+    const stopUsage = listen<unknown>("claude-usage", ({ payload }) => {
+      claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
+    });
     readAide();
     const stopAideCollecting = listen("aide-collecting", () => (aideCollecting = true));
     const stopAideCollected = listen("aide-collected", () => readAide());
@@ -2211,6 +2244,7 @@
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
       stopNoticeClicks.then((stop) => stop());
+      stopUsage.then((stop) => stop());
       stopAideCollecting.then((stop) => stop());
       stopAideCollected.then((stop) => stop());
       stopQuit.then((stop) => stop());
@@ -2305,6 +2339,17 @@
       {/if}
       <button class="tool new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
+      <!-- Claude's usage, as the agents last told it (F51-3). -->
+      {#if claudeUsage}
+        <p class="usage" title={usageTitle(claudeUsage)}>
+          {#if claudeUsage.fiveHour}
+            <span>5h <b class={level(claudeUsage.fiveHour.usedPercent)}>{Math.round(claudeUsage.fiveHour.usedPercent)}%</b>{#if claudeUsage.fiveHour.resetsAt}<span class="usage-reset"> · {untilReset(claudeUsage.fiveHour.resetsAt, now)}</span>{/if}</span>
+          {/if}
+          {#if claudeUsage.sevenDay}
+            <span>7d <b class={level(claudeUsage.sevenDay.usedPercent)}>{Math.round(claudeUsage.sevenDay.usedPercent)}%</b>{#if claudeUsage.sevenDay.resetsAt}<span class="usage-reset"> · {untilReset(claudeUsage.sevenDay.resetsAt, now)}</span>{/if}</span>
+          {/if}
+        </p>
+      {/if}
     </nav>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -3346,6 +3391,35 @@
 
   .tool.new {
     width: 100%;
+  }
+
+  /* Claude's usage at the bottom of the sidebar: dim, its percentages colored by how near the limit (F51-3). */
+  .usage {
+    display: flex;
+    gap: 12px;
+    /* Pushed to the sidebar's bottom edge, whatever is above. */
+    margin: auto 0 0;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: #6e6e6e;
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+  }
+
+  .usage b {
+    font-weight: 600;
+  }
+
+  .usage b.calm {
+    color: #b4b4b4;
+  }
+
+  .usage b.warm {
+    color: #f0b429;
+  }
+
+  .usage b.hot {
+    color: #e5806b;
   }
 
   .groups {

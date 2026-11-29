@@ -724,16 +724,37 @@ pub fn forward_hook() {
     let _ = hooks::forward(&input, socket.as_deref().map(std::path::Path::new), terminal.as_deref());
 }
 
-/// Quas's hooks for an agent to take with one run, running this executable,
-/// or None when they are installed in the user's settings, so no event
-/// arrives twice (F22-1).
+/// Quas's settings for an agent to take with one run, running this
+/// executable: its status line (F51), and its hooks unless they are installed
+/// in the user's settings, so no event arrives twice (F22-1).
 fn hook_settings() -> Option<String> {
     let installed = hooks::settings_path().and_then(|settings| hooks::is_installed(&settings)).unwrap_or(false);
-    if installed {
-        return None;
-    }
     let app = std::env::current_exe().ok()?;
-    Some(hooks::settings_json(&app))
+    Some(hooks::settings_json(&app, !installed))
+}
+
+/// What the status line an agent tab passes runs (F51): `quas-app
+/// status-line` passes Claude's usage on to the app, then runs the user's own
+/// status line with the same input and prints what it prints.
+pub fn status_line() {
+    let mut input = String::new();
+    let _ = std::io::stdin().take(1 << 20).read_to_string(&mut input);
+    let socket = std::env::var_os(hooks::SOCKET_ENV).filter(|value| !value.is_empty());
+    let terminal = std::env::var(hooks::TERMINAL_ENV).ok().filter(|value| !value.is_empty());
+    let _ = hooks::forward_usage(&input, socket.as_deref().map(std::path::Path::new), terminal.as_deref());
+    let Some(next) = std::env::var(hooks::STATUS_LINE_NEXT_ENV).ok().filter(|command| !command.trim().is_empty()) else { return };
+    let child = std::process::Command::new("/bin/sh")
+        .args(["-c", &next])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .spawn();
+    if let Ok(mut child) = child {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = std::io::Write::write_all(&mut stdin, input.as_bytes());
+        }
+        let _ = child.wait();
+    }
 }
 
 /// The agents a tab can run, in the order the app offers them.
@@ -824,6 +845,10 @@ fn tab_command(
     // tab, which passes them on to the app (F43-9).
     command.env(hooks::TERMINAL_ENV, tab);
     command.env(hooks::SOCKET_ENV, hooks_socket);
+    // Quas's status line runs the user's own after it (F51-2).
+    if let Some(next) = hooks::user_status_line() {
+        command.env(hooks::STATUS_LINE_NEXT_ENV, next);
+    }
     terminal_env(&mut command);
     if std::env::var_os("LANG").is_none() {
         // Apps launched from Finder have no locale; without one, shells and
@@ -883,6 +908,13 @@ pub fn run() {
             let hooks_app = app.handle().clone();
             let on_hook = move |line: String| {
                 let Ok(message) = serde_json::from_str::<hooks::HookMessage>(&line) else { return };
+                // Claude's usage goes straight to the page, kept for no tab (F51-1).
+                if message.event == hooks::USAGE_EVENT {
+                    if let Some(limits) = message.text.as_deref().and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()) {
+                        let _ = hooks_app.emit("claude-usage", limits);
+                    }
+                    return;
+                }
                 let (id, message) = hooks_app.state::<Terminals>().report(message);
                 agent::emit(&hooks_app, id, message);
             };

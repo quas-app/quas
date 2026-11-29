@@ -112,10 +112,57 @@ fn has_transcript(config: &Path, id: &str) -> bool {
     projects.flatten().any(|project| project.path().join(&file).is_file())
 }
 
-/// Quas's hooks as settings JSON, for an agent to take with one run
-/// instead of from the user's settings (F22): `{"hooks": {...}}`.
-pub fn settings_json(quas: &Path) -> String {
-    Value::Object(Map::from_iter([("hooks".to_owned(), Value::Object(hook_groups(quas)))])).to_string()
+/// Quas's settings for an agent to take with one run (F22): its status
+/// line, which passes Claude's usage on (F51), and, with `with_hooks`, its
+/// hooks, instead of from the user's settings: `{"statusLine": ..., "hooks": {...}}`.
+pub fn settings_json(quas: &Path, with_hooks: bool) -> String {
+    let mut settings = Map::new();
+    settings.insert("statusLine".to_owned(), json!({ "type": "command", "command": status_line_command(quas) }));
+    if with_hooks {
+        settings.insert("hooks".to_owned(), Value::Object(hook_groups(quas)));
+    }
+    Value::Object(settings).to_string()
+}
+
+/// Variable with the status line command the user set, which Quas's status
+/// line runs after it, so it still shows (F51-2).
+pub const STATUS_LINE_NEXT_ENV: &str = "QUAS_STATUS_LINE_NEXT";
+/// The event name Claude's usage is passed on under, as no hook is named.
+pub const USAGE_EVENT: &str = "QuasUsage";
+
+/// The status line command an agent tab runs: `quas status-line`.
+pub fn status_line_command(quas: &Path) -> String {
+    let quoted = quas.to_string_lossy().replace('\'', r"'\''");
+    format!("'{quoted}' status-line")
+}
+
+/// The status line command in the user's settings, if one is set.
+pub fn user_status_line() -> Option<String> {
+    let settings = read_settings(&settings_path().ok()?).ok()?;
+    let line = settings.get("statusLine")?;
+    (line.get("type")?.as_str()? == "command").then(|| line.get("command")?.as_str().map(str::to_owned))?
+}
+
+/// Passes on Claude's usage limits in what Claude Code gives its status
+/// line (F51-1): `rate_limits`, sent as event [`USAGE_EVENT`] with the
+/// limits as its text. Does nothing outside a Quas terminal or without them.
+pub fn forward_usage(stdin: &str, socket: Option<&Path>, terminal: Option<&str>) -> Result<()> {
+    let (Some(socket), Some(terminal)) = (socket, terminal) else {
+        return Ok(());
+    };
+    let Some(limits) = serde_json::from_str::<Value>(stdin).ok().and_then(|input| input.get("rate_limits").cloned()).filter(|limits| !limits.is_null()) else {
+        return Ok(());
+    };
+    let message = HookMessage { terminal: terminal.to_owned(), event: USAGE_EVENT.to_owned(), session: None, detail: None, text: Some(limits.to_string()) };
+    send(socket, &message)
+}
+
+fn send(socket: &Path, message: &HookMessage) -> Result<()> {
+    let mut line = serde_json::to_string(message).map_err(|error| Error::new(error.to_string()))?;
+    line.push('\n');
+    let mut stream = UnixStream::connect(socket).map_err(|error| io_error(socket, error))?;
+    stream.set_write_timeout(Some(SEND_TIMEOUT)).map_err(|error| io_error(socket, error))?;
+    stream.write_all(line.as_bytes()).map_err(|error| io_error(socket, error))
 }
 
 /// One matcher group running `quas` for each event, keyed by event.
@@ -207,11 +254,7 @@ pub fn forward(stdin: &str, socket: Option<&Path>, terminal: Option<&str>) -> Re
         detail: detail(&input),
         text: text(&input),
     };
-    let mut line = serde_json::to_string(&message).map_err(|error| Error::new(error.to_string()))?;
-    line.push('\n');
-    let mut stream = UnixStream::connect(socket).map_err(|error| io_error(socket, error))?;
-    stream.set_write_timeout(Some(SEND_TIMEOUT)).map_err(|error| io_error(socket, error))?;
-    stream.write_all(line.as_bytes()).map_err(|error| io_error(socket, error))
+    send(socket, &message)
 }
 
 /// Longest detail sent, in characters, its last one `…` when cut.
@@ -460,8 +503,37 @@ mod tests {
     }
 
     #[test]
+    fn settings_json_has_the_status_line_and_without_hooks_none() {
+        let settings: Value = serde_json::from_str(&settings_json(Path::new("/a b/quas-app"), false)).unwrap();
+        assert_eq!(settings["statusLine"]["type"], "command");
+        assert_eq!(settings["statusLine"]["command"], "'/a b/quas-app' status-line");
+        assert!(settings.get("hooks").is_none());
+    }
+
+    #[test]
+    fn usage_is_passed_on_from_the_status_line_input() {
+        let dir = std::env::temp_dir().join(format!("quas-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("s");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let input = r#"{"model":{},"rate_limits":{"five_hour":{"used_percentage":42,"resets_at":"2026-11-29T10:00:00Z"}}}"#;
+        forward_usage(input, Some(&socket), Some("tab")).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(stream), &mut line).unwrap();
+        let message: HookMessage = serde_json::from_str(&line).unwrap();
+        assert_eq!((message.terminal.as_str(), message.event.as_str()), ("tab", USAGE_EVENT));
+        let limits: Value = serde_json::from_str(message.text.as_deref().unwrap()).unwrap();
+        assert_eq!(limits["five_hour"]["used_percentage"], 42);
+        // Without limits, or outside Quas, nothing is sent.
+        forward_usage(r#"{"rate_limits":null}"#, Some(&socket), Some("tab")).unwrap();
+        forward_usage(input, None, Some("tab")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn settings_json_has_the_installed_hooks() {
-        let settings: Value = serde_json::from_str(&settings_json(Path::new("/app/quas-app"))).unwrap();
+        let settings: Value = serde_json::from_str(&settings_json(Path::new("/app/quas-app"), true)).unwrap();
         let hooks = settings["hooks"].as_object().unwrap();
         assert_eq!(hooks.len(), EVENTS.len());
         let notification = &hooks["Notification"][0];
