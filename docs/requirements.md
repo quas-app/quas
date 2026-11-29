@@ -319,6 +319,7 @@ Keep several programs at hand in one workspace, such as an agent, a shell for gi
 | F7-7 | Shortcuts match physical keys, so they work with any input source, including Korean. |
 | F7-8 | Ending a tab's program, by closing the tab or when the page reloads, hangs it up, and two seconds later kills whatever still runs on its terminal, with the process groups it was in, so a process started meanwhile, such as a tool an agent was starting, goes too. Programs that ignore the hangup, as Claude Code does, are not left running, and a reload does not leave a second agent resuming the same session. |
 | F7-9 | Tabs opening at the same moment, such as those of several workspaces coming back, each get their terminal: one opening never makes another fail. |
+| F7-10 | Each tab shows before its name what it runs, as the recent tabs list does (F21-5): `✱` in orange for an agent, `>_` for a terminal, brighter on a shown tab. Its ring (F48) or notification mark (F47-4) follows, then its name. The tab with the keyboard focus is underlined in blue, two pixels, on a lighter ground, so it stands out from the other group's shown tab (F17-1). |
 
 ### Out of scope
 
@@ -716,7 +717,7 @@ See two tabs at once, such as Claude Code beside a terminal running a dev server
 
 | ID | Criterion |
 |---|---|
-| F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. |
+| F17-1 | A workspace has one group of tabs, or two side by side, splitting the width evenly. Each group has its own tab bar and shows one of its tabs. The group holding the active tab has the keyboard focus and underlines its shown tab brightly; the other underlines its own dimly. Since F7-10 the line is two pixels, blue under the tab with the keyboard focus, which also has a lighter ground, and gray under the other. |
 | F17-2 | _Since [F45](#f45-moving-tabs-with-keys), the keys move the tab one place, crossing to the other group only from its end._ `⌘⇧→` moves the active tab to the right group, which appears if there is none, and `⌘⇧←` to the left group. It goes where the groups meet: last of the left group, first of the right. In the group already on that side, the key does nothing. The tab keeps running, stays active and shows in its new group, and its old group shows another of its tabs, the most recently used. A group left without tabs disappears, and the other one takes the whole width. |
 | F17-3 | `⌘T` and the `+` button of a group open a tab in that group. `⌘W` closes the active tab; a neighbor in its group becomes active, or, when the group is empty, the other group's shown tab. |
 | F17-4 | `⇧⌘[` `⇧⌘]` move through the tabs of both groups in order, left group first, wrapping around. `⌃Tab` moves through recently used tabs across groups. A click on a tab or in a terminal makes that tab active, focusing its group. |
