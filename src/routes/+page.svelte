@@ -3132,12 +3132,19 @@
     background: transparent;
   }
 
+  /* Where the user is: a ground clearly apart from the hover's, and the
+     name bright and a little heavier. */
   button.selected {
-    background: #222222;
+    background: #262626;
+    color: #ffffff;
+    font-weight: 500;
   }
 
+  /* The keyboard's place, in the focused tab's language (F7-10): a blue
+     edge on a blue-tinted ground, clear on any of the dark grounds. */
   button.highlighted {
-    box-shadow: inset 0 0 0 1px #5a5a5a;
+    background: #1b1f26;
+    box-shadow: inset 0 0 0 1px #3b82f6;
   }
 
   /* Agent notifications (F47-3): a card each under their workspace, tinted
@@ -3167,7 +3174,8 @@
 
   /* The keyboard's highlight frames the card on its edge, as an entry's. */
   .notice.highlighted {
-    box-shadow: inset 0 0 0 1px #5a5a5a;
+    background: #1b1f26;
+    box-shadow: inset 0 0 0 1px #3b82f6;
   }
 
   /* Pointing lights the whole card, its × too, not only the part pointed at. */
