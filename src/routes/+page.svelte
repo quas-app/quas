@@ -3584,7 +3584,7 @@
   /* An inset line, which the scrolling tab bar cannot clip: bright in the
      focused group, dim in the other (F17). */
   .tab.shown {
-    box-shadow: inset 0 -2px 0 #555555;
+    box-shadow: inset 0 -2px 0 #6e6e6e;
   }
 
   /* The tab with the keyboard: a blue line and a lighter ground. */
@@ -3700,6 +3700,12 @@
 
   .tab.shown button {
     color: #e6e6e6;
+  }
+
+  /* The other group's shown tab: its name a step dimmer than the focused
+     one's, so the line is not the only sign of where the keyboard is (F17-1). */
+  .group:not(.focused) .tab.shown button {
+    color: #b4b4b4;
   }
 
   .tab-kind {
