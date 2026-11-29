@@ -1,8 +1,9 @@
 /**
- * Agent notifications (F47): what an agent tab's hooks report that the user
- * should come back for, one per tab, read once the tab is looked at. Plain
- * data and functions returning new lists, so the page can keep them in
- * reactive state and these rules can be tested without a page.
+ * Agent notifications (F47): what agent tabs' hooks report, kept as one
+ * history that the sidebar, the tab bar and Aide (F50) all show from: the
+ * sidebar a tab's unread ones and latest read one, Aide all of it. Plain data
+ * and functions returning new lists, so the page can keep them in reactive
+ * state and these rules can be tested without a page.
  */
 
 /** What a notification says: the agent needs input, or ended its turn. */
@@ -23,7 +24,15 @@ export type Notice = {
   /** When it notified, in milliseconds since the epoch. */
   at: number;
   read: boolean;
+  /**
+   * Put away: removed by the user or its tab closed. Out of the sidebar and
+   * the tab bar, still in the history Aide shows (F50-4).
+   */
+  dismissed?: boolean;
 };
+
+/** How many notifications the history keeps, besides any still unread. */
+export const HISTORY_KEEP = 300;
 
 /**
  * What a hook event means here (F47-1): a notification, the agent working
@@ -46,54 +55,73 @@ export function hookActivity(event: string): NoticeKind | "working" | null {
   }
 }
 
-/**
- * Of each tab's notifications, every unread one and the latest read one
- * (F47-2); the list is newest first.
- */
+/** Whether the sidebar and the tab bar show it as unread. */
+const showsUnread = (notice: Notice) => !notice.read && !notice.dismissed;
+
+/** The history newest first, keeping every unread one and the newest of the rest. */
 function pruned(list: Notice[]): Notice[] {
-  const read = new Set<string>();
-  return list.filter((notice) => {
-    if (!notice.read) return true;
-    if (read.has(notice.terminal)) return false;
-    read.add(notice.terminal);
-    return true;
-  });
+  let kept = 0;
+  return list.filter((notice) => showsUnread(notice) || ++kept <= HISTORY_KEEP);
 }
 
-/** Adds `notice` first, keeping its tab's unread ones and latest read one (F47-2). */
+/** Adds `notice` first (F47-2). */
 export function notify(list: Notice[], notice: Notice): Notice[] {
   return pruned([notice, ...list]);
 }
 
-/**
- * The list with tab `terminal`'s notifications read, of which only the
- * latest stays (F47-2); the same list when there is nothing to read.
- */
+/** The list with tab `terminal`'s notifications read; the same list when there is nothing to read. */
 export function markRead(list: Notice[], terminal: string): Notice[] {
   if (!list.some((notice) => notice.terminal === terminal && !notice.read)) return list;
-  return pruned(list.map((notice) => (notice.terminal === terminal ? { ...notice, read: true } : notice)));
+  return list.map((notice) => (notice.terminal === terminal ? { ...notice, read: true } : notice));
 }
 
-/** The list without `notice` (F47-5). */
+const same = (a: Notice, b: Notice) => a.terminal === b.terminal && a.at === b.at;
+const dismiss = (notice: Notice): Notice => ({ ...notice, read: true, dismissed: true });
+
+/** The list with `notice` put away (F47-5). */
 export function removeNotice(list: Notice[], notice: Notice): Notice[] {
-  return list.filter((each) => each.terminal !== notice.terminal || each.at !== notice.at);
+  return list.map((each) => (same(each, notice) ? dismiss(each) : each));
 }
 
+/** The list with a closed tab's notifications put away (F47-6). */
 export function removeTab(list: Notice[], terminal: string): Notice[] {
-  return list.filter((notice) => notice.terminal !== terminal);
+  return list.map((notice) => (notice.terminal === terminal ? dismiss(notice) : notice));
 }
 
+/** The list with a workspace's notifications put away, as Clear Notifications does (F47-5). */
+export function clearWorkspace(list: Notice[], workspace: string): Notice[] {
+  return list.map((notice) => (notice.workspace === workspace ? dismiss(notice) : notice));
+}
+
+/** The list without a removed workspace's notifications, history and all. */
 export function removeWorkspace(list: Notice[], workspace: string): Notice[] {
   return list.filter((notice) => notice.workspace !== workspace);
 }
 
 export function unread(list: Notice[]): number {
-  return list.filter((notice) => !notice.read).length;
+  return list.filter(showsUnread).length;
 }
 
-/** A workspace's notifications, newest first (F47-3). */
+/** A tab's unread notification, if any, for its mark in the tab bar (F47-4). */
+export function unreadOf(list: Notice[], terminal: string): Notice | undefined {
+  return list.find((notice) => notice.terminal === terminal && showsUnread(notice));
+}
+
+/**
+ * What the sidebar shows of a workspace, newest first: of each tab not put
+ * away, every unread notification and the latest read one (F47-2, F47-3).
+ */
 export function inWorkspace(list: Notice[], workspace: string): Notice[] {
-  return list.filter((notice) => notice.workspace === workspace).sort((a, b) => b.at - a.at);
+  const read = new Set<string>();
+  return list
+    .filter((notice) => notice.workspace === workspace && !notice.dismissed)
+    .sort((a, b) => b.at - a.at)
+    .filter((notice) => {
+      if (!notice.read) return true;
+      if (read.has(notice.terminal)) return false;
+      read.add(notice.terminal);
+      return true;
+    });
 }
 
 /** How long ago `at` was at `now`: `now`, `3m`, `2h` or `4d` (F47-3). */
@@ -120,6 +148,23 @@ export function readNotices(value: unknown): Notice[] {
       (notice.detail === undefined || typeof notice.detail === "string") &&
       (notice.text === undefined || typeof notice.text === "string") &&
       typeof notice.at === "number" &&
-      typeof notice.read === "boolean",
+      typeof notice.read === "boolean" &&
+      (notice.dismissed === undefined || typeof notice.dismissed === "boolean"),
   );
+}
+
+/**
+ * The history with reports Aide kept apart before it shared this one (F50)
+ * added, read and put away, each once; `old` as Aide kept them.
+ */
+export function withOldReports(list: Notice[], old: unknown): Notice[] {
+  if (!Array.isArray(old)) return list;
+  const added: Notice[] = [];
+  for (const item of old) {
+    if (typeof item !== "object" || item === null) continue;
+    const { source: _source, ...rest } = item as Record<string, unknown>;
+    const [notice] = readNotices([{ ...rest, read: true, dismissed: true }]);
+    if (notice && ![...list, ...added].some((each) => same(each, notice))) added.push(notice);
+  }
+  return pruned([...list, ...added].sort((a, b) => b.at - a.at));
 }

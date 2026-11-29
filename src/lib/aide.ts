@@ -1,23 +1,14 @@
 /**
  * Aide (experimental): what it gathers that may need the user, from the
- * agents' reports and from Slack, as one feed, and what its Slack runs cost.
- * Plain data and functions, tested without a page.
+ * agents' reports, which it shares with the notifications (F47), and from
+ * Slack, as one feed, and what its Slack runs cost. Plain data and
+ * functions, tested without a page.
  */
 
-/** An agent's report, kept as it arrived. */
-export type AgentItem = {
-  source: "agent";
-  /** Milliseconds since the epoch. */
-  at: number;
-  workspace: string;
-  terminal: string;
-  tab: string;
-  kind: "input" | "done";
-  /** Its first line. */
-  detail?: string;
-  /** All of it, for the preview. */
-  text?: string;
-};
+import type { Notice } from "$lib/notifications";
+
+/** An agent's report, from the notifications' history (F47). */
+export type AgentItem = Notice & { source: "agent" };
 
 /** What a Slack run found, as the app keeps it. */
 export type SlackFound = { at: string; place: string; from: string; summary: string; why: string; link: string };
@@ -41,16 +32,9 @@ export type Run = {
 
 export type FeedItem = AgentItem | SlackItem;
 
-/** How many agent reports are kept. */
-export const AGENT_KEEP = 300;
-
-/** The agent reports with `item` added, the newest last, up to AGENT_KEEP. */
-export function addAgentItem(items: AgentItem[], item: AgentItem): AgentItem[] {
-  return [...items, item].slice(-AGENT_KEEP);
-}
-
 /** One feed, newest first; Slack items found twice (by link, else by text) once. */
-export function feed(agent: AgentItem[], slack: SlackFound[]): FeedItem[] {
+export function feed(notices: Notice[], slack: SlackFound[]): FeedItem[] {
+  const agent: AgentItem[] = notices.map((notice) => ({ ...notice, source: "agent" }));
   const seen = new Set<string>();
   const fromSlack: SlackItem[] = [];
   for (const found of slack) {
@@ -75,22 +59,6 @@ export function usage(runs: Run[], since: number) {
     inputTokens: sum((run) => run.input_tokens + run.cache_read_tokens + run.cache_write_tokens),
     outputTokens: sum((run) => run.output_tokens),
   };
-}
-
-/** Agent reports as kept, leaving out any that are malformed. */
-export function readAgentItems(value: unknown): AgentItem[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is AgentItem =>
-      typeof item === "object" &&
-      item !== null &&
-      item.source === "agent" &&
-      typeof item.at === "number" &&
-      typeof item.workspace === "string" &&
-      typeof item.terminal === "string" &&
-      typeof item.tab === "string" &&
-      (item.kind === "input" || item.kind === "done"),
-  );
 }
 
 /** A token count in short: 950, 12.3k, 1.2M. */

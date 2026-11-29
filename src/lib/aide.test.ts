@@ -1,29 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { addAgentItem, AGENT_KEEP, feed, readAgentItems, tokens, usage, type AgentItem, type Run } from "$lib/aide";
+import { feed, tokens, usage, type Run } from "$lib/aide";
+import type { Notice } from "$lib/notifications";
 
-const agent = (at: number): AgentItem => ({ source: "agent", at, workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done" });
+const notice = (at: number): Notice => ({ workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done", at, read: true });
 const run = (at: number, extra: Partial<Run> = {}): Run => ({ at, source: "slack", found: 1, error: null, duration_ms: 1000, turns: 2, cost_usd: 0.02, input_tokens: 10, output_tokens: 100, cache_read_tokens: 1000, cache_write_tokens: 50, ...extra });
 
 describe("Aide's feed", () => {
-  it("merges agent reports and Slack finds, newest first, each Slack message once", () => {
+  it("merges the notifications' history and Slack finds, newest first, each Slack message once", () => {
     const slack = [
       { at: "2026-11-27T01:03:09Z", place: "#dev", from: "Flora", summary: "Deploy Monday", why: "deadline", link: "https://x/p1" },
       { at: "2026-11-27T01:03:09Z", place: "#dev", from: "Flora", summary: "Deploy Monday", why: "deadline", link: "https://x/p1" },
     ];
-    const items = feed([agent(Date.parse("2026-11-27T02:00:00Z"))], slack);
-    expect(items.map((item) => item.source)).toEqual(["agent", "slack"]);
-  });
-
-  it("keeps the latest agent reports only", () => {
-    let items: AgentItem[] = [];
-    for (let at = 0; at < AGENT_KEEP + 5; at++) items = addAgentItem(items, agent(at));
-    expect(items.length).toBe(AGENT_KEEP);
-    expect(items[0].at).toBe(5);
-  });
-
-  it("reads back kept reports, leaving out the malformed", () => {
-    expect(readAgentItems([agent(1), { source: "agent" }, null]).length).toBe(1);
-    expect(readAgentItems("x")).toEqual([]);
+    const items = feed([notice(Date.parse("2026-11-27T02:00:00Z")), { ...notice(1), dismissed: true }], slack);
+    expect(items.map((item) => item.source)).toEqual(["agent", "slack", "agent"]);
   });
 });
 

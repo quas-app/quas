@@ -14,13 +14,16 @@
     removeNotice,
     removeTab as removeTabNotice,
     removeWorkspace as removeWorkspaceNotices,
+    clearWorkspace as clearWorkspaceNotices,
+    unreadOf,
+    withOldReports,
     unread,
     type Notice,
   } from "$lib/notifications";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
-  import { addAgentItem, feed, readAgentItems, tokens, usage, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
+  import { feed, tokens, usage, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -144,9 +147,17 @@
   let now = $state(Date.now());
   let windowFocused = $state(document.hasFocus());
 
+  /** Where Aide kept agents' reports apart before it shared the notifications' history. */
+  const OLD_AIDE_REPORTS_KEY = "quas.aideAgentItems";
+
   function readKeptNotices(): Notice[] {
     try {
-      return readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
+      const kept = readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
+      const old = localStorage.getItem(OLD_AIDE_REPORTS_KEY);
+      if (old === null) return kept;
+      // Once: Aide's own reports join the history, and their key goes.
+      localStorage.removeItem(OLD_AIDE_REPORTS_KEY);
+      return withOldReports(kept, JSON.parse(old));
     } catch {
       return [];
     }
@@ -198,7 +209,7 @@
 
   /** The tab's unread notification, if any, for its mark in the tab bar (F47-4). */
   function unreadNotice(tab: Tab): Notice | undefined {
-    return notices.find((notice) => notice.terminal === tab.terminal && !notice.read);
+    return tab.terminal ? unreadOf(notices, tab.terminal) : undefined;
   }
 
   /** The name a notification shows: its tab's, while the tab is open, else the one it kept. */
@@ -288,10 +299,8 @@
   // Aide (experimental): what may need the user, gathered in a view of its
   // own: agents' reports at once, other sources gathered every so often, with
   // what each gathering cost.
-  const AIDE_AGENT_KEY = "quas.aideAgentItems";
   const AIDE_SEEN_KEY = "quas.aideSeen";
   let aideShown = $state(false);
-  let agentItems = $state<AgentItem[]>(readKeptAgentItems());
   let slackFound = $state<SlackFound[]>([]);
   let aideRuns = $state<Run[]>([]);
   let aideCollecting = $state(false);
@@ -301,30 +310,20 @@
   let aideFocus = $state(0);
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
-  const aideFeed = $derived(feed(agentItems, slackFound));
+  const aideFeed = $derived(feed(notices, slackFound));
   const aideNew = $derived(aideFeed.filter(isAideNew).length);
 
   /**
    * Whether an item is new: it came since Aide was last closed and, for an
-   * agent's report, its notification is still unread, so one read where it
-   * came, such as in the tab being looked at (F47-4), is not new again.
+   * agent's report, is still unread, so one read where it came, such as in
+   * the tab being looked at (F47-4), is not new again.
    */
   function isAideNew(item: FeedItem): boolean {
-    if (item.at <= aideSeen) return false;
-    if (item.source !== "agent") return true;
-    return notices.some((notice) => notice.terminal === item.terminal && notice.at === item.at && !notice.read);
+    return item.at > aideSeen && (item.source !== "agent" || !item.read);
   }
   const lastRun = $derived(aideRuns.at(-1));
   /** Today's runs, from local midnight. */
   const aideUsage = $derived(usage(aideRuns, Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000)));
-
-  function readKeptAgentItems(): AgentItem[] {
-    try {
-      return readAgentItems(JSON.parse(localStorage.getItem(AIDE_AGENT_KEY) ?? "null"));
-    } catch {
-      return [];
-    }
-  }
 
   function readAideSeen(): number {
     try {
@@ -333,15 +332,6 @@
       return 0;
     }
   }
-
-  $effect(() => {
-    const kept = JSON.stringify(agentItems);
-    try {
-      localStorage.setItem(AIDE_AGENT_KEY, kept);
-    } catch {
-      // Still shown; it is only not kept.
-    }
-  });
 
   async function readAide() {
     const [found, runs, collecting, next] = await invoke<[SlackFound[], Run[], boolean, number]>("aide_read").catch(
@@ -424,24 +414,13 @@
     }
     const entry = entries.find((candidate) => candidate.cwd === item.workspace);
     if (!entry) return;
-    leaveAide();
-    const notice = notices.find((candidate) => candidate.terminal === item.terminal);
-    if (notice) openNotice(entry, notice);
-    else {
-      select(entry).then(() => {
-        const tab = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.terminal === item.terminal);
-        if (tab) activateTab(tab.id);
-      });
-    }
+    // A report is a notification: going to it reads its tab's (F47-5).
+    openNotice(entry, item);
   }
 
-  /**
-   * An agent's report whole: as kept, else from its notification while that
-   * is kept, for reports kept before their text was, else its first line.
-   */
+  /** An agent's report whole, else its first line. */
   function agentText(item: AgentItem): string {
-    const notice = notices.find((candidate) => candidate.terminal === item.terminal && candidate.at === item.at);
-    return item.text ?? notice?.text ?? item.detail ?? (item.kind === "input" ? "Needs input" : "Done");
+    return item.text ?? item.detail ?? (item.kind === "input" ? "Needs input" : "Done");
   }
 
   /** A link clicked in the preview opens in the browser, not in place of Quas. */
@@ -474,7 +453,6 @@
     if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
     notices = notify(notices, notice);
-    agentItems = addAgentItem(agentItems, { source: "agent", at: notice.at, workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, ...(detail ? { detail } : {}), ...(text ? { text } : {}) });
     // While Quas is in the back, Notification Center shows it too (F47-8).
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
@@ -1007,7 +985,7 @@
       { text: "Open in Finder", action: () => invoke("open_in_finder", { path: entry.cwd }).catch(showError) },
       { text: "Copy Path", action: () => invoke("clipboard_write", { text: entry.cwd }).catch(showError) },
       ...(inWorkspace(notices, entry.cwd).length
-        ? [{ text: "Clear Notifications", action: () => (notices = removeWorkspaceNotices(notices, entry.cwd)) }]
+        ? [{ text: "Clear Notifications", action: () => (notices = clearWorkspaceNotices(notices, entry.cwd)) }]
         : []),
       "separator",
       { text: "Remove Workspace…", key: "⌘⌫", action: openRemoveWorkspace },
@@ -2152,7 +2130,7 @@
     });
     // A notification clicked in Notification Center goes to its tab (F47-8).
     const stopNoticeClicks = listen<string>("notice-clicked", ({ payload }) => {
-      const notice = notices.find((candidate) => candidate.terminal === payload);
+      const notice = notices.find((candidate) => candidate.terminal === payload && !candidate.dismissed);
       const entry = entries.find((candidate) => candidate.cwd === notice?.workspace);
       if (notice && entry) openNotice(entry, notice);
     });
