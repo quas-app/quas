@@ -2981,10 +2981,11 @@
     /* A fixed height: keys in another face would grow the line otherwise,
        and the sidebar's usage band matches it (F51-3). */
     box-sizing: border-box;
-    height: 27px;
+    height: 32px;
     align-items: center;
     gap: 16px;
-    padding: 0 20px;
+    /* The text 9 pixels above the window's edge, clear of its rounded corners. */
+    padding: 6px 20px 9px;
     border-top: 1px solid var(--line);
     font-size: 11px;
     line-height: 16px;
@@ -3559,7 +3560,8 @@
     column-gap: 8px;
     row-gap: 4px;
     margin: auto -8px -14px;
-    padding: 6px 16px 5px;
+    /* Its bottom row level with the key bar's text, 9 pixels above the edge. */
+    padding: 6px 16px 9px;
     font-size: 11px;
     line-height: 16px;
     font-variant-numeric: tabular-nums;
