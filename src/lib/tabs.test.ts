@@ -13,7 +13,6 @@ import {
   focusedGroup,
   moveActive,
   moveActiveToGroup,
-  sendActiveTo,
   placeTab,
   splitOff,
   removeTab,
@@ -543,29 +542,6 @@ describe("dragging tabs (F46)", () => {
     expect(splitOff(single, 1, 1)).toBe(false);
     expect(splitOff(single, 1, 0)).toBe(false);
     expect(groups(single)).toEqual([[1], []]);
-  });
-});
-
-describe("sending a tab straight to a group (F45-7)", () => {
-  it("moves it to the other group, wherever it is in its own", () => {
-    const state = three();
-    activate(state, 1);
-    expect(sendActiveTo(state, 1)).toBe(true);
-    expect(groups(state)).toEqual([[2, 3], [1]]);
-    expect(sendActiveTo(state, 1)).toBe(false);
-    expect(sendActiveTo(state, 0)).toBe(true);
-    expect(groups(state)).toEqual([[2, 3, 1], []]);
-  });
-
-  it("splits a single group with the tab alone on the left", () => {
-    const state = three();
-    activate(state, 2);
-    expect(sendActiveTo(state, 0)).toBe(true);
-    expect(groups(state)).toEqual([[2], [1, 3]]);
-    expect(state.active).toBe(2);
-    const single = emptyTabs();
-    addTab(single, 1, "Terminal");
-    expect(sendActiveTo(single, 0)).toBe(false);
   });
 });
 

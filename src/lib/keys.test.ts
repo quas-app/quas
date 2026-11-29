@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveTabStep, turnsAfterFlip, wheelTurns, wheelWay, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveTabStep, turnsAfterFlip, wheelTurns, wheelWay, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -58,13 +58,6 @@ describe("tab shortcuts (F7, F15, F16)", () => {
 });
 
 describe("moving tabs (F17, F45)", () => {
-  it("maps ⌥⌘← and ⌥⌘→ to the groups (F45-7)", () => {
-    expect(moveToGroupShortcut(press("ArrowLeft", { ...cmd, altKey: true }))).toBe(0);
-    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, altKey: true }))).toBe(1);
-    expect(moveToGroupShortcut(press("ArrowRight", cmd))).toBeNull();
-    expect(moveToGroupShortcut(press("ArrowRight", { ...cmd, altKey: true, shiftKey: true }))).toBeNull();
-  });
-
   it("maps ⇧⌘← and ⇧⌘→ to a place left and right", () => {
     expect(moveTabStep(press("ArrowLeft", { ...cmd, shiftKey: true }))).toBe(-1);
     expect(moveTabStep(press("ArrowRight", { ...cmd, shiftKey: true }))).toBe(1);
