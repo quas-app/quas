@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
+  import { tip } from "$lib/tooltip";
 
   type Props = {
     label: string;
@@ -93,7 +94,7 @@
     tabindex="-1"
     onkeydown={onKeydown}
   >
-    <button class="close" tabindex="-1" onclick={cancel} disabled={busy} aria-label="Close" title="Close">×</button>
+    <button class="close" tabindex="-1" onclick={cancel} disabled={busy} aria-label="Close" use:tip={"Close"}>×</button>
     {@render children()}
     <div class="footer">
       {#if busy}

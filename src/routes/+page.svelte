@@ -23,6 +23,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
+  import { tip } from "$lib/tooltip";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
   import { feed, itemKey, readComments, tokens, usage, withComment, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
@@ -2355,7 +2356,7 @@
       <div class="brand">
         <span>Quas</span>
         <span class="brand-keys">
-          <span class="key-hint" title="Narrower (⌘[), wider (⌘]), default width (⌘\)">
+          <span class="key-hint" use:tip={"Narrower (⌘[), wider (⌘]), default width (⌘\\)"}>
             Width <kbd>⌘[</kbd><kbd>⌘]</kbd><kbd>⌘\</kbd>
           </span>
           <button class="tool hide" onclick={toggleSidebar}>Hide <kbd>⌘B</kbd></button>
@@ -2425,14 +2426,14 @@
         </p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
-          <span title="Move between workspaces with the arrows">Focus <kbd>⇧⌘E</kbd></span>
+          <span use:tip={"Move between workspaces with the arrows"}>Focus <kbd>⇧⌘E</kbd></span>
         </p>
       {/if}
       <button class="tool new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
       <!-- Claude's usage, as the agents last told it (F51-3). -->
       {#if claudeUsage && usageRows.length}
-        <div class="usage" title={usageTip(claudeUsage, now)}>
+        <div class="usage" use:tip={usageTip(claudeUsage, now)}>
           {#each usageRows as row (row.label)}
             <!-- The meter fills to the use; the mark shows how much of the window has passed. -->
             <div class="limit {row.level}" class:stale={row.stale}>
@@ -2448,7 +2449,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="resizer"
-      title="Drag to resize (⌘[ ⌘]); double-click for the default width (⌘\)"
+      use:tip={"Drag to resize (⌘[ ⌘]); double-click for the default width (⌘\\)"}
       onpointerdown={startResize}
       ondblclick={() => saveSidebarWidth(SIDEBAR_WIDTH.default)}
     ></div>
@@ -2505,7 +2506,7 @@
         <p class="repos">
           {#each current.workspace.repos as repo (repo.name)}
             {@const state = repoStates[repo.path]}
-            <span class="repo" title={state ? describeStatus(state) : undefined}>
+            <span class="repo" use:tip={state ? describeStatus(state) : undefined}>
               <span>{repo.name}</span>
               <span class="branch">({repo.branch})</span>
               {#if state}
@@ -2540,7 +2541,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="split"
-            title="Drag to resize (⌥⌘[ ⌥⌘]); double-click for half and half (⌥⌘\)"
+            use:tip={"Drag to resize (⌥⌘[ ⌥⌘]); double-click for half and half (⌥⌘\\)"}
             onpointerdown={startGroupResize}
             ondblclick={() => saveGroupSplit(GROUP_SPLIT.even)}
           ></div>
@@ -2593,7 +2594,7 @@
                     <button
                       role="tab"
                       aria-selected={tab.id === currentTabs?.shown[group]}
-                      title="Double-click to rename (⇧⌘R)"
+                      use:tip={"Double-click to rename (⇧⌘R)"}
                       onclick={() => activateTab(tab.id)}
                       ondblclick={() => startRename(tab.id)}
                     >
@@ -2608,7 +2609,7 @@
                       {tabLabel(tab)}
                     </button>
                   {/if}
-                  <button class="close-tab" aria-label="Close {tabLabel(tab)}" title="Close (⌘W)" onclick={() => closeTab(tab.id)}>
+                  <button class="close-tab" aria-label="Close {tabLabel(tab)}" use:tip={"Close (⌘W)"} onclick={() => closeTab(tab.id)}>
                     ×
                   </button>
                 </div>
@@ -2617,7 +2618,7 @@
               <span class="new-tabs">
                 <button
                   class="new-tab"
-                  title="New tab (⌘T)"
+                  use:tip={"New tab (⌘T)"}
                   aria-label="New tab"
                   aria-haspopup="menu"
                   aria-expanded={tabMenu?.group === group}

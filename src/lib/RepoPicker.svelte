@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { tick } from "svelte";
+  import { tip } from "$lib/tooltip";
   import { parentPath, splitPath, splitStart } from "$lib/paths";
   import { holdsRepository, listDirectory, repoBranches, type BranchEntry, type DirEntry, type Repo } from "$lib/workspaces";
 
@@ -391,7 +392,7 @@
   {#if chosen.length > 0}
     <div class="chips">
       {#each chosen as repo (repo.path)}
-        <button class="chip" tabindex="-1" onclick={() => unchoose(repo)} title="Remove {repo.name}"
+        <button class="chip" tabindex="-1" onclick={() => unchoose(repo)} use:tip={`Remove ${repo.name}`}
           ><span class="check" aria-hidden="true">✓</span>{repo.name}{#if repo.start}<span class="start">@ {repo.start}</span>{/if}<span
             class="remove"
             aria-hidden="true">×</span
