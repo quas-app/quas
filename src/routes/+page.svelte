@@ -2712,7 +2712,7 @@
                       {item.place} · {item.from}
                     {/if}
                   </span>
-                  <span class="aide-time">{#if aideComments[itemKey(item)]}<span class="aide-commented" aria-label="Commented">✎</span> {/if}{aideTime(item.at)}</span>
+                  <span class="aide-time">{#if aideComments[itemKey(item)]}<span class="aide-commented" aria-label="Commented">✎</span> {/if}{aideTime(item.at)}{#if isAideNew(item)}<span class="aide-new-dot" aria-label="New"></span>{/if}</span>
                   <span class="aide-summary">
                     {#if item.source === "agent"}
                       <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
@@ -3948,8 +3948,21 @@
     color: #e6e6e6;
   }
 
-  .aide-item.new {
-    background: #171a1f;
+  /* New: its place and summary bright and a blue dot after its time, apart
+     from the keyboard's blue frame (#2), whatever the ground. */
+  .aide-item.new .aide-where {
+    color: #e6e6e6;
+    font-weight: 600;
+  }
+
+  .aide-new-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #3b82f6;
+    vertical-align: 1px;
   }
 
   .aide-source {
