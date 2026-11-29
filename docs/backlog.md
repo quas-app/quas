@@ -13,6 +13,7 @@ Work that has been asked for or deferred, roughly in the order it may be picked 
 
 - **Command palette (`⌘K`).** Find and run every action by name: new workspace, add or remove repositories, remove the workspace, go to a workspace or tab.
 - **Jump to the next workspace that needs input.**
+- **See more clearly where `⌃Tab` goes.** The recent tabs list ([F21](requirements.md#f21-recent-tabs-list)) shows only names, and `right` for the right group, so similar tabs are hard to tell apart and the tab reached is easy to miss. To decide what helps most: a clearer highlight, each tab's workspace, kind (agent or terminal), agent state (working ring, notifications) or what it last showed, and where the tab reached sits among the groups.
 
 ## Agent status
 
