@@ -3782,11 +3782,12 @@
     border-bottom: 1px solid #222222;
   }
 
+  /* Neutral: amber means something needs the user (F47), not a label. */
   .experimental {
     padding: 0 5px;
-    border: 1px solid #4a3f22;
+    border: 1px solid #3a3a3a;
     border-radius: 4px;
-    color: #c99a2e;
+    color: #8c8c8c;
     font-size: 10px;
     font-weight: 500;
     letter-spacing: 0.02em;
