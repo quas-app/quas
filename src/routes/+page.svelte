@@ -2175,7 +2175,7 @@
           <span class="key-hint" title="Narrower (⌘[), wider (⌘]), default width (⌘\)">
             Width <kbd>⌘[</kbd><kbd>⌘]</kbd><kbd>⌘\</kbd>
           </span>
-          <button class="key-hint hide" onclick={toggleSidebar} title="Hide the sidebar (⌘B)">Hide <kbd>⌘B</kbd></button>
+          <button class="tool hide" onclick={toggleSidebar}>Hide <kbd>⌘B</kbd></button>
         </span>
       </div>
       <!-- Aide, experimental: what it gathered since last looked at. -->
@@ -2292,9 +2292,7 @@
     {#if current}
       <header>
         {#if sidebarHidden}
-          <button class="show" onclick={toggleSidebar} title="Show the sidebar (⌘B)">
-            <kbd>⌘B</kbd>
-          </button>
+          <button class="tool show" onclick={toggleSidebar}>Show sidebar <kbd>⌘B</kbd></button>
         {/if}
         <div class="summary">
           <h1>
@@ -2906,18 +2904,13 @@
     padding-left: 8px;
   }
 
+  /* Where the sidebar toggles sit; how they look is the system's (.tool). */
   .brand .hide {
-    width: auto;
-    border-radius: 4px;
-    cursor: pointer;
+    font-weight: normal;
   }
 
   header .show {
-    width: auto;
-    gap: 6px;
-    padding: 2px 6px;
-    color: #8c8c8c;
-    margin: -2px 0 0 -8px;
+    margin: -4px 0 0 -8px;
   }
 
   ul {
