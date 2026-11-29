@@ -3128,6 +3128,13 @@
     background: var(--hover, #1a1a1a);
   }
 
+  /* A button the keyboard reached, as by Tab, shows it (the app's own
+     highlights mark where its keys act; this marks the DOM focus). */
+  button:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: -2px;
+  }
+
   button:disabled:hover {
     background: transparent;
   }
@@ -3730,6 +3737,10 @@
     outline: none;
   }
 
+  .rename:focus {
+    border-color: #3b82f6;
+  }
+
   .close-tab {
     padding: 7px 6px 7px 0 !important;
     font-size: 14px;
@@ -3879,7 +3890,7 @@
     box-sizing: border-box;
     margin-top: 12px;
     padding: 8px 10px;
-    border: 1px solid #3b82f6;
+    border: 1px solid #3a3a3a;
     border-radius: 6px;
     background: #111111;
     color: #e6e6e6;
@@ -3889,8 +3900,10 @@
     resize: vertical;
   }
 
+  /* Gray at rest, blue while typing in it. */
   .aide-comment-input:focus {
     outline: none;
+    border-color: #3b82f6;
   }
 
   .aide-comment-keys {
