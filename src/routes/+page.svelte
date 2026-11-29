@@ -434,6 +434,18 @@
   let aideResolved = $state<string[]>(readKeys(AIDE_RESOLVED_KEY));
   let aideLooked = $state<string[]>(readKeys(AIDE_LOOKED_KEY));
   const aideSections = $derived(sections(aideFeed, new Set(aideResolved), new Set(aideLooked)));
+  /** Earlier rows by day, each with its index among all rows. */
+  const earlierDays = $derived.by(() => {
+    const base = aideSections.needsYou.length + aideSections.toReview.length;
+    const days: { label: string; rows: { row: Row; index: number }[] }[] = [];
+    aideSections.earlier.forEach((row, offset) => {
+      const label = dayLabel(row.item.at, now);
+      if (days.at(-1)?.label !== label) days.push({ label, rows: [] });
+      days.at(-1)!.rows.push({ row, index: base + offset });
+    });
+    return days;
+  });
+
   /** Every row in the order shown, for the keyboard: needs you, to review, earlier. */
   const aideRows = $derived([...aideSections.needsYou, ...aideSections.toReview, ...aideSections.earlier]);
   const focusedRow = $derived(aideRows[Math.min(aideFocus, aideRows.length - 1)] as Row | undefined);
@@ -623,7 +635,10 @@
     else if (event.key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
     else if (event.key === "PageUp") aideFocus = Math.max(Math.min(aideFocus, last) - aidePageSize(), 0);
     else if (event.key === "PageDown") aideFocus = Math.min(aideFocus + aidePageSize(), Math.max(last, 0));
-    else if (event.key === "Home") aideFocus = 0;
+    else if (event.key === "Home") {
+      aideFocus = 0;
+      document.querySelector(".aide")?.scrollTo({ top: 0 });
+    }
     else if (event.key === "End") aideFocus = Math.max(last, 0);
     else if (event.key === "Enter" && focusedRow) openAideItem(focusedRow.item);
     // By the physical key, so they work in any input source, Korean included.
@@ -2835,29 +2850,33 @@
           </li>
         {/snippet}
         {#if aideRows.length}
-          <p class="aide-section">Needs you <b>{aideSections.needsYou.length}</b></p>
-          {#if aideSections.needsYou.length}
-            <ul class="aide-feed">
-              {#each aideSections.needsYou as row, index (row.key)}{@render aideRow(row, index, "needs")}{/each}
-            </ul>
-          {:else}
-            <p class="aide-nothing">Nothing waiting.</p>
-          {/if}
+          <!-- Each section a block, so its label sticks at the top while it scrolls and the next pushes it up. -->
+          <section class="aide-group">
+            <p class="aide-section">Needs you <b>{aideSections.needsYou.length}</b></p>
+            {#if aideSections.needsYou.length}
+              <ul class="aide-feed">
+                {#each aideSections.needsYou as row, index (row.key)}{@render aideRow(row, index, "needs")}{/each}
+              </ul>
+            {:else}
+              <p class="aide-nothing">Nothing waiting.</p>
+            {/if}
+          </section>
           {#if aideSections.toReview.length}
-            <p class="aide-section">To review <b>{aideSections.toReview.length}</b></p>
-            <ul class="aide-feed">
-              {#each aideSections.toReview as row, index (row.key)}{@render aideRow(row, aideSections.needsYou.length + index, "review")}{/each}
-            </ul>
+            <section class="aide-group">
+              <p class="aide-section">To review <b>{aideSections.toReview.length}</b></p>
+              <ul class="aide-feed">
+                {#each aideSections.toReview as row, index (row.key)}{@render aideRow(row, aideSections.needsYou.length + index, "review")}{/each}
+              </ul>
+            </section>
           {/if}
-          {#if aideSections.earlier.length}
-            {@const base = aideSections.needsYou.length + aideSections.toReview.length}
-            {#each aideSections.earlier as row, index (row.key)}
-              {#if index === 0 || dayLabel(row.item.at, now) !== dayLabel(aideSections.earlier[index - 1].item.at, now)}
-                <p class="aide-section">Earlier · {dayLabel(row.item.at, now)}</p>
-              {/if}
-              <ul class="aide-feed">{@render aideRow(row, base + index, "earlier")}</ul>
-            {/each}
-          {/if}
+          {#each earlierDays as day (day.label)}
+            <section class="aide-group">
+              <p class="aide-section">Earlier · {day.label}</p>
+              <ul class="aide-feed">
+                {#each day.rows as { row, index } (row.key)}{@render aideRow(row, index, "earlier")}{/each}
+              </ul>
+            </section>
+          {/each}
           {#if historyEnd.notices && historyEnd.found}<p class="aide-end">That is everything.</p>{/if}
         {:else}
           <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
@@ -4176,7 +4195,10 @@
     flex: 1 1 0;
     min-width: 0;
     overflow-y: auto;
-    padding: 12px 16px 12px 20px;
+    /* No top padding, so a stuck label meets the top edge; the scroll
+       padding keeps a row scrolled to from hiding under it. */
+    padding: 0 16px 12px 20px;
+    scroll-padding-top: 24px;
   }
 
   .aide-preview {
@@ -4253,16 +4275,24 @@
 
 
   /* The list (F50-10): sections in a fixed order, a row an item. */
+  /* A section's label sticks at the list's top while the section scrolls
+     under it, and the next section's pushes it up (design review). */
   .aide-section {
-    margin: 12px 0 4px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    height: 24px;
+    line-height: 24px;
+    background: var(--bg-1);
     font-size: 11px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--fg-dim);
   }
 
-  .aide-section:first-child {
-    margin-top: 0;
+  .aide-group + .aide-group {
+    margin-top: 8px;
   }
 
   .aide-section b {
