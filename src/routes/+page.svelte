@@ -4204,10 +4204,13 @@
     white-space: normal;
   }
 
+  /* Centered on the badge's axis, in a fixed box so ✓ and ● sit alike. */
   .aide-mark {
     grid-area: mark;
     justify-self: center;
-    width: auto;
+    width: 12px;
+    text-align: center;
+    font-size: 11px;
   }
 
   .aide-why {
