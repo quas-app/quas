@@ -1769,13 +1769,11 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 |---------------------------|  +---------------------------------------+  |
 | quas                  ⌘1  |  | Aide [Experimental]   Gathered 00:45 ·|  |
 | login                 ⌘2  |  |                 next 01:15  Gather now R|  |
-|                           |  | Today: 6 runs · 0 found · 1.2M in /   |  |
-|                           |  |   5.2k out tokens · $1.42             |  |
 |                           |  | Agent  quas · Claude Code      00:40  |  |
 |                           |  |        ✓ Tests pass.                  |  |
 |                           |  | Slack  #dev · Flora            00:12  |  |
 |                           |  |        Deploy moved to Monday — date  |  |
-|                           |  | Move ↑↓  Open ↵  Gather R             |  |
+|                           |  | Move ↑↓ Open ↵ Gather R  Today: 6 runs|  |
 |                           |  +---------------------------------------+  |
 +---------------------------+---------------------------------------------+
 ```
@@ -1790,7 +1788,7 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 | F50-4 | An agent's report that notifies (F47-1) becomes an item at once: Aide and the notifications (F47) share one history, so an item reads as its notification does, and what was removed from the sidebar or whose tab closed stays in it. The app keeps the latest 300 across restarts, besides any unread; older ones, and those of a removed workspace, go to `aide/history.jsonl` in its data folder rather than being dropped. The list loads older reports and Slack finds 50 at a time as it is scrolled, or its highlight moved, near its end, and says when there is no more. Reports Aide kept apart before join the history once, read. |
 | F50-5 | Slack is read by `claude -p` without a terminal, with read-only Slack tools only, for messages since the last run that may need the user: mentions, direct messages, replies in their threads, requests, commitments with a date, decisions that change their work. The first run reads the last two hours. It changes and sends nothing. |
 | F50-6 | Runs come ten minutes after one that found something, doubling after each run in a row that found nothing or failed, up to thirty minutes, counted from the runs kept, so restarting does not run early. `Gather now` (`R`) runs at once. A run longer than five minutes is stopped. The header shows when it last ran, why it failed if it did, and when it runs next. |
-| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost above the items, staying in place while they scroll. |
+| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost at the end of its key bar, staying in place while the items scroll. |
 | F50-8 | The feature names no source: its buttons, keys and texts say gather, not Slack. Only an item's source label names where it came from. |
 | F50-9 | The user can comment on an item in Markdown: `C`, or Comment under the preview, opens a box under the item's text, `⌘↵` keeps what is written and `esc` lets it go, as does moving to another item or closing Aide. The comment shows under the item's text, rendered and set off as the user's own, the button reads Edit comment, and the list marks the item with `✎`. Clearing the text removes the comment. Comments are kept across restarts, by item. Opening the box scrolls the preview to its end. `C`, like `R` (F50-6), is read by its place on the keyboard, so it works in any input source, Korean included. |
 

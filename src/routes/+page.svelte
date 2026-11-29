@@ -2686,11 +2686,6 @@
           <button class="tool" onclick={collectNow} disabled={aideCollecting}>Gather now <kbd>R</kbd></button>
         </div>
       </header>
-      <!-- Stays in place while the items scroll. -->
-      <p class="aide-usage">
-        Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
-        {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
-      </p>
       <div class="aide-body">
       <section class="aide" aria-label="Aide" onscroll={nearEnd}>
         {#if aideFeed.length}
@@ -2783,6 +2778,9 @@
           <span class="hint">Open <kbd>↵</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
+          <!-- Today's cost, secondary, at the key bar's end; it stays put while the items scroll. -->
+          <span class="aide-usage">Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
+            {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}</span>
         </footer>
       {/if}
     </div>
@@ -2913,7 +2911,6 @@
   .switcher > *,
   .aide > *,
   .aide-preview > *,
-  .aide-usage,
   .tab-menu > *,
   .notice-popup > *,
   .context-menu > * {
@@ -3947,11 +3944,7 @@
   }
 
   .aide-usage {
-    margin: 0;
-    padding: 8px 20px;
-    border-bottom: 1px solid #262626;
-    font-size: 11px;
-    color: #6e6e6e;
+    margin-left: auto;
     font-variant-numeric: tabular-nums;
   }
 
