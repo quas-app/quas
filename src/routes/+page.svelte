@@ -18,8 +18,8 @@
     removeWorkspace as removeWorkspaceNotices,
     clearWorkspace as clearWorkspaceNotices,
     unreadOf,
+    toReviewIn,
     withOldReports,
-    unread,
     type Notice,
   } from "$lib/notifications";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
@@ -182,9 +182,9 @@
     }
   });
 
-  // The Dock icon shows the number of unread notifications (F47-7).
+  // The Dock icon shows what needs the user, the count Aide shows too (F47-7, F50-1).
   $effect(() => {
-    const count = unread(notices);
+    const count = aideNew;
     getCurrentWindow()
       .setBadgeCount(count > 0 ? count : undefined)
       .catch(() => {});
@@ -275,7 +275,7 @@
     popupMenu(event, [
       { text: "Open", action: () => openNotice(entry, notice) },
       "separator",
-      { text: "Remove Notification", key: "⌫", action: () => dismissNotice(notice) },
+      { text: "Done", key: "⌫", action: () => dismissNotice(notice) },
     ]);
   }
 
@@ -2476,7 +2476,8 @@
               oncontextmenu={(event) => workspaceContextMenu(event, entry)}
             >
               <span class="name">{entry.name}</span>
-              {#if workingIn(entry)}<span class="working" role="img" aria-label="An agent is at work"></span>{/if}
+              {#if workingIn(entry)}<span class="working" role="img" aria-label="An agent is at work"></span>
+              {:else if toReviewIn(notices, entry.cwd)}<span class="review-dot" role="img" aria-label="Done work to review"></span>{/if}
               {#if index < 9}<kbd>⌘{index + 1}</kbd>{/if}
             </button>
             <!-- Its agents' notifications, newest first (F47-3). -->
@@ -2515,7 +2516,7 @@
       {#if sidebarFocus !== null}
         <p class="key-hint nav-keys">
           Move <kbd>↑↓</kbd> Open <kbd>↵</kbd>{#if sidebarRows[sidebarFocus]?.notice}
-            Remove <kbd>⌫</kbd>{/if}
+            Done <kbd>⌫</kbd>{/if}
         </p>
       {:else if entries.length > 0}
         <p class="key-hint nav-keys">
@@ -3453,11 +3454,8 @@
     overflow-wrap: anywhere;
   }
 
-  .notice.read .notice-about,
-  .notice.read .notice-tab {
-    color: var(--fg-dim);
-  }
-
+  /* Seen, the card loses its tint and weight but stays as bright: the
+     agent still waits (F47-3). */
   /* Pointed at or highlighted, read or not, its text brightens (F47-5). */
   .notice:hover .notice-tab,
   .notice.highlighted .notice-tab {
@@ -3577,6 +3575,15 @@
     pointer-events: none;
   }
 
+  /* Done work not yet seen in a workspace: a small blue dot; Aide counts it. */
+  .review-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+  }
+
   .notice-mark.read {
     color: var(--fg-dim);
   }
@@ -3586,10 +3593,6 @@
     width: 12px;
     font-size: 11px;
     text-align: center;
-  }
-
-  .notice.read .notice-mark {
-    color: var(--fg-dim);
   }
 
   /* Spaced by the tab's gap, with its kind before them. */

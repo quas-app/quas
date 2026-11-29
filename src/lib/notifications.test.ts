@@ -14,8 +14,10 @@ import {
   resolveNotice,
   resolveTab,
   removeWorkspace,
-  unread,
+  toReviewIn,
   unreadOf,
+  waiting,
+  dealtWith,
   withOldReports,
   type Notice,
 } from "$lib/notifications";
@@ -39,34 +41,26 @@ describe("what notifies (F47-1)", () => {
   });
 });
 
-describe("what the sidebar shows (F47-2, F47-3)", () => {
-  it("shows every unread one, the latest first", () => {
+describe("what the sidebar shows (F47-3)", () => {
+  it("shows the agents blocked on the user, one card a tab, its latest", () => {
     let list = notify([], notice("a", "input", 1));
     list = notify(list, notice("b", "done", 2));
-    list = notify(list, notice("a", "done", 3));
-    expect(summary(inWorkspace(list, "/w/quas"))).toEqual([
-      ["a", 3, false],
-      ["b", 2, false],
-      ["a", 1, false],
-    ]);
-  });
-
-  it("shows only a tab's latest read one, while the history keeps all", () => {
-    let list = notify(notify([], notice("a", "input", 1)), notice("a", "done", 2));
-    list = markRead(list, "a");
-    expect(summary(inWorkspace(list, "/w/quas"))).toEqual([["a", 2, true]]);
-    expect(list.length).toBe(2);
     list = notify(list, notice("a", "input", 3));
-    expect(summary(inWorkspace(list, "/w/quas"))).toEqual([
-      ["a", 3, false],
-      ["a", 2, true],
-    ]);
+    list = notify(list, notice("c", "input", 4, "/w/login"));
+    expect(summary(inWorkspace(list, "/w/quas"))).toEqual([["a", 3, false]]);
+    expect(inWorkspace(list, "/w/login").map((each) => each.terminal)).toEqual(["c"]);
   });
 
-  it("lists a workspace's notifications only", () => {
-    const mixed = [notice("b", "done", 2), notice("a", "input", 3)];
-    expect(inWorkspace(mixed, "/w/quas").map((each) => each.terminal)).toEqual(["a", "b"]);
-    expect(inWorkspace(mixed, "/w/login")).toEqual([]);
+  it("keeps a card once seen, until dealt with", () => {
+    const list = markRead([notice("a", "input", 1)], "a");
+    expect(summary(inWorkspace(list, "/w/quas"))).toEqual([["a", 1, true]]);
+    expect(inWorkspace(resolveTab(list, "a"), "/w/quas")).toEqual([]);
+  });
+
+  it("marks a workspace with done work not yet seen", () => {
+    const list = [notice("b", "done", 2)];
+    expect(toReviewIn(list, "/w/quas")).toBe(true);
+    expect(toReviewIn(markRead(list, "b"), "/w/quas")).toBe(false);
   });
 });
 
@@ -104,24 +98,26 @@ describe("keeping the history (F47-6, F50-4)", () => {
   });
 });
 
-describe("reading and putting away (F47-4 to F47-6)", () => {
+describe("dealing with notifications in every view (F47-4 to F47-6)", () => {
   const list = [notice("a", "input", 3), notice("b", "done", 2), notice("c", "done", 1, "/w/login")];
 
-  it("reads a tab's notification and counts the unread", () => {
-    const read = markRead(list, "a");
-    expect(read[0].read).toBe(true);
-    expect(unread(read)).toBe(2);
-    expect(unreadOf(read, "a")).toBeUndefined();
-    expect(unreadOf(read, "b")?.at).toBe(2);
+  it("marks a tab by its needing input until dealt with, its done until seen", () => {
+    expect(unreadOf(list, "a")?.kind).toBe("input");
+    expect(unreadOf(markRead(list, "a"), "a")?.kind).toBe("input");
+    expect(unreadOf(markRead(list, "b"), "b")).toBeUndefined();
+    expect(waiting(list)).toBe(1);
+    expect(waiting(resolveTab(list, "a"))).toBe(0);
     // Nothing to read leaves the list as it was.
+    const read = markRead(list, "a");
     expect(markRead(read, "a")).toBe(read);
   });
 
-  it("puts away one, a closed tab's or a workspace's, out of the sidebar but kept", () => {
-    expect(inWorkspace(removeNotice(list, list[0]), "/w/quas").map((each) => each.terminal)).toEqual(["b"]);
+  it("deals with one, a workspace's or a closed tab's, kept in the history", () => {
+    expect(dealtWith(removeNotice(list, list[0])[0])).toBe(true);
     expect(removeNotice(list, list[0]).length).toBe(3);
-    expect(unread(removeTab(list, "b"))).toBe(2);
-    expect(inWorkspace(clearWorkspace(list, "/w/quas"), "/w/quas")).toEqual([]);
+    expect(dealtWith(removeTab(list, "b")[1])).toBe(true);
+    expect(clearWorkspace(list, "/w/quas").slice(0, 2).every(dealtWith)).toBe(true);
+    expect(dealtWith(clearWorkspace(list, "/w/quas")[2])).toBe(false);
     expect(removeWorkspace(list, "/w/quas").map((each) => each.terminal)).toEqual(["c"]);
   });
 });

@@ -61,8 +61,12 @@ export function hookActivity(event: string): NoticeKind | "working" | null {
   }
 }
 
-/** Whether the sidebar and the tab bar show it as unread. */
-const showsUnread = (notice: Notice) => !notice.read && !notice.dismissed;
+/**
+ * Whether it is dealt with (F50-10), the one state every view follows: its
+ * agent worked again or the user marked it, its tab closed, or it says done
+ * and was seen. Seeing alone leaves one needing input to deal with.
+ */
+export const dealtWith = (notice: Notice) => !!notice.resolved || !!notice.dismissed || (notice.kind === "done" && notice.read);
 
 /**
  * The history newest first, split into what the page keeps, every unread
@@ -73,7 +77,7 @@ function split(list: Notice[]): [Notice[], Notice[]] {
   let kept = 0;
   const stays: Notice[] = [];
   const leaves: Notice[] = [];
-  for (const notice of list) (showsUnread(notice) || ++kept <= HISTORY_KEEP ? stays : leaves).push(notice);
+  for (const notice of list) (!dealtWith(notice) || ++kept <= HISTORY_KEEP ? stays : leaves).push(notice);
   return [stays, leaves];
 }
 
@@ -109,9 +113,9 @@ export function resolveNotice(list: Notice[], notice: Notice, resolved = true): 
   return list.map((each) => (same(each, notice) ? { ...each, resolved, read: each.read || resolved } : each));
 }
 
-/** The list with `notice` put away (F47-5). */
+/** The list with `notice` dealt with, as the sidebar's Done ⌫ and Aide's E do (F47-5). */
 export function removeNotice(list: Notice[], notice: Notice): Notice[] {
-  return list.map((each) => (same(each, notice) ? dismiss(each) : each));
+  return resolveNotice(list, notice);
 }
 
 /** The list with a closed tab's notifications put away (F47-6). */
@@ -119,9 +123,9 @@ export function removeTab(list: Notice[], terminal: string): Notice[] {
   return list.map((notice) => (notice.terminal === terminal ? dismiss(notice) : notice));
 }
 
-/** The list with a workspace's notifications put away, as Clear Notifications does (F47-5). */
+/** The list with a workspace's open notifications dealt with, as Clear Notifications does (F47-5). */
 export function clearWorkspace(list: Notice[], workspace: string): Notice[] {
-  return list.map((notice) => (notice.workspace === workspace ? dismiss(notice) : notice));
+  return list.map((notice) => (notice.workspace === workspace && !dealtWith(notice) ? { ...notice, resolved: true, read: true } : notice));
 }
 
 /** The list without a removed workspace's notifications, history and all. */
@@ -129,30 +133,35 @@ export function removeWorkspace(list: Notice[], workspace: string): Notice[] {
   return list.filter((notice) => notice.workspace !== workspace);
 }
 
-export function unread(list: Notice[]): number {
-  return list.filter(showsUnread).length;
-}
-
-/** A tab's unread notification, if any, for its mark in the tab bar (F47-4). */
-export function unreadOf(list: Notice[], terminal: string): Notice | undefined {
-  return list.find((notice) => notice.terminal === terminal && showsUnread(notice));
+/** How many agents wait on the user: their needing input not dealt with. */
+export function waiting(list: Notice[]): number {
+  return list.filter((notice) => notice.kind === "input" && !dealtWith(notice)).length;
 }
 
 /**
- * What the sidebar shows of a workspace, newest first: of each tab not put
- * away, every unread notification and the latest read one (F47-2, F47-3).
+ * A tab's mark in the tab bar (F47-4): its needing input until dealt with,
+ * else its done until seen.
+ */
+export function unreadOf(list: Notice[], terminal: string): Notice | undefined {
+  const open = list.filter((notice) => notice.terminal === terminal && !dealtWith(notice));
+  return open.find((notice) => notice.kind === "input") ?? open[0];
+}
+
+/**
+ * What the sidebar shows of a workspace, newest first: the agents blocked on
+ * the user, one card a tab, its latest needing input not dealt with (F47-3).
  */
 export function inWorkspace(list: Notice[], workspace: string): Notice[] {
-  const read = new Set<string>();
+  const tabs = new Set<string>();
   return list
-    .filter((notice) => notice.workspace === workspace && !notice.dismissed)
+    .filter((notice) => notice.workspace === workspace && notice.kind === "input" && !dealtWith(notice))
     .sort((a, b) => b.at - a.at)
-    .filter((notice) => {
-      if (!notice.read) return true;
-      if (read.has(notice.terminal)) return false;
-      read.add(notice.terminal);
-      return true;
-    });
+    .filter((notice) => !tabs.has(notice.terminal) && !!tabs.add(notice.terminal));
+}
+
+/** Whether a workspace has done work not yet seen, for its dot in the sidebar. */
+export function toReviewIn(list: Notice[], workspace: string): boolean {
+  return list.some((notice) => notice.workspace === workspace && notice.kind === "done" && !dealtWith(notice));
 }
 
 /** How long ago `at` was at `now`: `now`, `3m`, `2h` or `4d` (F47-3). */
