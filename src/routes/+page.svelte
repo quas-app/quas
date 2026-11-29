@@ -23,7 +23,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
-  import { level, readKeptUsage, readUsage, untilReset, type Usage } from "$lib/usage";
+  import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
   import { feed, itemKey, readComments, tokens, usage, withComment, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
@@ -325,12 +325,39 @@
     }
   });
 
-  /** The usage line's tooltip: each limit's reset and when it was told. */
-  function usageTitle(usage: Usage): string {
-    const reset = (name: string, limit: Usage["fiveHour"]) =>
-      limit ? `${name} ${Math.round(limit.usedPercent)}% used${limit.resetsAt ? `, resets ${new Date(limit.resetsAt).toLocaleString()}` : ""}` : null;
-    return [reset("Five hours:", usage.fiveHour), reset("Week:", usage.sevenDay), `As of ${new Date(usage.at).toLocaleTimeString()}`].filter(Boolean).join("\n");
-  }
+  /** The limits as the sidebar shows them, a row each (F51-3). */
+  const usageRows = $derived.by(() => {
+    if (!claudeUsage) return [];
+    const usage = claudeUsage;
+    const rows: { label: string; limit: Limit; windowMs: number }[] = [];
+    if (usage.fiveHour) rows.push({ label: "5h", limit: usage.fiveHour, windowMs: WINDOW_MS.fiveHour });
+    if (usage.sevenDay) rows.push({ label: "7d", limit: usage.sevenDay, windowMs: WINDOW_MS.sevenDay });
+    const stale = isStale(usage, now);
+    return rows.map(({ label, limit, windowMs }) => {
+      const reset = hasReset(limit, now);
+      return {
+        label,
+        used: reset ? 0 : Math.min(100, Math.max(0, limit.usedPercent)),
+        percent: reset ? "—" : `${Math.round(limit.usedPercent)}%`,
+        pace: pace(limit, windowMs, now),
+        level: reset ? "calm" : level(limit.usedPercent),
+        // The time left holds while stale: the reset time is known.
+        left: limit.resetsAt && !reset ? untilReset(limit.resetsAt, now) : "",
+        stale,
+      };
+    });
+  });
+
+  /**
+   * The limit the key bar shows too (F51-4): one at 90% always, one at 70%
+   * while the sidebar, which shows it, is hidden; the fuller first.
+   */
+  const usageAlert = $derived(
+    usageRows
+      .filter((row) => !row.stale && (row.level === "hot" || (row.level === "warm" && sidebarHidden)))
+      .sort((a, b) => b.used - a.used)[0],
+  );
+
 
   // Aide (experimental): what may need the user, gathered in a view of its
   // own: agents' reports at once, other sources gathered every so often, with
@@ -2404,15 +2431,18 @@
       <button class="tool new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
       <!-- Claude's usage, as the agents last told it (F51-3). -->
-      {#if claudeUsage}
-        <p class="usage" title={usageTitle(claudeUsage)}>
-          {#if claudeUsage.fiveHour}
-            <span>5h <b class={level(claudeUsage.fiveHour.usedPercent)}>{Math.round(claudeUsage.fiveHour.usedPercent)}%</b>{#if claudeUsage.fiveHour.resetsAt}<span class="usage-reset">{" · "}{untilReset(claudeUsage.fiveHour.resetsAt, now)}</span>{/if}</span>
-          {/if}
-          {#if claudeUsage.sevenDay}
-            <span>7d <b class={level(claudeUsage.sevenDay.usedPercent)}>{Math.round(claudeUsage.sevenDay.usedPercent)}%</b>{#if claudeUsage.sevenDay.resetsAt}<span class="usage-reset">{" · "}{untilReset(claudeUsage.sevenDay.resetsAt, now)}</span>{/if}</span>
-          {/if}
-        </p>
+      {#if claudeUsage && usageRows.length}
+        <div class="usage" title={usageTip(claudeUsage, now)}>
+          {#each usageRows as row (row.label)}
+            <!-- The meter fills to the use; the mark shows how much of the window has passed. -->
+            <div class="limit {row.level}" class:stale={row.stale}>
+              <span class="limit-label">{row.label}</span>
+              <span class="meter" style:--used="{row.used}%" style:--pace={row.pace === null ? null : `${row.pace}%`} class:paced={row.pace !== null}></span>
+              <b>{row.percent}</b>
+              <span class="limit-left">{row.left}</span>
+            </div>
+          {/each}
+        </div>
       {/if}
     </nav>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2629,6 +2659,8 @@
         {#each keyHints as hint (hint.label)}
           <span class="hint">{hint.label} <kbd>{hint.keys}</kbd></span>
         {/each}
+        <!-- A limit near full, at the key bar's end too (F51-4). -->
+        {#if usageAlert}<span class="usage-alert {usageAlert.level}">{usageAlert.label} {usageAlert.percent}{usageAlert.left ? ` · ${usageAlert.left}` : ""}</span>{/if}
       </footer>
     {/if}
   </main>
@@ -2981,6 +3013,8 @@
   }
 
   nav {
+    /* The usage rows adapt to the sidebar's width (F51-3). */
+    container: sidebar / inline-size;
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
@@ -3513,39 +3547,111 @@
   }
 
   /* Claude's usage at the bottom of the sidebar: dim, its percentages colored by how near the limit (F51-3). */
-  /* At the sidebar's bottom edge, as the key bar is at the window's: the
-     same height and padding, so their text reads as one line. */
+  /* Claude's usage at the sidebar's bottom (F51-3): a row each limit, with
+     a meter, its use and the time left; the bottom row's text level with the
+     key bar's. No line of its own. */
+  /* One grid for both rows, so meters, uses and times line up in columns. */
   .usage {
-    display: flex;
-    box-sizing: border-box;
-    height: 27px;
+    display: grid;
+    grid-template-columns: 16px minmax(24px, 1fr) auto auto;
     align-items: center;
-    gap: 12px;
+    column-gap: 8px;
+    row-gap: 4px;
     margin: auto -8px -14px;
-    padding: 0 16px;
-    /* No line of its own: level with the key bar's text is enough. */
-    border-top: 1px solid transparent;
+    padding: 6px 16px 5px;
     font-size: 11px;
     line-height: 16px;
-    color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
+    color: var(--fg-dim);
+    white-space: nowrap;
     cursor: default;
   }
 
-  .usage b {
-    font-weight: 600;
+  /* A row's parts sit in the usage grid's columns; it only carries its level. */
+  .limit {
+    display: contents;
+    --fill: var(--fg-mid);
   }
 
-  .usage b.calm {
+  .meter {
+    position: relative;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bg-3) linear-gradient(var(--fill), var(--fill)) no-repeat;
+    background-size: var(--used) 100%;
+  }
+
+  /* How much of the window has passed: past it, the limit is reached before
+     it resets at this pace. */
+  .meter.paced::after {
+    content: "";
+    position: absolute;
+    left: var(--pace);
+    top: -2px;
+    width: 1px;
+    height: 8px;
+    background: var(--fg-dim);
+  }
+
+  .limit-left {
+    text-align: right;
+  }
+
+  .limit b {
+    text-align: right;
+    font-weight: 500;
     color: var(--fg);
   }
 
-  .usage b.warm {
+  .limit.warm {
+    --fill: var(--amber);
+  }
+
+  .limit.warm b {
     color: var(--amber);
   }
 
-  .usage b.hot {
+  .limit.hot {
+    --fill: var(--danger);
+  }
+
+  .limit.hot b {
     color: var(--danger);
+    font-weight: 700;
+  }
+
+  /* No agent told it for a while: dim, with when it was told. */
+  .limit.stale {
+    --fill: var(--line-strong);
+  }
+
+  .limit.stale b {
+    color: var(--fg-dim);
+  }
+
+  /* Narrow, the time left goes; the tooltip keeps it. */
+  @container sidebar (max-width: 189px) {
+    .usage {
+      grid-template-columns: 16px minmax(24px, 1fr) auto;
+    }
+
+    .limit-left {
+      display: none;
+    }
+  }
+
+  .usage-alert {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-alert.warm {
+    color: var(--amber);
+  }
+
+  .usage-alert.hot {
+    color: var(--danger);
+    font-weight: 600;
   }
 
   .groups {

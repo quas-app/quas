@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { level, readKeptUsage, readUsage, untilReset } from "$lib/usage";
+import { hasReset, isStale, level, pace, readKeptUsage, readUsage, STALE_MS, toldAgo, untilReset, usageTip, WINDOW_MS } from "$lib/usage";
 
 describe("Claude's usage (F51)", () => {
   it("reads both limits, resets in Unix seconds or as dates", () => {
@@ -29,5 +29,32 @@ describe("Claude's usage (F51)", () => {
     expect(untilReset((2 * 60 + 13) * minute, 0)).toBe("2h 13m");
     expect(untilReset((4 * 24 + 6) * 60 * minute + 30 * minute, 0)).toBe("4d 6h");
     expect(untilReset(0, minute)).toBe("now");
+  });
+
+  it("tells how much of a window has passed, for the pace mark", () => {
+    const hour = 3600_000;
+    expect(pace({ usedPercent: 40, resetsAt: 3 * hour }, WINDOW_MS.fiveHour, 0)).toBe(40);
+    expect(pace({ usedPercent: 40, resetsAt: 0 }, WINDOW_MS.fiveHour, hour)).toBe(100);
+    expect(pace({ usedPercent: 40, resetsAt: null }, WINDOW_MS.fiveHour, 0)).toBeNull();
+  });
+
+  it("goes stale after a quarter of an hour, and unknown once reset", () => {
+    const usage = readUsage({ five_hour: { used_percentage: 5, resets_at: 100 } }, 0)!;
+    expect(isStale(usage, STALE_MS)).toBe(false);
+    expect(isStale(usage, STALE_MS + 1)).toBe(true);
+    expect(hasReset(usage.fiveHour!, 100_000)).toBe(true);
+    expect(hasReset(usage.fiveHour!, 99_999)).toBe(false);
+    expect([toldAgo(0, 30_000), toldAgo(0, 23 * 60_000), toldAgo(0, 2 * 3600_000)]).toEqual(["now", "23m ago", "2h ago"]);
+  });
+
+  it("writes its tooltip as a block per limit, with pace, then when it was updated", () => {
+    const hour = 3600_000;
+    const now = Date.parse("2026-11-29T10:00:00");
+    const usage = readUsage({ five_hour: { used_percentage: 70, resets_at: (now + 2 * hour) / 1000 }, seven_day: { used_percentage: 10, resets_at: (now + 5 * 24 * hour) / 1000 } }, now - 20 * 60_000)!;
+    const [five, week, updated] = usageTip(usage, now).split("\n\n");
+    expect(five).toMatch(/^5-hour limit · 70% used\nResets .+, in 2h 0m · ahead of pace/);
+    expect(week).toMatch(/^Weekly limit · 10% used\nResets \w{3} .+ · within pace$/);
+    expect(updated).toBe("Updated 20m ago, waiting for an agent to report");
+    expect(usageTip({ ...usage, fiveHour: { usedPercent: 5, resetsAt: now - hour } }, now)).toMatch(/^5-hour limit · reset at .+, not updated since/);
   });
 });
