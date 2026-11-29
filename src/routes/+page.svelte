@@ -797,16 +797,30 @@
     handle.addEventListener("pointercancel", end);
   }
 
-  // The left tab group's share of the width when there are two (F27), one
-  // for the window and remembered like the sidebar's width.
-  const GROUP_SPLIT_KEY = "quas.groupSplit";
+  // The left tab group's share of the width when there are two (F27), each
+  // workspace its own, by its directory, remembered like the sidebar's width.
+  const GROUP_SPLITS_KEY = "quas.groupSplits";
+  /** Where the one share for every workspace was kept before; it starts them all. */
+  const OLD_GROUP_SPLIT_KEY = "quas.groupSplit";
   const GROUP_SPLIT = { even: 0.5, min: 0.2, max: 0.8, step: 0.05 };
-  let groupSplit = $state(readGroupSplit());
+  let groupSplits = $state<Record<string, number>>(readGroupSplits());
+  const groupSplit = $derived((current && groupSplits[current.cwd]) || oldGroupSplit());
   let groupsElement = $state<HTMLDivElement>();
 
-  function readGroupSplit(): number {
+  function readGroupSplits(): Record<string, number> {
     try {
-      const stored = Number(localStorage.getItem(GROUP_SPLIT_KEY));
+      const value = JSON.parse(localStorage.getItem(GROUP_SPLITS_KEY) ?? "{}");
+      if (typeof value !== "object" || value === null) return {};
+      return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === "number").map(([cwd, share]) => [cwd, clampGroupSplit(share)]));
+    } catch {
+      return {};
+    }
+  }
+
+  /** The share a workspace starts with until set: the one kept for all before, else half and half. */
+  function oldGroupSplit(): number {
+    try {
+      const stored = Number(localStorage.getItem(OLD_GROUP_SPLIT_KEY));
       return stored ? clampGroupSplit(stored) : GROUP_SPLIT.even;
     } catch {
       return GROUP_SPLIT.even;
@@ -818,10 +832,13 @@
     return Math.round(Math.min(Math.max(share, GROUP_SPLIT.min), GROUP_SPLIT.max) * 1000) / 1000;
   }
 
-  function saveGroupSplit(share: number) {
-    groupSplit = clampGroupSplit(share);
+  /** Sets the selected workspace's share, kept with the others' unless `keep` is false, as while dragging. */
+  function saveGroupSplit(share: number, keep = true) {
+    if (!current) return;
+    groupSplits = { ...groupSplits, [current.cwd]: clampGroupSplit(share) };
+    if (!keep) return;
     try {
-      localStorage.setItem(GROUP_SPLIT_KEY, String(groupSplit));
+      localStorage.setItem(GROUP_SPLITS_KEY, JSON.stringify(groupSplits));
     } catch {
       // Still resized; it is only not remembered.
     }
@@ -835,7 +852,7 @@
     handle.setPointerCapture(event.pointerId);
     document.body.classList.add("resizing");
     handle.classList.add("dragging");
-    const move = (moved: PointerEvent) => (groupSplit = clampGroupSplit((moved.clientX - area.left) / area.width));
+    const move = (moved: PointerEvent) => saveGroupSplit((moved.clientX - area.left) / area.width, false);
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
