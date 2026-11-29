@@ -2230,7 +2230,7 @@
           <span title="Move between workspaces with the arrows">Focus <kbd>⇧⌘E</kbd></span>
         </p>
       {/if}
-      <button class="new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
+      <button class="tool new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
     </nav>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -2287,9 +2287,9 @@
           </h1>
         </div>
         <div class="tools">
-          <button onclick={openAddRepositories}>Add repositories <kbd>⇧⌘A</kbd></button>
-          <button onclick={openRemoveRepositories}>Remove repositories <kbd>⇧⌘⌫</kbd></button>
-          <button onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
+          <button class="tool" onclick={openAddRepositories}>Add repositories <kbd>⇧⌘A</kbd></button>
+          <button class="tool" onclick={openRemoveRepositories}>Remove repositories <kbd>⇧⌘⌫</kbd></button>
+          <button class="tool" onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
         </div>
         <!-- Below the buttons, so the list can use the header's full width. -->
         <p class="repos">
@@ -2501,14 +2501,15 @@
               ? ` · next ${aideTime(aideNext * 1000)}`
               : ""}
           {/if}
-          <button class="aide-collect" onclick={collectNow} disabled={aideCollecting}>Gather now <kbd>R</kbd></button>
+          <button class="tool" onclick={collectNow} disabled={aideCollecting}>Gather now <kbd>R</kbd></button>
         </div>
       </header>
+      <!-- Stays in place while the items scroll. -->
+      <p class="aide-usage">
+        Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
+        {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
+      </p>
       <section class="aide" aria-label="Aide">
-        <p class="aide-usage">
-          Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
-          {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
-        </p>
         {#if aideFeed.length}
           <ul class="aide-feed">
             {#each aideFeed as item, index (`${item.source}:${item.at}:${index}`)}
@@ -2680,6 +2681,7 @@
   .group > .empty,
   .switcher > *,
   .aide > *,
+  .aide-usage,
   .tab-menu > *,
   .notice-popup > *,
   .context-menu > * {
@@ -2896,7 +2898,11 @@
   }
 
   button:hover {
-    background: #1a1a1a;
+    background: var(--hover, #1a1a1a);
+  }
+
+  button:disabled:hover {
+    background: transparent;
   }
 
   button.selected {
@@ -3197,17 +3203,32 @@
   }
 
   /* A button's key reads as a key, as bright as in hints (F33-6). */
-  .tools button kbd,
-  .aide-collect kbd,
-  .new kbd,
+  .tool kbd,
   .new-tab kbd {
     color: #b4b4b4;
   }
 
-  .new {
+  /* Tool buttons, what a key does and the key (F33-8): the header's, New
+     workspace, Aide's. One look wherever they are; the hover is a step
+     lighter than the ground they sit on (--hover). */
+  .tool {
+    width: auto;
+    /* The key, in a smaller monospace face, sits on the text's baseline;
+       centering their boxes lifts it. */
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 8px;
     color: #8c8c8c;
-    /* As the header's buttons (F33-5). */
     font-size: 12px;
+  }
+
+  .tool:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .tool.new {
+    width: 100%;
   }
 
   .groups {
@@ -3516,6 +3537,8 @@
     border-radius: 9px;
     background: #1a1a1a;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+    /* Its ground is the sidebar's hover color: hover a step lighter. */
+    --hover: #242424;
   }
 
   .aide-head {
@@ -3532,24 +3555,6 @@
     color: #8c8c8c;
   }
 
-  /* As the header's tool buttons (F33-5). */
-  .aide-collect {
-    width: auto;
-    gap: 6px;
-    padding: 4px 8px;
-    color: #8c8c8c;
-    font-size: 12px;
-  }
-
-  /* The popup's ground is the sidebar's hover color: a step lighter. */
-  .aide-popup button:hover {
-    background: #242424;
-  }
-
-  .aide-collect:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 
   /* The feed: one card a line or two, newest first. */
   .aide {
@@ -3560,7 +3565,9 @@
   }
 
   .aide-usage {
-    margin: 0 0 10px;
+    margin: 0;
+    padding: 8px 20px;
+    border-bottom: 1px solid #262626;
     font-size: 11px;
     color: #6e6e6e;
     font-variant-numeric: tabular-nums;
@@ -3768,13 +3775,6 @@
     margin-top: -4px;
   }
 
-  .tools button {
-    width: auto;
-    gap: 6px;
-    padding: 4px 8px;
-    color: #8c8c8c;
-    font-size: 12px;
-  }
 
   h1 {
     margin: 0;
