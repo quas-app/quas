@@ -1812,7 +1812,7 @@ How much of Claude's usage limits is left decides how much work can be handed to
 |---|---|
 | F51-1 | An agent tab Quas starts takes a status line with its settings (F22), `quas-app status-line`, which passes the `rate_limits` Claude Code gives it to the app as the tab's hooks reach it (F43-9), under no hook's name, for no tab. Without them, or outside a Quas terminal, it sends nothing. |
 | F51-2 | It then runs the status line command in the user's settings, if one is set, with the same input, and prints what it prints, so that status line still shows. A status line set in a project's settings is not run. |
-| F51-3 | At the bottom of the sidebar, under New workspace, in a band level with the key bar (F19), the same height and line above it, it shows the five-hour and the weekly limit's use, each with how long until it resets: `5h 42% · 2h 13m  7d 18% · 4d 6h`. A use from 70% is amber, from 90% red. Pointing at it tells each limit's reset and when it was last told. The latest is kept across restarts; before any agent tells it, nothing shows. |
+| F51-3 | At the bottom of the sidebar, under New workspace, its text level with the key bar's (F19), with no line of its own, it shows the five-hour and the weekly limit's use, each with how long until it resets: `5h 42% · 2h 13m  7d 18% · 4d 6h`. A use from 70% is amber, from 90% red. Pointing at it tells each limit's reset and when it was last told. The latest is kept across restarts; before any agent tells it, nothing shows. |
 
 ### Out of scope
 

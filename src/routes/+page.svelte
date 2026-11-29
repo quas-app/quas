@@ -3489,8 +3489,8 @@
   }
 
   /* Claude's usage at the bottom of the sidebar: dim, its percentages colored by how near the limit (F51-3). */
-  /* A band at the sidebar's bottom edge, as the key bar is at the window's:
-     the same height, line and padding, so the two read as one line. */
+  /* At the sidebar's bottom edge, as the key bar is at the window's: the
+     same height and padding, so their text reads as one line. */
   .usage {
     display: flex;
     box-sizing: border-box;
@@ -3499,7 +3499,8 @@
     gap: 12px;
     margin: auto -8px -14px;
     padding: 0 16px;
-    border-top: 1px solid #222222;
+    /* No line of its own: level with the key bar's text is enough. */
+    border-top: 1px solid transparent;
     font-size: 11px;
     line-height: 16px;
     color: #6e6e6e;
