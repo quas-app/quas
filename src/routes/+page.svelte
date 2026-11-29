@@ -3592,7 +3592,7 @@
     min-width: 0;
     display: flex;
     align-items: stretch;
-    gap: 2px;
+    gap: 4px;
     padding: 0 12px;
     /* Scrolling a tab into view keeps it clear of the padding. */
     scroll-padding-inline: 12px;
@@ -3610,6 +3610,12 @@
     flex-shrink: 0;
   }
 
+  /* The whole tab answers the pointer, so tabs read as tabs, not as one
+     line of names (design review). */
+  .tab:hover {
+    background: var(--bg-2);
+  }
+
   /* An inset line, which the scrolling tab bar cannot clip: bright in the
      focused group, dim in the other (F17). */
   .tab.shown {
@@ -3624,8 +3630,8 @@
 
   .tab button {
     width: auto;
-    gap: 6px;
-    padding: 7px 8px;
+    gap: 5px;
+    padding: 6px 4px 6px 10px;
     border-radius: 0;
     color: var(--fg-mid);
     white-space: nowrap;
@@ -3737,14 +3743,19 @@
     color: var(--fg);
   }
 
+  /* Both kinds in one 12-pixel box, so ✱ and >_ weigh the same. */
   .tab-kind {
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+    line-height: 1;
     font-family: Menlo, monospace;
     font-size: 10px;
     color: var(--fg-dim);
   }
 
   .tab-kind.agent {
-    font-size: 13px;
+    font-size: 12px;
     color: #a8664d;
   }
 
@@ -3793,10 +3804,30 @@
     border-color: var(--accent);
   }
 
-  .close-tab {
-    padding: 7px 6px 7px 0 !important;
-    font-size: 14px;
+  /* × dim and small, shown on the shown tab and the one pointed at, as
+     Safari and Xcode do; hidden it keeps its place so tabs keep their width.
+     ⌘W closes too. Under .tab, so .tab button's padding and color do not win. */
+  .tab .close-tab {
+    width: 16px;
+    height: 16px;
+    margin: 0 6px 0 0;
+    padding: 0 !important;
+    justify-content: center;
+    border-radius: 4px;
+    font-size: 12px;
     line-height: 1;
+    color: var(--fg-dim);
+    opacity: 0;
+  }
+
+  .tab.shown .close-tab,
+  .tab:hover .close-tab {
+    opacity: 1;
+  }
+
+  .tab .close-tab:hover {
+    background: var(--bg-3);
+    color: var(--fg-strong);
   }
 
   .empty {
