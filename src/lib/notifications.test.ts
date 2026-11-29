@@ -11,6 +11,8 @@ import {
   readNotices,
   removeNotice,
   removeTab,
+  resolveNotice,
+  resolveTab,
   removeWorkspace,
   unread,
   unreadOf,
@@ -141,5 +143,16 @@ describe("kept notifications (F47-6)", () => {
     expect(readNotices(JSON.parse(JSON.stringify(kept))).map((each) => each.terminal)).toEqual(["a", "b"]);
     expect(readNotices(null)).toEqual([]);
     expect(readNotices({})).toEqual([]);
+  });
+});
+
+describe("dealing with notifications (F50-10)", () => {
+  it("resolves a tab's when its agent works again, and one by hand, and back", () => {
+    const list = [notice("a", "input", 2), notice("a", "done", 1), notice("b", "input", 3)];
+    expect(resolveTab(list, "a").map((each) => !!each.resolved)).toEqual([true, true, false]);
+    expect(resolveTab(resolveTab(list, "a"), "a")).toEqual(resolveTab(list, "a"));
+    const one = resolveNotice(list, list[2]);
+    expect(one[2]).toMatchObject({ resolved: true, read: true });
+    expect(resolveNotice(one, one[2], false)[2].resolved).toBe(false);
   });
 });

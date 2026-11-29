@@ -13,6 +13,8 @@
     readNotices,
     removeNotice,
     removeTab as removeTabNotice,
+    resolveNotice,
+    resolveTab,
     removeWorkspace as removeWorkspaceNotices,
     clearWorkspace as clearWorkspaceNotices,
     unreadOf,
@@ -25,7 +27,7 @@
   import { renderMarkdown } from "$lib/markdown";
   import { tip } from "$lib/tooltip";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { feed, itemKey, readComments, tokens, usage, withComment, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, tokens, usage, withComment, type AgentItem, type FeedItem, type Row, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -398,7 +400,7 @@
 
   /** Starts writing the highlighted item's comment, from what it has. */
   function startComment() {
-    const item = aideFeed[Math.min(aideFocus, aideFeed.length - 1)];
+    const item = focusedRow?.item;
     if (!item) return;
     const key = itemKey(item);
     commenting = { key, text: aideComments[key] ?? "" };
@@ -425,6 +427,62 @@
   let historyEnd = $state({ notices: false, found: false });
   let historyLoading = false;
   const aideFeed = $derived(feed([...notices, ...olderNotices], [...slackFound, ...olderFound]));
+  // Messages the user dealt with or looked at (F50-10), kept by item; an
+  // agent's report keeps its own state in the notifications' history.
+  const AIDE_RESOLVED_KEY = "quas.aideResolved";
+  const AIDE_LOOKED_KEY = "quas.aideLooked";
+  let aideResolved = $state<string[]>(readKeys(AIDE_RESOLVED_KEY));
+  let aideLooked = $state<string[]>(readKeys(AIDE_LOOKED_KEY));
+  const aideSections = $derived(sections(aideFeed, new Set(aideResolved), new Set(aideLooked)));
+  /** Every row in the order shown, for the keyboard: needs you, to review, earlier. */
+  const aideRows = $derived([...aideSections.needsYou, ...aideSections.toReview, ...aideSections.earlier]);
+  const focusedRow = $derived(aideRows[Math.min(aideFocus, aideRows.length - 1)] as Row | undefined);
+
+  function readKeys(key: string): string[] {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(value) ? value.filter((each) => typeof each === "string").slice(-2000) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  $effect(() => {
+    const resolved = JSON.stringify(aideResolved.slice(-2000));
+    const looked = JSON.stringify(aideLooked.slice(-2000));
+    try {
+      localStorage.setItem(AIDE_RESOLVED_KEY, resolved);
+      localStorage.setItem(AIDE_LOOKED_KEY, looked);
+    } catch {
+      // Still shown; only not kept.
+    }
+  });
+
+  // A message shown in the preview has been looked at.
+  $effect(() => {
+    const row = focusedRow;
+    if (aideShown && row && row.item.source === "slack" && !aideLooked.includes(row.key)) aideLooked = [...aideLooked, row.key];
+  });
+
+  /** Marks the highlighted row dealt with, or with `resolved` false not, keeping the highlight's place (F50-10). */
+  function resolveRow(resolved: boolean) {
+    const row = focusedRow;
+    if (!row) return;
+    if (row.item.source === "agent") {
+      for (const item of [row.item, ...row.older]) if (item.source === "agent") notices = resolveNotice(notices, item, resolved);
+    } else {
+      aideResolved = resolved ? [...aideResolved.filter((key) => key !== row.key), row.key] : aideResolved.filter((key) => key !== row.key);
+    }
+  }
+
+  /** Moves the highlight to the next section's first row, or with `step` -1 the previous one's. */
+  function jumpSection(step: number) {
+    const starts = [0, aideSections.needsYou.length, aideSections.needsYou.length + aideSections.toReview.length].filter(
+      (start, index, all) => start < aideRows.length && all.indexOf(start) === index,
+    );
+    const current = starts.filter((start) => start <= aideFocus).length - 1;
+    aideFocus = starts[Math.min(Math.max(current + step, 0), starts.length - 1)] ?? 0;
+  }
 
   /** Hands notifications leaving the page's store to the kept history (F50-4). */
   function keepHistory(left: Notice[]) {
@@ -455,18 +513,11 @@
   function nearEnd() {
     const list = document.querySelector(".aide");
     const scrolled = list ? list.scrollTop + list.clientHeight > list.scrollHeight - 240 : false;
-    if (scrolled || aideFocus >= aideFeed.length - 5) loadOlder();
+    if (scrolled || aideFocus >= aideRows.length - 5) loadOlder();
   }
-  const aideNew = $derived(aideFeed.filter(isAideNew).length);
+  /** What the sidebar counts: what needs the user (F50-1). */
+  const aideNew = $derived(aideSections.needsYou.length);
 
-  /**
-   * Whether an item is new: it came since Aide was last closed and, for an
-   * agent's report, is still unread, so one read where it came, such as in
-   * the tab being looked at (F47-4), is not new again.
-   */
-  function isAideNew(item: FeedItem): boolean {
-    return item.at > aideSeen && (item.source !== "agent" || !item.read);
-  }
   const lastRun = $derived(aideRuns.at(-1));
   /** Today's runs, from local midnight. */
   const aideUsage = $derived(usage(aideRuns, Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000)));
@@ -530,7 +581,7 @@
   /** How many items a page of the feed holds, as shown. */
   function aidePageSize(): number {
     const feedBox = document.querySelector(".aide")?.getBoundingClientRect();
-    const item = document.querySelector(".aide-item")?.getBoundingClientRect();
+    const item = document.querySelector(".aide-row")?.getBoundingClientRect();
     return feedBox && item?.height ? Math.max(1, Math.floor(feedBox.height / item.height) - 1) : 5;
   }
 
@@ -546,6 +597,14 @@
       event.stopPropagation();
       return true;
     }
+    // ⌥↑ ⌥↓ go to the next or previous section (F50-10).
+    if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      jumpSection(event.key === "ArrowDown" ? 1 : -1);
+      event.preventDefault();
+      event.stopPropagation();
+      tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
+      return true;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     // ⇧↑ ⇧↓ scroll the preview a few lines, ⇧fn↑ ⇧fn↓ a page, as in a terminal (F44).
     const preview = document.querySelector(".aide-preview");
@@ -557,7 +616,7 @@
       event.stopPropagation();
       return true;
     }
-    const last = aideFeed.length - 1;
+    const last = aideRows.length - 1;
     // Moving to another item lets a comment being written go.
     if (commenting && (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End")) endComment(false);
     if (event.key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
@@ -566,17 +625,19 @@
     else if (event.key === "PageDown") aideFocus = Math.min(aideFocus + aidePageSize(), Math.max(last, 0));
     else if (event.key === "Home") aideFocus = 0;
     else if (event.key === "End") aideFocus = Math.max(last, 0);
-    else if (event.key === "Enter" && aideFeed[aideFocus]) openAideItem(aideFeed[aideFocus]);
+    else if (event.key === "Enter" && focusedRow) openAideItem(focusedRow.item);
     // By the physical key, so they work in any input source, Korean included.
     else if (event.code === "KeyR" && !event.shiftKey) collectNow();
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
+    else if (event.code === "KeyE" && !event.shiftKey) resolveRow(true);
+    else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
     else if (event.key === "Escape") toggleAide();
     // Tab moves the focus nowhere in the view.
     else if (event.key !== "Tab") return false;
     event.preventDefault();
     event.stopPropagation();
     if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
-      tick().then(() => document.querySelector(".aide-item.highlighted")?.scrollIntoView({ block: "nearest" }));
+      tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
       nearEnd();
     }
     return true;
@@ -621,7 +682,7 @@
     if (!activity || !found?.agent) return;
     const { entry } = found;
     if (activity === "working") {
-      notices = markRead(notices, key);
+      notices = resolveTab(markRead(notices, key), key);
       return;
     }
     const notice: Notice = { workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, at: Date.now(), read: false };
@@ -2708,6 +2769,7 @@
     <div class="aide-popup" role="dialog" aria-label="Aide">
       <header class="aide-head">
         <div class="summary"><h1 class="titled">Aide <span class="experimental">Experimental</span></h1></div>
+        <p class="aide-counts">Needs you <b>{aideSections.needsYou.length}</b> · To review <b>{aideSections.toReview.length}</b></p>
         <div class="aide-status">
           {#if aideCollecting}
             <span class="working" role="img" aria-label="Gathering"></span> Gathering…
@@ -2721,65 +2783,97 @@
       </header>
       <div class="aide-body">
       <section class="aide" aria-label="Aide" onscroll={nearEnd}>
-        {#if aideFeed.length}
-          <ul class="aide-feed">
-            {#each aideFeed as item, index (`${item.source}:${item.at}:${index}`)}
-              <li>
-                <button
-                  class="aide-item"
-                  class:new={isAideNew(item)}
-                  class:highlighted={index === Math.min(aideFocus, aideFeed.length - 1)}
-                  onclick={() => openAideItem(item)}
-                  onmouseenter={() => (aideFocus = index)}
-                >
-                  <span class="aide-source {item.source}">{item.source === "agent" ? "Agent" : "Slack"}</span>
-                  <span class="aide-where">
-                    {#if item.source === "agent"}
-                      {entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}
-                    {:else}
-                      {item.place} · {item.from}
-                    {/if}
-                  </span>
-                  <span class="aide-time">{#if aideComments[itemKey(item)]}<span class="aide-commented" aria-label="Commented">✎</span> {/if}{aideTime(item.at)}{#if isAideNew(item)}<span class="aide-new-dot" aria-label="New"></span>{/if}</span>
-                  <span class="aide-summary">
-                    {#if item.source === "agent"}
-                      {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
-                    {:else}
-                      {item.summary}{#if item.why}<span class="aide-why"> — {item.why}</span>{/if}
-                    {/if}
-                  </span>
-                  <!-- An agent's kind, under its source badge. -->
-                  {#if item.source === "agent"}
-                    <span class="aide-mark notice-mark {item.kind}" aria-label={item.kind === "input" ? "Needs input" : "Done"}>{item.kind === "input" ? "●" : "✓"}</span>
-                  {/if}
-                </button>
-              </li>
+        <!-- Three sections (F50-10): what needs the user, done work to look at, and what is dealt with. -->
+        {#snippet aideRow(row: Row, index: number, section: "needs" | "review" | "earlier")}
+          {@const item = row.item}
+          <li>
+            <button
+              class="aide-row {row.state}"
+              class:waiting={section === "needs"}
+              class:highlighted={index === Math.min(aideFocus, aideRows.length - 1)}
+              onclick={() => openAideItem(item)}
+              onmouseenter={() => (aideFocus = index)}
+            >
+              <span class="aide-glyph {item.source}" aria-label={item.source === "agent" ? "Agent" : "Slack"}>{item.source === "agent" ? "✱" : "#"}</span>
+              <span class="aide-where">
+                {#if item.source === "agent"}
+                  {entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}
+                {:else}
+                  {item.place} · {item.from}
+                {/if}
+                {#if row.older.length}<span class="aide-more">+{row.older.length}</span>{/if}
+              </span>
+              <span class="aide-time">
+                {#if aideComments[row.key]}<span class="aide-commented" aria-label="Commented">✎</span>{/if}
+                {#if section === "needs"}<span class="aide-waited">waiting {rowTime(item.at, now)}</span>{:else}{rowTime(item.at, now)}{/if}
+              </span>
+              <span class="aide-summary">
+                {#if item.source === "agent"}
+                  {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
+                {:else}
+                  {item.summary}{#if item.why}<span class="aide-why"> — {item.why}</span>{/if}
+                {/if}
+              </span>
+            </button>
+          </li>
+        {/snippet}
+        {#if aideRows.length}
+          <p class="aide-section">Needs you <b>{aideSections.needsYou.length}</b></p>
+          {#if aideSections.needsYou.length}
+            <ul class="aide-feed">
+              {#each aideSections.needsYou as row, index (row.key)}{@render aideRow(row, index, "needs")}{/each}
+            </ul>
+          {:else}
+            <p class="aide-nothing">Nothing waiting.</p>
+          {/if}
+          {#if aideSections.toReview.length}
+            <p class="aide-section">To review <b>{aideSections.toReview.length}</b></p>
+            <ul class="aide-feed">
+              {#each aideSections.toReview as row, index (row.key)}{@render aideRow(row, aideSections.needsYou.length + index, "review")}{/each}
+            </ul>
+          {/if}
+          {#if aideSections.earlier.length}
+            {@const base = aideSections.needsYou.length + aideSections.toReview.length}
+            {#each aideSections.earlier as row, index (row.key)}
+              {#if index === 0 || dayLabel(row.item.at, now) !== dayLabel(aideSections.earlier[index - 1].item.at, now)}
+                <p class="aide-section">Earlier · {dayLabel(row.item.at, now)}</p>
+              {/if}
+              <ul class="aide-feed">{@render aideRow(row, base + index, "earlier")}</ul>
             {/each}
-          </ul>
+          {/if}
           {#if historyEnd.notices && historyEnd.found}<p class="aide-end">That is everything.</p>{/if}
         {:else}
           <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
         {/if}
       </section>
       <!-- The highlighted item whole, as a notification's popup shows it (F47-12). -->
-      {#if aideFeed.length}
-        {@const item = aideFeed[Math.min(aideFocus, aideFeed.length - 1)]}
+      {#if focusedRow}
+        {@const row = focusedRow}
+        {@const item = row.item}
         <!-- Clicks reach it from its links, which take the keyboard themselves. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink}>
           <div class="notice-popup-head">
             {#if item.source === "agent"}
               <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
-              <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
-              <span class="notice-popup-kind">{item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)}</span>
+              <span class="notice-popup-kind">✱ Agent · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {:else}
               <span class="notice-popup-where">{item.place} · {item.from}</span>
-              <span class="notice-popup-kind">{aideTime(item.at)}</span>
+              <span class="notice-popup-kind"># Slack · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {/if}
           </div>
           {#if item.source === "agent"}
             <!-- Rendered from Markdown and sanitized (F47-12). -->
             <div class="notice-popup-text">{@html renderMarkdown(agentText(item))}</div>
+            <!-- The same tab's earlier done reports, folded. -->
+            {#if row.older.length}
+              <details class="aide-older">
+                <summary>{row.older.length} earlier from this tab</summary>
+                {#each row.older as older (older.at)}
+                  {#if older.source === "agent"}<p><span class="aide-older-time">{rowTime(older.at, now)}</span> {older.detail ?? "Done"}</p>{/if}
+                {/each}
+              </details>
+            {/if}
           {:else}
             <div class="notice-popup-text">
               <p>{item.summary}</p>
@@ -2809,10 +2903,11 @@
       {#if !keyBarHidden}
         <footer class="keybar" aria-label="Aide keys">
           <span class="hint">Move <kbd>↑↓</kbd></span>
-          <span class="hint">Page <kbd>fn↑↓</kbd></span>
-          <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
+          <span class="hint">Section <kbd>⌥↑↓</kbd></span>
           <span class="hint">Open <kbd>↵</kbd></span>
+          <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
+          <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
           <!-- Today's cost, secondary, at the key bar's end; it stays put while the items scroll. -->
           <span class="aide-usage">Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
@@ -4128,55 +4223,79 @@
   }
 
 
-  .aide-item {
+
+
+
+
+
+
+
+
+
+
+  /* The list (F50-10): sections in a fixed order, a row an item. */
+  .aide-section {
+    margin: 12px 0 4px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+  }
+
+  .aide-section:first-child {
+    margin-top: 0;
+  }
+
+  .aide-section b {
+    margin-left: 4px;
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  .aide-nothing {
+    margin: 0 0 4px;
+    padding: 4px 0;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+
+  .aide-counts {
+    margin: 0;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+
+  .aide-counts b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  /* A row: where it came from as one glyph, its place, its time; under them
+     its summary. State shows in weight and brightness, not color. */
+  .aide-row {
     display: grid;
-    /* The left column holds where it came from and, under it, an agent's
-       kind, so the eye runs down one column; place and summary share an edge. */
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    grid-template-areas: "source where time" "mark summary summary";
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-areas: "glyph where time" ". summary summary";
     align-items: baseline;
-    column-gap: 10px;
-    row-gap: 2px;
-    color: var(--fg-strong);
+    column-gap: 8px;
+    row-gap: 1px;
+    padding: 5px 8px;
+    color: var(--fg);
   }
 
-  /* New: its place and summary bright and a blue dot after its time, apart
-     from the keyboard's blue frame (#2), whatever the ground. */
-  .aide-item.new .aide-where {
-    color: var(--fg-strong);
-    font-weight: 600;
-  }
-
-  .aide-new-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-left: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-    vertical-align: 1px;
-  }
-
-  /* One width for every source's label, so what follows starts in one column. */
-  .aide-source {
-    grid-area: source;
-    box-sizing: border-box;
-    width: 100%;
+  .aide-glyph {
+    grid-area: glyph;
     text-align: center;
-    padding: 0 5px;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: 600;
+    font-family: Menlo, monospace;
+    font-size: 11px;
   }
 
-  .aide-source.agent {
-    color: var(--accent-soft);
-    border: 1px solid #2a3a55;
+  .aide-glyph.agent {
+    color: #d97757;
   }
 
-  .aide-source.slack {
+  .aide-glyph.slack {
     color: #d29be8;
-    border: 1px solid #4a2f55;
   }
 
   .aide-where {
@@ -4185,32 +4304,75 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 12px;
-    color: var(--fg);
+  }
+
+  .aide-more {
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--fg-dim);
   }
 
   .aide-time {
     grid-area: time;
+    display: flex;
+    gap: 6px;
     font-size: 11px;
     color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
   }
 
-  /* One flow of text for every source, so an agent's and a message's
-     summaries wrap alike; an agent's mark sits under the badge. */
+  /* How long it has waited on the user: the one amber on the list. */
+  .aide-waited {
+    color: var(--amber);
+  }
+
   .aide-summary {
     grid-area: summary;
-    display: block;
-    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  /* What needs the user shows up to two lines: the question is the task. */
+  .aide-row.waiting .aide-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     white-space: normal;
   }
 
-  /* Centered on the badge's axis, in a fixed box so ✓ and ● sit alike. */
-  .aide-mark {
-    grid-area: mark;
-    justify-self: center;
-    width: 12px;
-    text-align: center;
-    font-size: 11px;
+  .aide-row.open .aide-where {
+    color: var(--fg-strong);
+    font-weight: 600;
+  }
+
+  .aide-row.resolved,
+  .aide-row.resolved .aide-summary,
+  .aide-row.resolved .aide-glyph {
+    color: var(--fg-dim);
+  }
+
+  .aide-older {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  .aide-older summary {
+    cursor: default;
+    color: var(--fg-dim);
+  }
+
+  .aide-older p {
+    margin: 4px 0 0;
+  }
+
+  .aide-older-time {
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
   }
 
   .aide-why {

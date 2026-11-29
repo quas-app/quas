@@ -29,6 +29,12 @@ export type Notice = {
    * the tab bar, still in the history Aide shows (F50-4).
    */
   dismissed?: boolean;
+  /**
+   * Dealt with (F50-10): its agent worked again, or the user marked it so.
+   * A done notification read is dealt with too; one needing input is only
+   * once answered.
+   */
+  resolved?: boolean;
 };
 
 /** How many notifications the history keeps, besides any still unread. */
@@ -91,6 +97,17 @@ export function markRead(list: Notice[], terminal: string): Notice[] {
 
 const same = (a: Notice, b: Notice) => a.terminal === b.terminal && a.at === b.at;
 const dismiss = (notice: Notice): Notice => ({ ...notice, read: true, dismissed: true });
+
+/** The list with tab `terminal`'s notifications dealt with, as when its agent works again (F50-10). */
+export function resolveTab(list: Notice[], terminal: string): Notice[] {
+  if (!list.some((notice) => notice.terminal === terminal && !notice.resolved)) return list;
+  return list.map((notice) => (notice.terminal === terminal ? { ...notice, resolved: true } : notice));
+}
+
+/** The list with `notice` marked dealt with, or with `resolved` false not (F50-10). */
+export function resolveNotice(list: Notice[], notice: Notice, resolved = true): Notice[] {
+  return list.map((each) => (same(each, notice) ? { ...each, resolved, read: each.read || resolved } : each));
+}
 
 /** The list with `notice` put away (F47-5). */
 export function removeNotice(list: Notice[], notice: Notice): Notice[] {
@@ -163,7 +180,8 @@ export function readNotices(value: unknown): Notice[] {
       (notice.text === undefined || typeof notice.text === "string") &&
       typeof notice.at === "number" &&
       typeof notice.read === "boolean" &&
-      (notice.dismissed === undefined || typeof notice.dismissed === "boolean"),
+      (notice.dismissed === undefined || typeof notice.dismissed === "boolean") &&
+      (notice.resolved === undefined || typeof notice.resolved === "boolean"),
   );
 }
 
