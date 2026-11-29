@@ -3077,10 +3077,6 @@
     cursor: default;
   }
 
-  .key-hint kbd + kbd {
-    margin-left: -1px;
-  }
-
   /* Lined up with the names above it; .key-hint's padding would win otherwise. */
   .key-hint.nav-keys {
     margin: -12px 0 0;
