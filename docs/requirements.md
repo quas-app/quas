@@ -1752,3 +1752,49 @@ Showing a tab's screen without opening it, and following a session reported befo
 ### Verification
 
 `src/lib/tabs.test.ts` checks finding a tab by its id among kept ones, and `cargo test` the reports passed on. [tests/manual/f49-reports-from-tabs-not-opened.md](../tests/manual/f49-reports-from-tabs-not-opened.md) has the steps.
+
+## F50. Aide (experimental)
+
+### Goal
+
+Missing what needs the user, such as a pull request to merge before an agreed deploy, happens when what was said and where things stand live in different places. Aide gathers what may need the user from several sources into one place, as the first step toward keeping work context: agents' reports at once, and other sources read every so often by Claude Code without a terminal, starting with Slack. It is experimental, marked so, and keeps what each gathering cost, to weigh whether it is worth it.
+
+### Layout
+
+```
++---------------------------+---------------------------------------------+
+| Aide [Experimental] 2  ⌘/ |      (the workspace, dimmed behind)         |
+|---------------------------|  +---------------------------------------+  |
+| quas                  ⌘1  |  | Aide [Experimental]   Gathered 00:45 ·|  |
+| login                 ⌘2  |  |                 next 01:15  Gather now R|  |
+|                           |  | Today: 6 runs · 0 found · 1.2M in /   |  |
+|                           |  |   5.2k out tokens · $1.42             |  |
+|                           |  | Agent  quas · Claude Code      00:40  |  |
+|                           |  |        ✓ Tests pass.                  |  |
+|                           |  | Slack  #dev · Flora            00:12  |  |
+|                           |  |        Deploy moved to Monday — date  |  |
+|                           |  | Move ↑↓  Open ↵  Gather R  Close esc  |  |
+|                           |  +---------------------------------------+  |
++---------------------------+---------------------------------------------+
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F50-1 | The top of the sidebar shows `Aide` with an `Experimental` badge centered beside the title, how many items came since Aide was last closed, a ring while it gathers, and `⌘/`. With the sidebar focused (F39), `↑` from the first workspace reaches it and `↵` opens it. |
+| F50-2 | `⌘/`, or clicking it, opens Aide as a popup over the workspace, which is dimmed behind; `esc`, `⌘/` or a click outside closes it. While it is open, tab and workspace keys do nothing (F7, F45, F6), the tab behind is not looked at (F47-4), and `Tab` moves the focus nowhere. |
+| F50-3 | It lists what it gathered, newest first, one item each: its source (`Agent` or the source's name), where and from whom, its time, and what it says in one line; items that came since it was last closed are tinted. `↑` `↓` `Home` `End` move the highlight, and `↵` or a click opens an item: an agent's tab (F47-5), or a message's link in the browser. Only `http`, `https` and `mailto` links open. |
+| F50-4 | An agent's report that notifies (F47-1) becomes an item at once. The latest 300 are kept across restarts. |
+| F50-5 | Slack is read by `claude -p` without a terminal, with read-only Slack tools only, for messages since the last run that may need the user: mentions, direct messages, replies in their threads, requests, commitments with a date, decisions that change their work. The first run reads the last two hours. It changes and sends nothing. |
+| F50-6 | Runs come ten minutes after one that found something, doubling after each run in a row that found nothing or failed, up to thirty minutes, counted from the runs kept, so restarting does not run early. `Gather now` (`R`) runs at once. A run longer than five minutes is stopped. The header shows when it last ran, why it failed if it did, and when it runs next. |
+| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost. |
+| F50-8 | The feature names no source: its buttons, keys and texts say gather, not Slack. Only an item's source label names where it came from. |
+
+### Out of scope
+
+Turning items into tasks with deadlines and keeping work context (see the [backlog](backlog.md)); sources other than agents and Slack; choosing the model or the interval in settings.
+
+### Verification
+
+`src/lib/aide.test.ts` checks the feed, kept reports and the cost summary, and `cargo test` reading a run's answer and cost, the back-off and the links opened. [tests/manual/f50-aide.md](../tests/manual/f50-aide.md) has the steps.
