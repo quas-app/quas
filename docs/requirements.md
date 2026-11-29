@@ -1285,6 +1285,7 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 | F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
 | F33-6 | In hints, what a key does is dim (`#6e6e6e`) and the key brighter (`#b4b4b4`), everywhere, so keys read as keys. Buttons that show their key, the header's, New workspace and the new tab button, show it as bright as hints do, after their label in the button's own color; a dialog's colored primary button keeps its key in its own color. (Buttons showed their key in their own color until this.) |
 | F33-7 | `esc` is shown nowhere: closing a menu or dialog, cancelling, and leaving the sidebar's focus with it is what every Mac app does, so the hints and the Cancel button leave it out, and the close button's tooltip reads `Close`. A hint would show it only where `esc` were the one way to do something; none is. `esc` still does all it did. |
+| F33-8 | Buttons that show their key, the tool buttons, look one way wherever they are: the header's, New workspace and Aide's Gather now (F50) alike, 12 pixels and dim with the key brighter (F33-5, F33-6), no border, and on hover a step lighter than the ground they sit on, which in a popup is lighter than in the window. |
 
 ### Verification
 
@@ -1788,7 +1789,7 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 | F50-4 | An agent's report that notifies (F47-1) becomes an item at once. The latest 300 are kept across restarts. |
 | F50-5 | Slack is read by `claude -p` without a terminal, with read-only Slack tools only, for messages since the last run that may need the user: mentions, direct messages, replies in their threads, requests, commitments with a date, decisions that change their work. The first run reads the last two hours. It changes and sends nothing. |
 | F50-6 | Runs come ten minutes after one that found something, doubling after each run in a row that found nothing or failed, up to thirty minutes, counted from the runs kept, so restarting does not run early. `Gather now` (`R`) runs at once. A run longer than five minutes is stopped. The header shows when it last ran, why it failed if it did, and when it runs next. |
-| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost. |
+| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost above the items, staying in place while they scroll. |
 | F50-8 | The feature names no source: its buttons, keys and texts say gather, not Slack. Only an item's source label names where it came from. |
 
 ### Out of scope
