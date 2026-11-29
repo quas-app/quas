@@ -13,7 +13,10 @@ export type AgentItem = {
   terminal: string;
   tab: string;
   kind: "input" | "done";
+  /** Its first line. */
   detail?: string;
+  /** All of it, for the preview. */
+  text?: string;
 };
 
 /** What a Slack run found, as the app keeps it. */

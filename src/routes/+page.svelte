@@ -302,7 +302,18 @@
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
   const aideFeed = $derived(feed(agentItems, slackFound));
-  const aideNew = $derived(aideFeed.filter((item) => item.at > aideSeen).length);
+  const aideNew = $derived(aideFeed.filter(isAideNew).length);
+
+  /**
+   * Whether an item is new: it came since Aide was last closed and, for an
+   * agent's report, its notification is still unread, so one read where it
+   * came, such as in the tab being looked at (F47-4), is not new again.
+   */
+  function isAideNew(item: FeedItem): boolean {
+    if (item.at <= aideSeen) return false;
+    if (item.source !== "agent") return true;
+    return notices.some((notice) => notice.terminal === item.terminal && notice.at === item.at && !notice.read);
+  }
   const lastRun = $derived(aideRuns.at(-1));
   /** Today's runs, from local midnight. */
   const aideUsage = $derived(usage(aideRuns, Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000)));
@@ -424,6 +435,23 @@
     }
   }
 
+  /**
+   * An agent's report whole: as kept, else from its notification while that
+   * is kept, for reports kept before their text was, else its first line.
+   */
+  function agentText(item: AgentItem): string {
+    const notice = notices.find((candidate) => candidate.terminal === item.terminal && candidate.at === item.at);
+    return item.text ?? notice?.text ?? item.detail ?? (item.kind === "input" ? "Needs input" : "Done");
+  }
+
+  /** A link clicked in the preview opens in the browser, not in place of Quas. */
+  function openPreviewLink(event: MouseEvent) {
+    const link = (event.target as Element).closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    invoke("open_link", { url: link.getAttribute("href") }).catch(() => {});
+  }
+
   /** When an item came, as a clock time today or a date before. */
   function aideTime(at: number): string {
     const date = new Date(at);
@@ -446,7 +474,7 @@
     if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
     notices = notify(notices, notice);
-    agentItems = addAgentItem(agentItems, { source: "agent", at: notice.at, workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, ...(detail ? { detail } : {}) });
+    agentItems = addAgentItem(agentItems, { source: "agent", at: notice.at, workspace: entry.cwd, terminal: key, tab: found.name, kind: activity, ...(detail ? { detail } : {}), ...(text ? { text } : {}) });
     // While Quas is in the back, Notification Center shows it too (F47-8).
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
@@ -2518,6 +2546,7 @@
         Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
         {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
       </p>
+      <div class="aide-body">
       <section class="aide" aria-label="Aide">
         {#if aideFeed.length}
           <ul class="aide-feed">
@@ -2525,7 +2554,7 @@
               <li>
                 <button
                   class="aide-item"
-                  class:new={item.at > aideSeen}
+                  class:new={isAideNew(item)}
                   class:highlighted={index === Math.min(aideFocus, aideFeed.length - 1)}
                   onclick={() => openAideItem(item)}
                   onmouseenter={() => (aideFocus = index)}
@@ -2555,6 +2584,35 @@
           <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
         {/if}
       </section>
+      <!-- The highlighted item whole, as a notification's popup shows it (F47-12). -->
+      {#if aideFeed.length}
+        {@const item = aideFeed[Math.min(aideFocus, aideFeed.length - 1)]}
+        <!-- Clicks reach it from its links, which take the keyboard themselves. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink}>
+          <div class="notice-popup-head">
+            {#if item.source === "agent"}
+              <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
+              <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
+              <span class="notice-popup-kind">{item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)}</span>
+            {:else}
+              <span class="notice-popup-where">{item.place} · {item.from}</span>
+              <span class="notice-popup-kind">{aideTime(item.at)}</span>
+            {/if}
+          </div>
+          {#if item.source === "agent"}
+            <!-- Rendered from Markdown and sanitized (F47-12). -->
+            <div class="notice-popup-text">{@html renderMarkdown(agentText(item))}</div>
+          {:else}
+            <div class="notice-popup-text">
+              <p>{item.summary}</p>
+              {#if item.why}<p class="aide-why">{item.why}</p>{/if}
+              {#if item.link}<p><a href={item.link}>{item.link}</a></p>{/if}
+            </div>
+          {/if}
+        </aside>
+      {/if}
+      </div>
       {#if !keyBarHidden}
         <footer class="keybar" aria-label="Aide keys">
           <span class="hint">Move <kbd>↑↓</kbd></span>
@@ -2691,6 +2749,7 @@
   .group > .empty,
   .switcher > *,
   .aide > *,
+  .aide-preview > *,
   .aide-usage,
   .tab-menu > *,
   .notice-popup > *,
@@ -3538,8 +3597,8 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: min(calc(760px * var(--ui-zoom, 1)), calc(100% - 32px));
-    max-height: min(calc(560px * var(--ui-zoom, 1)), calc(100% - 64px));
+    width: min(calc(1040px * var(--ui-zoom, 1)), calc(100% - 32px));
+    height: min(calc(600px * var(--ui-zoom, 1)), calc(100% - 64px));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -3567,11 +3626,30 @@
 
 
   /* The feed: one card a line or two, newest first. */
-  .aide {
+  /* The items on the left, the highlighted one whole on the right. */
+  .aide-body {
     flex: 1;
     min-height: 0;
+    display: flex;
+  }
+
+  .aide {
+    flex: 1 1 0;
+    min-width: 0;
     overflow-y: auto;
-    padding: 12px 20px;
+    padding: 12px 16px 12px 20px;
+  }
+
+  .aide-preview {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 12px 20px 12px 16px;
+    border-left: 1px solid #262626;
+  }
+
+  .aide-preview .notice-popup-text p:first-child {
+    margin-top: 0;
   }
 
   .aide-usage {
@@ -3583,9 +3661,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .aide-feed {
-    max-width: 860px;
-  }
 
   .aide-item {
     display: grid;
