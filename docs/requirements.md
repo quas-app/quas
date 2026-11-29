@@ -853,17 +853,21 @@ See where `⌃Tab` is going before getting there. A quick `⌃Tab` keeps going s
 +-------------------------------------------------------------------------+
 | Claude Code x | Terminal x | Terminal 3 x | + ⌘T  || dev server x | + ⌘T |
 +-------------------------------------------------------------------------+
-|                                                                         |
-|                  +-----------------------------------+                  |
-|                  |   Terminal 3                      |  <- where ⌃Tab   |
-|                  |   dev server               right  |     started      |
-|                  | > Claude Code                     |  <- reached after|
-|                  |   Terminal                        |     two presses; |
-|                  | ⌃Tab next   ⌃⇧Tab back             |     not shown yet|
-|                  +-----------------------------------+                  |
-|                                                                         |
+|  (the window dimmed behind the list)                                    |
+|     +-------------------------------------------------------------+     |
+|     |  +---------+  +---------+  #===========#  +---------+       |     |
+|     |  |  [>_]   |  |  [>_]   |  #   [ ✱ ]   #  |  [>_]   |       |     |
+|     |  |Terminal |  |   dev   |  #  Claude   #  |Terminal |       |     |
+|     |  |    3    |  | server  |  #   Code    #  |         |       |     |
+|     |  |  [■|□]  |  |  [□|■]  |  #  ● [■|□] #  |  [■|□]  |       |     |
+|     |  +---------+  +---------+  #===========#  +---------+       |     |
+|     |  where ⌃Tab                reached after two presses,      |     |
+|     |  started                   not shown yet                   |     |
+|     |                Next ⌃Tab   Back ⌃⇧Tab                       |     |
+|     +-------------------------------------------------------------+     |
 +-------------------------------------------------------------------------+
-  most recently used first; the tabs behind stay as they were until
+  most recently used first, left to right; the tabs behind stay as they
+  were until
   releasing ⌃ shows the highlighted one
 ```
 
@@ -872,9 +876,11 @@ See where `⌃Tab` is going before getting there. A quick `⌃Tab` keeps going s
 | ID | Criterion |
 |---|---|
 | F21-1 | With two or more tabs, the list opens while `⌃` is held after `⌃Tab` or `⌃⇧Tab`: once `⌃` has been held 0.2 seconds since the first press, or at once on the second press. A `⌃Tab` released sooner shows no list, so going to the previous tab looks as before. |
-| F21-2 | The list, in the middle of the window, shows its tabs most recently used first, each with its name (F18), and `right` for a tab in the right group (F17). The tab `⌃Tab` has reached is highlighted. Under the tabs it shows its keys: `⌃Tab` next, `⌃⇧Tab` back. |
+| F21-2 | The list, in the middle of the window, shows its tabs most recently used first, each with its name (F18), and `right` for a tab in the right group (F17). The tab `⌃Tab` has reached is highlighted. Under the tabs it shows its keys: `⌃Tab` next, `⌃⇧Tab` back. Since F21-5 the tabs are tiles side by side. |
 | F21-3 | While `⌃` is held, `⌃Tab` and `⌃⇧Tab` move through the tabs (F7-5) without showing them: the tab shown stays as it is, and the list, once open, highlights the tab reached. Releasing `⌃` closes the list and shows the tab reached, which becomes the most recently used. A quick `⌃Tab` therefore still goes to the previous tab, when `⌃` is released. |
 | F21-4 | The list also closes when the window loses focus, showing the highlighted tab as releasing `⌃` does, and when a tab closes while it is open, showing nothing new. |
+| F21-5 | The list stands out from the window, which is dimmed behind it while it is open, with a lighter box and a stronger edge. Its tabs are tiles side by side, as `⌘Tab` shows apps, wrapping onto more rows when they do not fit. Each tile shows, from the top, what the tab runs, `✱` for an agent and `>_` for a terminal; its name, centred over up to two lines; whether its agent is at work (F48) or its unread notification (F47), as in the tab bar; and, while the window is split (F17), a small window split in two with the tab's half filled, in place of `right`. The tile reached is drawn with a blue edge and background, its name bright, the others dimmer. |
+| F21-6 | `⌃Tab` and `⌃⇧Tab` work while the sidebar has the focus (F47-5), as from a terminal: the tab reached, once `⌃` is released, takes the focus. |
 
 ### Out of scope
 
