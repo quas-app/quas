@@ -2407,10 +2407,10 @@
       {#if claudeUsage}
         <p class="usage" title={usageTitle(claudeUsage)}>
           {#if claudeUsage.fiveHour}
-            <span>5h <b class={level(claudeUsage.fiveHour.usedPercent)}>{Math.round(claudeUsage.fiveHour.usedPercent)}%</b>{#if claudeUsage.fiveHour.resetsAt}<span class="usage-reset"> · {untilReset(claudeUsage.fiveHour.resetsAt, now)}</span>{/if}</span>
+            <span>5h <b class={level(claudeUsage.fiveHour.usedPercent)}>{Math.round(claudeUsage.fiveHour.usedPercent)}%</b>{#if claudeUsage.fiveHour.resetsAt}<span class="usage-reset">{" · "}{untilReset(claudeUsage.fiveHour.resetsAt, now)}</span>{/if}</span>
           {/if}
           {#if claudeUsage.sevenDay}
-            <span>7d <b class={level(claudeUsage.sevenDay.usedPercent)}>{Math.round(claudeUsage.sevenDay.usedPercent)}%</b>{#if claudeUsage.sevenDay.resetsAt}<span class="usage-reset"> · {untilReset(claudeUsage.sevenDay.resetsAt, now)}</span>{/if}</span>
+            <span>7d <b class={level(claudeUsage.sevenDay.usedPercent)}>{Math.round(claudeUsage.sevenDay.usedPercent)}%</b>{#if claudeUsage.sevenDay.resetsAt}<span class="usage-reset">{" · "}{untilReset(claudeUsage.sevenDay.resetsAt, now)}</span>{/if}</span>
           {/if}
         </p>
       {/if}
@@ -3484,13 +3484,16 @@
   }
 
   /* Claude's usage at the bottom of the sidebar: dim, its percentages colored by how near the limit (F51-3). */
+  /* A band at the sidebar's bottom edge, as the key bar is at the window's:
+     the same height, line and padding, so the two read as one line. */
   .usage {
     display: flex;
     gap: 12px;
-    /* Pushed to the sidebar's bottom edge, whatever is above. */
-    margin: auto 0 0;
-    padding: 4px 8px;
+    margin: auto -8px -14px;
+    padding: 5px 16px;
+    border-top: 1px solid #222222;
     font-size: 11px;
+    line-height: 16px;
     color: #6e6e6e;
     font-variant-numeric: tabular-nums;
     cursor: default;
