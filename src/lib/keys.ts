@@ -124,3 +124,50 @@ const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 export function xtermTypes(event: KeyboardEvent): boolean {
   return event.keyCode !== 229 && event.keyCode !== 0 && !MODIFIERS.has(event.key);
 }
+
+/**
+ * How long Claude Code remembers the way its wheel last turned, in
+ * milliseconds: a turn the other way within it is taken for a trackpad's
+ * bounce and scrolls nothing (F44-7).
+ */
+export const WHEEL_FLIP_MS = 1500;
+
+/**
+ * Wheel turns to send for `turns`, given the way the wheel last turned (-1 up,
+ * 1 down, 0 never) and when: one more when the way flips, for Claude Code to
+ * drop (F44-7).
+ */
+export function turnsAfterFlip(turns: number, lastWay: number, lastAt: number, now: number): number {
+  const way = Math.sign(turns);
+  const flips = lastWay !== 0 && way !== 0 && way !== lastWay && now - lastAt <= WHEEL_FLIP_MS;
+  return flips ? turns + way : turns;
+}
+
+/**
+ * `turns` of the mouse wheel over column `col` and row `row` (from 1), up
+ * when negative, as mouse reports in the program's encoding: SGR, or else
+ * the default one (F44-7).
+ */
+export function wheelTurns(turns: number, col: number, row: number, encoding: string): string {
+  const button = turns < 0 ? 64 : 65;
+  const report =
+    encoding === "SGR"
+      ? `\x1b[<${button};${col};${row}M`
+      : `\x1b[M${String.fromCharCode(32 + button, 32 + Math.min(col, 223), 32 + Math.min(row, 223))}`;
+  return report.repeat(Math.abs(turns));
+}
+
+/**
+ * The way the last vertical wheel report in `data`, sent to a program, turns:
+ * -1 up, 1 down, or 0 when it holds none (F44-7). SGR reports only, which
+ * Claude Code asks for.
+ */
+export function wheelWay(data: string): number {
+  let way = 0;
+  for (const [, code] of data.matchAll(/\x1b\[<(\d+);\d+;\d+M/g)) {
+    // 64 marks the wheel, the low two bits its way; modifiers add 4, 8 and 16.
+    const button = Number(code);
+    if ((button & 64) !== 0 && (button & 128) === 0 && (button & 3) < 2) way = button & 1 ? 1 : -1;
+  }
+  return way;
+}

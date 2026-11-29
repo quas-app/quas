@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveTabStep, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
+import { arrowStep, isContextMenuKey, isShiftEnter, xtermTypes, lineScrollStep, linesPerRepeat, moveTabStep, turnsAfterFlip, wheelTurns, wheelWay, moveToGroupShortcut, pageScrollStep, recentTabStep, tabShortcut } from "$lib/keys";
 import {
   entryForShortcut,
   isAddRepositoriesShortcut,
@@ -204,6 +204,41 @@ describe("keys xterm.js types itself (F1-4)", () => {
   it("are not what the input method takes, nor the input source key", () => {
     expect(xtermTypes(press("KeyR", { key: "ㄲ", keyCode: 229, shiftKey: true }))).toBe(false);
     expect(xtermTypes(press("Unidentified", { key: "Unidentified", keyCode: 0 }))).toBe(false);
+  });
+});
+
+describe("the wheel for an agent scrolling itself (F44-7)", () => {
+  it("is SGR mouse reports over a point, up or down", () => {
+    expect(wheelTurns(-2, 40, 12, "SGR")).toBe("\x1b[<64;40;12M\x1b[<64;40;12M");
+    expect(wheelTurns(1, 40, 12, "SGR")).toBe("\x1b[<65;40;12M");
+  });
+
+  it("is the default encoding's reports when the program asks for no other", () => {
+    expect(wheelTurns(1, 1, 1, "DEFAULT")).toBe("\x1b[M" + String.fromCharCode(32 + 65, 33, 33));
+  });
+
+  it("adds a turn when the way flips within Claude Code's memory of it", () => {
+    // Up after down a second before: one more, for Claude Code to drop.
+    expect(turnsAfterFlip(-1, 1, 0, 1000)).toBe(-2);
+    expect(turnsAfterFlip(3, -1, 0, 1500)).toBe(4);
+    // The same way, a first turn, or long after: as many as asked.
+    expect(turnsAfterFlip(-1, -1, 0, 10)).toBe(-1);
+    expect(turnsAfterFlip(-1, 0, 0, 10)).toBe(-1);
+    expect(turnsAfterFlip(-1, 1, 0, 1501)).toBe(-1);
+  });
+
+  it("tells the way of the last wheel report sent, whatever sent it", () => {
+    expect(wheelWay("\x1b[<65;40;12M\x1b[<64;40;12M")).toBe(-1);
+    // With ⇧ held, from the mouse.
+    expect(wheelWay("\x1b[<69;3;4M")).toBe(1);
+    // Not a click, a horizontal turn, or typing.
+    expect(wheelWay("\x1b[<0;3;4M")).toBe(0);
+    expect(wheelWay("\x1b[<66;3;4M")).toBe(0);
+    expect(wheelWay("hello")).toBe(0);
+  });
+
+  it("is nothing for no turn", () => {
+    expect(wheelTurns(0, 1, 1, "SGR")).toBe("");
   });
 });
 

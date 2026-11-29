@@ -1,4 +1,4 @@
-import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep, xtermTypes } from "$lib/keys";
+import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep, turnsAfterFlip, wheelTurns, wheelWay, xtermTypes } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -201,6 +201,11 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
 
   /** When the ⇧↑ or ⇧↓ being held was first pressed (F44-5). */
   let scrollHeldSince = 0;
+  /**
+   * The way the last wheel report sent to the program turned, -1 up, 1 down or
+   * 0 none, and when, whether from the mouse or ⇧↑ ⇧↓ (F44-7).
+   */
+  let wheel = { way: 0, at: 0 };
   // Cmd combinations belong to the app and never reach the terminal. Returning
   // false also leaves Cmd+C and Cmd+V to the browser, which copies the
   // selection and pastes into the terminal.
@@ -209,6 +214,32 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // ⇧↑ ⇧↓ scroll a line through the scrollback; a program filling the
     // terminal with a screen of its own, which has none, gets them (F44).
     const lines = lineScrollStep(event);
+    const pages = pageScrollStep(event);
+    // An agent taking the mouse scrolls itself, its conversation drawn in
+    // place (F44-7): it pages with PageUp PageDown of its own, and scrolls a
+    // line only with the wheel, which ⇧↑ ⇧↓ turn.
+    const scrollsItself = start.agent && term.modes.mouseTrackingMode !== "none";
+    if (pages && scrollsItself) {
+      // Sent as is, ⇧ or not: xterm would scroll its own empty scrollback for ⇧.
+      if (event.type === "keydown") {
+        event.preventDefault();
+        term.input(pages < 0 ? "\x1b[5~" : "\x1b[6~", false);
+      }
+      return false;
+    }
+    if (lines && scrollsItself) {
+      if (event.type === "keydown") {
+        event.preventDefault();
+        if (!event.repeat) scrollHeldSince = event.timeStamp;
+        const asked = lines * linesPerRepeat(event.timeStamp - scrollHeldSince);
+        // Claude Code drops a turn going the other way soon after: one more makes up for it.
+        const turns = turnsAfterFlip(asked, wheel.way, wheel.at, performance.now());
+        const encoding =
+          (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core?.coreMouseService?.activeEncoding ?? "SGR";
+        term.input(wheelTurns(turns, Math.ceil(term.cols / 2), Math.ceil(term.rows / 2), encoding), false);
+      }
+      return false;
+    }
     if (lines && term.buffer.active.type === "normal") {
       if (event.type === "keydown") {
         event.preventDefault();
@@ -221,7 +252,6 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // PageUp PageDown scroll a page, as in Terminal.app, rather than reach a
     // shell, where zsh in vi mode takes their escape for its command mode
     // (F44-2); a program with a screen of its own gets them.
-    const pages = pageScrollStep(event);
     if (pages && term.buffer.active.type === "normal") {
       if (event.type === "keydown") {
         event.preventDefault();
@@ -325,6 +355,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   }
 
   term.onData((data) => {
+    const way = wheelWay(data);
+    if (way !== 0) wheel = { way, at: performance.now() };
     if (id !== null) invoke("terminal_write", { id, data });
   });
 
