@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feed, tokens, usage, type Run } from "$lib/aide";
+import { feed, itemKey, readComments, tokens, usage, withComment, type Run } from "$lib/aide";
 import type { Notice } from "$lib/notifications";
 
 const notice = (at: number): Notice => ({ workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done", at, read: true });
@@ -22,5 +22,19 @@ describe("what Slack runs cost", () => {
     expect(total).toMatchObject({ runs: 2, failed: 1, found: 1, inputTokens: 2120, outputTokens: 200 });
     expect(total.costUsd).toBeCloseTo(0.04);
     expect([tokens(950), tokens(12_345), tokens(1_234_567)]).toEqual(["950", "12.3k", "1.2M"]);
+  });
+});
+
+describe("comments on items", () => {
+  it("keeps one per item, by its tab and time or its link", () => {
+    const [agent, slack] = feed([notice(5)], [{ at: "2026-11-27T01:03:09Z", place: "#dev", from: "Flora", summary: "Deploy", why: "", link: "" }]).sort((a) => (a.source === "agent" ? -1 : 1));
+    expect(itemKey(agent)).toBe("agent:t:5");
+    expect(itemKey(slack)).toBe("slack:#dev|Flora|Deploy");
+    let comments = withComment({}, "agent:t:5", "**Merge** before Monday");
+    expect(comments).toEqual({ "agent:t:5": "**Merge** before Monday" });
+    comments = withComment(comments, "agent:t:5", "  ");
+    expect(comments).toEqual({});
+    expect(readComments({ a: "x", b: 3 })).toEqual({ a: "x" });
+    expect(readComments([])).toEqual({});
   });
 });

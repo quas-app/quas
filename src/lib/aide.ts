@@ -47,6 +47,24 @@ export function feed(notices: Notice[], slack: SlackFound[]): FeedItem[] {
   return [...agent, ...fromSlack].sort((a, b) => b.at - a.at);
 }
 
+/** The key an item's comment is kept under: an agent's report by its tab and time, a message by its link, else its text. */
+export function itemKey(item: FeedItem): string {
+  if (item.source === "agent") return `agent:${item.terminal}:${item.at}`;
+  return `slack:${item.link || `${item.place}|${item.from}|${item.summary}`}`;
+}
+
+/** The comments with `text` for `key`, or without it when `text` is blank. */
+export function withComment(comments: Record<string, string>, key: string, text: string): Record<string, string> {
+  const { [key]: _old, ...rest } = comments;
+  return text.trim() ? { ...rest, [key]: text } : rest;
+}
+
+/** Comments as kept, leaving out any that are not text. */
+export function readComments(value: unknown): Record<string, string> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
 /** What the runs since `since` (Unix seconds) cost, in all. */
 export function usage(runs: Run[], since: number) {
   const counted = runs.filter((run) => run.at >= since);

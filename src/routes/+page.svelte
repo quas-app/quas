@@ -23,7 +23,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
-  import { feed, tokens, usage, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
+  import { feed, itemKey, readComments, tokens, usage, withComment, type AgentItem, type FeedItem, type Run, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -308,6 +308,49 @@
   let aideNext = $state(0);
   /** The item highlighted in the view, moved with ↑ ↓. */
   let aideFocus = $state(0);
+  // The user's own comments on items, in Markdown, kept by item.
+  const AIDE_COMMENTS_KEY = "quas.aideComments";
+  let aideComments = $state<Record<string, string>>(readKeptComments());
+  /** The item whose comment is being written, and what is written so far. */
+  let commenting = $state<{ key: string; text: string } | null>(null);
+  let commentInput = $state<HTMLTextAreaElement | null>(null);
+
+  function readKeptComments(): Record<string, string> {
+    try {
+      return readComments(JSON.parse(localStorage.getItem(AIDE_COMMENTS_KEY) ?? "null"));
+    } catch {
+      return {};
+    }
+  }
+
+  $effect(() => {
+    const kept = JSON.stringify(aideComments);
+    try {
+      localStorage.setItem(AIDE_COMMENTS_KEY, kept);
+    } catch {
+      // Still shown; it is only not kept.
+    }
+  });
+
+  /** Starts writing the highlighted item's comment, from what it has. */
+  function startComment() {
+    const item = aideFeed[Math.min(aideFocus, aideFeed.length - 1)];
+    if (!item) return;
+    const key = itemKey(item);
+    commenting = { key, text: aideComments[key] ?? "" };
+    tick().then(() => {
+      commentInput?.focus({ preventScroll: true });
+      // The box is at the end of the preview: scrolled to, whole.
+      const preview = document.querySelector(".aide-preview");
+      preview?.scrollTo({ top: preview.scrollHeight });
+    });
+  }
+
+  /** Keeps the comment written, or with `save` false lets it go. */
+  function endComment(save: boolean) {
+    if (commenting && save) aideComments = withComment(aideComments, commenting.key, commenting.text);
+    commenting = null;
+  }
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
   const aideFeed = $derived(feed(notices, slackFound));
@@ -361,6 +404,7 @@
   function leaveAide() {
     if (!aideShown) return;
     aideShown = false;
+    commenting = null;
     aideSeen = Date.now();
     try {
       localStorage.setItem(AIDE_SEEN_KEY, String(aideSeen));
@@ -385,8 +429,20 @@
 
   /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ a page, ↵ opens, R gathers now, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
+    // Writing a comment: ⌘↵ keeps it, esc lets it go, other keys type.
+    if (commenting && event.target === commentInput) {
+      if (event.isComposing) return false;
+      if (event.key === "Enter" && event.metaKey) endComment(true);
+      else if (event.key === "Escape") endComment(false);
+      else return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     const last = aideFeed.length - 1;
+    // Moving to another item lets a comment being written go.
+    if (commenting && (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End")) endComment(false);
     if (event.key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
     else if (event.key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
     else if (event.key === "PageUp") aideFocus = Math.max(Math.min(aideFocus, last) - aidePageSize(), 0);
@@ -394,7 +450,9 @@
     else if (event.key === "Home") aideFocus = 0;
     else if (event.key === "End") aideFocus = Math.max(last, 0);
     else if (event.key === "Enter" && aideFeed[aideFocus]) openAideItem(aideFeed[aideFocus]);
-    else if (event.key.toLowerCase() === "r" && !event.shiftKey) collectNow();
+    // By the physical key, so they work in any input source, Korean included.
+    else if (event.code === "KeyR" && !event.shiftKey) collectNow();
+    else if (event.code === "KeyC" && !event.shiftKey) startComment();
     else if (event.key === "Escape") toggleAide();
     // Tab moves the focus nowhere in the view.
     else if (event.key !== "Tab") return false;
@@ -2056,7 +2114,7 @@
     if (contextMenu && !(event.target as Element).closest(".context-menu")) closeContextMenu();
     // A click outside the focused sidebar ends its focus (F39-3).
     if (sidebarFocus !== null && !(event.target as Element).closest("nav")) sidebarFocus = null;
-    if (!(event.target as Element).closest("button, input, .pane")) event.preventDefault();
+    if (!(event.target as Element).closest("button, input, textarea, .pane")) event.preventDefault();
   }
 
   function onKeyup(event: KeyboardEvent) {
@@ -2543,7 +2601,7 @@
                       {item.place} · {item.from}
                     {/if}
                   </span>
-                  <span class="aide-time">{aideTime(item.at)}</span>
+                  <span class="aide-time">{#if aideComments[itemKey(item)]}<span class="aide-commented" aria-label="Commented">✎</span> {/if}{aideTime(item.at)}</span>
                   <span class="aide-summary">
                     {#if item.source === "agent"}
                       <span class="notice-mark {item.kind}">{item.kind === "input" ? "●" : "✓"}</span>
@@ -2586,6 +2644,22 @@
               {#if item.link}<p><a href={item.link}>{item.link}</a></p>{/if}
             </div>
           {/if}
+          <!-- The user's own comment, in Markdown. -->
+          {#if commenting?.key === itemKey(item)}
+            <textarea
+              class="aide-comment-input"
+              rows="4"
+              placeholder="Comment in Markdown"
+              bind:value={commenting.text}
+              bind:this={commentInput}
+            ></textarea>
+            <p class="aide-comment-keys">Keep <kbd>⌘↵</kbd> Cancel <kbd>esc</kbd></p>
+          {:else}
+            {#if aideComments[itemKey(item)]}
+              <div class="aide-comment notice-popup-text">{@html renderMarkdown(aideComments[itemKey(item)])}</div>
+            {/if}
+            <button class="tool aide-comment-button" onclick={startComment}>{aideComments[itemKey(item)] ? "Edit comment" : "Comment"} <kbd>C</kbd></button>
+          {/if}
         </aside>
       {/if}
       </div>
@@ -2594,6 +2668,7 @@
           <span class="hint">Move <kbd>↑↓</kbd></span>
           <span class="hint">Page <kbd>fn↑↓</kbd></span>
           <span class="hint">Open <kbd>↵</kbd></span>
+          <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Gather <kbd>R</kbd></span>
           <span class="hint">Close <kbd>esc</kbd></span>
         </footer>
@@ -3617,6 +3692,52 @@
     overflow-y: auto;
     padding: 12px 20px 12px 16px;
     border-left: 1px solid #262626;
+  }
+
+  /* The user's comment under the item: set off as their own. */
+  .aide-comment {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-left: 2px solid #3b82f6;
+    border-radius: 0 6px 6px 0;
+    background: #1e2229;
+  }
+
+  .aide-comment-input {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 12px;
+    padding: 8px 10px;
+    border: 1px solid #3b82f6;
+    border-radius: 6px;
+    background: #111111;
+    color: #e6e6e6;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    resize: vertical;
+  }
+
+  .aide-comment-input:focus {
+    outline: none;
+  }
+
+  .aide-comment-keys {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: #6e6e6e;
+  }
+
+  .aide-comment-keys kbd {
+    color: #b4b4b4;
+  }
+
+  .aide-comment-button {
+    margin: 8px 0 0 -8px;
+  }
+
+  .aide-commented {
+    color: #8ab4f8;
   }
 
   .aide-preview .notice-popup-text p:first-child {
