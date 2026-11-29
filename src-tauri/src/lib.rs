@@ -953,6 +953,8 @@ pub fn run() {
             notice::notice_show,
             aide::aide_collect,
             aide::aide_read,
+            aide::history_keep,
+            aide::history_page,
             terminal_open,
             terminal_write,
             terminal_resize,

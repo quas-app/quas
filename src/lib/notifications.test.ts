@@ -7,6 +7,7 @@ import {
   inWorkspace,
   markRead,
   notify,
+  notifyLeaving,
   readNotices,
   removeNotice,
   removeTab,
@@ -73,6 +74,16 @@ describe("keeping the history (F47-6, F50-4)", () => {
     for (let at = 1; at <= HISTORY_KEEP + 5; at++) list = notify(list, { ...notice("a", "done", at), read: true });
     expect(list.length).toBe(HISTORY_KEEP + 1);
     expect(list.at(-1)?.terminal).toBe("old");
+  });
+
+  it("hands what leaves the page over to the kept history", () => {
+    let list: Notice[] = [];
+    for (let at = 1; at <= HISTORY_KEEP; at++) list = notify(list, { ...notice("a", "done", at), read: true });
+    // An unread one comes on top of those kept; a read one pushes the oldest out.
+    expect(notifyLeaving(list, notice("b", "input", HISTORY_KEEP + 1))[1]).toEqual([]);
+    const [kept, left] = notifyLeaving(list, { ...notice("b", "done", HISTORY_KEEP + 1), read: true });
+    expect(kept.length).toBe(HISTORY_KEEP);
+    expect(left.map((each) => each.at)).toEqual([1]);
   });
 
   it("adds what Aide kept apart, read and put away, each once", () => {

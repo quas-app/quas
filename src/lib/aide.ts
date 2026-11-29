@@ -32,9 +32,17 @@ export type Run = {
 
 export type FeedItem = AgentItem | SlackItem;
 
-/** One feed, newest first; Slack items found twice (by link, else by text) once. */
+/** One feed, newest first; each report, and each Slack message (by link, else by text), once. */
 export function feed(notices: Notice[], slack: SlackFound[]): FeedItem[] {
-  const agent: AgentItem[] = notices.map((notice) => ({ ...notice, source: "agent" }));
+  // A report is in the page and the kept history at once while a page of history loads.
+  const reports = new Set<string>();
+  const agent: AgentItem[] = [];
+  for (const notice of notices) {
+    const key = `${notice.terminal}:${notice.at}`;
+    if (reports.has(key)) continue;
+    reports.add(key);
+    agent.push({ ...notice, source: "agent" });
+  }
   const seen = new Set<string>();
   const fromSlack: SlackItem[] = [];
   for (const found of slack) {

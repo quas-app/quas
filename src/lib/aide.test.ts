@@ -11,7 +11,7 @@ describe("Aide's feed", () => {
       { at: "2026-11-27T01:03:09Z", place: "#dev", from: "Flora", summary: "Deploy Monday", why: "deadline", link: "https://x/p1" },
       { at: "2026-11-27T01:03:09Z", place: "#dev", from: "Flora", summary: "Deploy Monday", why: "deadline", link: "https://x/p1" },
     ];
-    const items = feed([notice(Date.parse("2026-11-27T02:00:00Z")), { ...notice(1), dismissed: true }], slack);
+    const items = feed([notice(Date.parse("2026-11-27T02:00:00Z")), { ...notice(1), dismissed: true }, notice(1)], slack);
     expect(items.map((item) => item.source)).toEqual(["agent", "slack", "agent"]);
   });
 });

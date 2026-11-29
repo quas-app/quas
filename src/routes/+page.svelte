@@ -9,7 +9,7 @@
     hookActivity,
     inWorkspace,
     markRead,
-    notify,
+    notifyLeaving,
     readNotices,
     removeNotice,
     removeTab as removeTabNotice,
@@ -389,7 +389,46 @@
   }
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
-  const aideFeed = $derived(feed(notices, slackFound));
+  // What Aide shows past the page's own store, loaded a page at a time as
+  // the list nears its end: kept notifications and older Slack finds.
+  const HISTORY_PAGE = 50;
+  let olderNotices = $state<Notice[]>([]);
+  let olderFound = $state<SlackFound[]>([]);
+  let historyEnd = $state({ notices: false, found: false });
+  let historyLoading = false;
+  const aideFeed = $derived(feed([...notices, ...olderNotices], [...slackFound, ...olderFound]));
+
+  /** Hands notifications leaving the page's store to the kept history (F50-4). */
+  function keepHistory(left: Notice[]) {
+    if (left.length) invoke("history_keep", { notices: left }).catch(() => {});
+  }
+
+  /** Loads the next page of history, if there is more and none is loading. */
+  async function loadOlder() {
+    if (historyLoading || (historyEnd.notices && historyEnd.found)) return;
+    historyLoading = true;
+    try {
+      const [kept, found] = await invoke<[unknown[], SlackFound[]]>("history_page", {
+        notices: historyEnd.notices ? Number.MAX_SAFE_INTEGER : olderNotices.length,
+        found: historyEnd.found ? Number.MAX_SAFE_INTEGER : slackFound.length + olderFound.length,
+        limit: HISTORY_PAGE,
+      });
+      olderNotices = [...olderNotices, ...readNotices(kept)];
+      olderFound = [...olderFound, ...found];
+      historyEnd = { notices: historyEnd.notices || kept.length < HISTORY_PAGE, found: historyEnd.found || found.length < HISTORY_PAGE };
+    } catch {
+      historyEnd = { notices: true, found: true };
+    } finally {
+      historyLoading = false;
+    }
+  }
+
+  /** Loads more when the list is scrolled, or the highlight moved, near its end. */
+  function nearEnd() {
+    const list = document.querySelector(".aide");
+    const scrolled = list ? list.scrollTop + list.clientHeight > list.scrollHeight - 240 : false;
+    if (scrolled || aideFocus >= aideFeed.length - 5) loadOlder();
+  }
   const aideNew = $derived(aideFeed.filter(isAideNew).length);
 
   /**
@@ -432,7 +471,11 @@
     sidebarFocus = null;
     aideShown = true;
     aideFocus = 0;
-    readAide();
+    // History loads afresh each time, from the newest.
+    olderNotices = [];
+    olderFound = [];
+    historyEnd = { notices: false, found: false };
+    readAide().then(() => tick()).then(nearEnd);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -506,6 +549,7 @@
     event.stopPropagation();
     if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
       tick().then(() => document.querySelector(".aide-item.highlighted")?.scrollIntoView({ block: "nearest" }));
+      nearEnd();
     }
     return true;
   }
@@ -556,7 +600,9 @@
     if (detail) notice.detail = detail;
     if (text) notice.text = text;
     // Kept even for the tab being looked at, which reads it at once (F47-2).
-    notices = notify(notices, notice);
+    const [next, left] = notifyLeaving(notices, notice);
+    notices = next;
+    keepHistory(left);
     // While Quas is in the back, Notification Center shows it too (F47-8).
     if (!windowFocused) {
       const title = `${entry.name} · ${notice.tab}`;
@@ -1594,6 +1640,8 @@
     const remaining = new Set(after.map((entry) => entry.cwd));
     for (const entry of before) {
       if (remaining.has(entry.cwd)) continue;
+      // Its notifications leave the page's store for the kept history, not for nothing.
+      keepHistory(notices.filter((notice) => notice.workspace === entry.cwd));
       notices = removeWorkspaceNotices(notices, entry.cwd);
       // Agent sessions have nothing kept by Quas; forgetting them is harmless.
       const keys = readKept(entry)?.tabs.flatMap((tab) => (tab.session ? [tab.session] : [])) ?? [];
@@ -2644,7 +2692,7 @@
         {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}
       </p>
       <div class="aide-body">
-      <section class="aide" aria-label="Aide">
+      <section class="aide" aria-label="Aide" onscroll={nearEnd}>
         {#if aideFeed.length}
           <ul class="aide-feed">
             {#each aideFeed as item, index (`${item.source}:${item.at}:${index}`)}
@@ -2677,6 +2725,7 @@
               </li>
             {/each}
           </ul>
+          {#if historyEnd.notices && historyEnd.found}<p class="aide-end">That is everything.</p>{/if}
         {:else}
           <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
         {/if}
@@ -3928,6 +3977,13 @@
 
   .aide-why {
     color: #8c8c8c;
+  }
+
+  .aide-end {
+    margin: 12px 0 4px;
+    font-size: 11px;
+    color: #6e6e6e;
+    text-align: center;
   }
 
   .aide-empty {

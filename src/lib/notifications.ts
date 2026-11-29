@@ -58,15 +58,29 @@ export function hookActivity(event: string): NoticeKind | "working" | null {
 /** Whether the sidebar and the tab bar show it as unread. */
 const showsUnread = (notice: Notice) => !notice.read && !notice.dismissed;
 
-/** The history newest first, keeping every unread one and the newest of the rest. */
-function pruned(list: Notice[]): Notice[] {
+/**
+ * The history newest first, split into what the page keeps, every unread
+ * one and the newest of the rest, and what leaves it for the kept history
+ * on disk (F50-4).
+ */
+function split(list: Notice[]): [Notice[], Notice[]] {
   let kept = 0;
-  return list.filter((notice) => showsUnread(notice) || ++kept <= HISTORY_KEEP);
+  const stays: Notice[] = [];
+  const leaves: Notice[] = [];
+  for (const notice of list) (showsUnread(notice) || ++kept <= HISTORY_KEEP ? stays : leaves).push(notice);
+  return [stays, leaves];
 }
+
+const pruned = (list: Notice[]) => split(list)[0];
 
 /** Adds `notice` first (F47-2). */
 export function notify(list: Notice[], notice: Notice): Notice[] {
   return pruned([notice, ...list]);
+}
+
+/** Adds `notice` first, and gives what leaves the page's store for the kept history. */
+export function notifyLeaving(list: Notice[], notice: Notice): [Notice[], Notice[]] {
+  return split([notice, ...list]);
 }
 
 /** The list with tab `terminal`'s notifications read; the same list when there is nothing to read. */
