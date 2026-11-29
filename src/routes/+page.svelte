@@ -2791,8 +2791,8 @@
               class="aide-row {row.state}"
               class:waiting={section === "needs"}
               class:highlighted={index === Math.min(aideFocus, aideRows.length - 1)}
-              onclick={() => openAideItem(item)}
-              onmouseenter={() => (aideFocus = index)}
+              onclick={() => (aideFocus = index)}
+              ondblclick={() => openAideItem(item)}
             >
               <span class="aide-glyph {item.source}" aria-label={item.source === "agent" ? "Agent" : "Slack"}>{item.source === "agent" ? "✱" : "#"}</span>
               <span class="aide-where">
@@ -2854,6 +2854,8 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink}>
           <div class="notice-popup-head">
+            <!-- Open by mouse without a double-click, as ↵ does. -->
+            <button class="tool aide-open" onclick={() => openAideItem(item)}>Open <kbd>↵</kbd></button>
             {#if item.source === "agent"}
               <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
               <span class="notice-popup-kind">✱ Agent · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
@@ -4281,6 +4283,20 @@
     row-gap: 1px;
     padding: 5px 8px;
     color: var(--fg);
+  }
+
+  /* Pointing only tints a row; a click selects it (F50-3). */
+  .aide-row:hover {
+    background: var(--bg-2);
+  }
+
+  .aide-row.highlighted:hover {
+    background: var(--accent-bg);
+  }
+
+  .aide-open {
+    order: 9;
+    margin: -4px -8px -4px auto;
   }
 
   .aide-glyph {
