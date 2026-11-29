@@ -2469,7 +2469,7 @@
         <div class="tools">
           <button class="tool" onclick={openAddRepositories}>Add repositories <kbd>⇧⌘A</kbd></button>
           <button class="tool" onclick={openRemoveRepositories}>Remove repositories <kbd>⇧⌘⌫</kbd></button>
-          <button class="tool" onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
+          <button class="tool danger" onclick={openRemoveWorkspace}>Remove workspace <kbd>⌘⌫</kbd></button>
         </div>
         <!-- Below the buttons, so the list can use the header's full width. -->
         <p class="repos">
@@ -3468,6 +3468,27 @@
     padding: 4px 8px;
     color: #8c8c8c;
     font-size: 12px;
+  }
+
+  /* A tool that destroys: set apart from those before it by a line, and red
+     when pointed at. */
+  .tool.danger {
+    position: relative;
+    margin-left: 9px;
+  }
+
+  .tool.danger::before {
+    content: "";
+    position: absolute;
+    left: -6px;
+    top: 5px;
+    bottom: 5px;
+    width: 1px;
+    background: #2a2a2a;
+  }
+
+  .tool.danger:hover {
+    color: #f08a80;
   }
 
   .tool:disabled {
