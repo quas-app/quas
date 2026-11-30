@@ -194,7 +194,10 @@
   let returnToGroup = $state<string | null>(null);
   $effect(() => {
     if (returnToGroup === null || branches.length === 0) return;
-    const at = branches.findIndex((item) => item.label === returnToGroup);
+    const target = returnToGroup;
+    // The item itself, else the group at this level it is in.
+    let at = branches.findIndex((item) => item.label === target || item.full === target);
+    if (at < 0) at = branches.findIndex((item) => item.group && target.startsWith(item.full));
     returnToGroup = null;
     if (at >= 0) highlighted = at;
   });
@@ -346,6 +349,12 @@
       event.preventDefault();
       if (entry.kind === "repository") openBranches(entry);
       else complete(entry);
+    } else if (event.key === "Backspace" && !event.shiftKey && atEnd && split && split.partial !== "") {
+      // The text after the last /, typed or completed, goes at once: it only
+      // narrows what exists. The entry highlighted stays so (F10-3).
+      event.preventDefault();
+      returnTo = entry?.name ?? null;
+      setPath(split.dir);
     } else if (event.key === "Backspace" && !event.shiftKey && atEnd) {
       const up = parentPath(path);
       if (up === null) return;
@@ -376,6 +385,14 @@
       // so find the branch again rather than keep its index.
       if (!item.group) returnToGroup = item.label;
       setPath(head + item.full);
+    } else if (event.key === "Backspace" && !event.shiftKey && atEnd && inRepo.partial !== "" && !inRepo.partial.endsWith("/")) {
+      // The text after the @ or the last /, typed or completed with →, goes
+      // at once, as it only narrows the branches; the branch highlighted
+      // stays so, or its group at the level left (F12-3).
+      event.preventDefault();
+      const level = inRepo.partial.slice(0, inRepo.partial.lastIndexOf("/") + 1);
+      returnToGroup = item?.full ?? null;
+      setPath(head + level);
     } else if (event.key === "Backspace" && !event.shiftKey && atEnd && inRepo.partial === "") {
       // Right after the @: back to the directory, on the repository.
       event.preventDefault();
