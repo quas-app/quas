@@ -1,8 +1,7 @@
 /**
- * Aide (experimental): what it gathers that may need the user, from the
- * agents' reports, which it shares with the notifications (F47), and from
- * Slack, as one feed, and what its Slack runs cost. Plain data and
- * functions, tested without a page.
+ * Aide (experimental): what may need the user, from the agents' reports,
+ * which it shares with the notifications (F47), as one feed. Plain data
+ * and functions, tested without a page.
  */
 
 import type { Notice } from "$lib/notifications";
@@ -10,14 +9,20 @@ import type { Notice } from "$lib/notifications";
 /** An agent's report, from the notifications' history (F47). */
 export type AgentItem = Notice & { source: "agent" };
 
-/** A Slack message, as the app keeps it. */
-export type SlackFound = { at: string; place: string; from: string; summary: string; why: string; link: string };
-export type SlackItem = Omit<SlackFound, "at"> & { source: "slack"; at: number };
+/** An item of the feed; each source adds its own kind. */
+export type FeedItem = AgentItem;
 
-export type FeedItem = AgentItem | SlackItem;
+/** Where an item came from. */
+export type Source = FeedItem["source"];
 
-/** One feed, newest first; each report, and each Slack message (by link, else by text), once. */
-export function feed(notices: Notice[], slack: SlackFound[]): FeedItem[] {
+/** How each source shows, as one glyph and a name; every source has its own, so none shows as another. */
+export const SOURCES: Record<Source, { glyph: string; name: string }> = {
+  agent: { glyph: "✱", name: "Agent" },
+};
+
+
+/** One feed, newest first, each report once. */
+export function feed(notices: Notice[]): FeedItem[] {
   // A report is in the page and the kept history at once while a page of history loads.
   const reports = new Set<string>();
   const agent: AgentItem[] = [];
@@ -27,22 +32,12 @@ export function feed(notices: Notice[], slack: SlackFound[]): FeedItem[] {
     reports.add(key);
     agent.push({ ...notice, source: "agent" });
   }
-  const seen = new Set<string>();
-  const fromSlack: SlackItem[] = [];
-  for (const found of slack) {
-    const key = found.link || `${found.place}|${found.from}|${found.summary}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const at = Date.parse(found.at);
-    fromSlack.push({ ...found, source: "slack", at: Number.isNaN(at) ? 0 : at });
-  }
-  return [...agent, ...fromSlack].sort((a, b) => b.at - a.at);
+  return agent.sort((a, b) => b.at - a.at);
 }
 
-/** The key an item's comment is kept under: an agent's report by its tab and time, a message by its link, else its text. */
+/** The key an item's comment is kept under: an agent's report by its tab and time. */
 export function itemKey(item: FeedItem): string {
-  if (item.source === "agent") return `agent:${item.terminal}:${item.at}`;
-  return `slack:${item.link || `${item.place}|${item.from}|${item.summary}`}`;
+  return `agent:${item.terminal}:${item.at}`;
 }
 
 /** The comments with `text` for `key`, or without it when `text` is blank. */
@@ -67,16 +62,11 @@ export type Sections = { needsYou: Row[]; toReview: Row[]; earlier: Row[] };
 
 /**
  * An item's state: an agent's report is dealt with once resolved, put away,
- * or, when it says done, read; needing input it is seen once read. A message
- * is dealt with or seen as the user marked it.
+ * or, when it says done, read; needing input it is seen once read.
  */
-export function itemState(item: FeedItem, resolved: Set<string>, seen: Set<string>): ItemState {
-  if (item.source === "agent") {
-    if (item.resolved || item.dismissed || (item.kind === "done" && item.read)) return "resolved";
-    return item.read ? "seen" : "open";
-  }
-  const key = itemKey(item);
-  return resolved.has(key) ? "resolved" : seen.has(key) ? "seen" : "open";
+export function itemState(item: FeedItem): ItemState {
+  if (item.resolved || item.dismissed || (item.kind === "done" && item.read)) return "resolved";
+  return item.read ? "seen" : "open";
 }
 
 /**
@@ -84,12 +74,12 @@ export function itemState(item: FeedItem, resolved: Set<string>, seen: Set<strin
  * first; done reports not yet looked at, one row a tab, latest tab first;
  * and everything dealt with, newest first.
  */
-export function sections(items: FeedItem[], resolved: Set<string>, seen: Set<string>): Sections {
+export function sections(items: FeedItem[]): Sections {
   const needsYou: Row[] = [];
   const earlier: Row[] = [];
   const review = new Map<string, FeedItem[]>();
   for (const item of items) {
-    const state = itemState(item, resolved, seen);
+    const state = itemState(item);
     const row = { key: itemKey(item), item, state, older: [] };
     if (state === "resolved") earlier.push(row);
     else if (item.source === "agent" && item.kind === "done") review.set(item.terminal, [...(review.get(item.terminal) ?? []), item]);
@@ -97,7 +87,7 @@ export function sections(items: FeedItem[], resolved: Set<string>, seen: Set<str
   }
   const toReview = [...review.values()].map((reports) => {
     const [latest, ...older] = reports.sort((a, b) => b.at - a.at);
-    return { key: itemKey(latest), item: latest, state: itemState(latest, resolved, seen), older };
+    return { key: itemKey(latest), item: latest, state: itemState(latest), older };
   });
   return {
     needsYou: needsYou.sort((a, b) => a.item.at - b.item.at),

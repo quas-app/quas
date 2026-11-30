@@ -1,6 +1,6 @@
 //! Aide (experimental): what may need the user. Agents' reports reach the
-//! page at once through their hooks; Slack messages kept before are still
-//! shown, and new ones will come through Socket Mode (ADR 0017).
+//! page at once through their hooks; this keeps the notifications that
+//! leave the page's own store, so Aide can show all of them.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -10,40 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
-/// How many items are read at once.
-const KEEP: usize = 300;
-
 #[derive(Default)]
 pub struct Aide {
     file: Mutex<()>,
-}
-
-/// A Slack message kept for the user.
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-pub struct Item {
-    pub at: String,
-    pub place: String,
-    pub from: String,
-    pub summary: String,
-    #[serde(default)]
-    pub why: String,
-    #[serde(default)]
-    pub link: String,
 }
 
 fn dir(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_data_dir().ok()?.join("aide");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
-}
-
-/// The last lines of a JSON-lines file, as values of `T`.
-fn read_lines<T: for<'de> Deserialize<'de>>(path: &Path) -> Vec<T> {
-    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    let mut values: Vec<T> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
-    let skip = values.len().saturating_sub(KEEP);
-    values.drain(..skip);
-    values
 }
 
 fn append_lines<T: Serialize>(path: &Path, values: &[T]) {
@@ -53,14 +28,6 @@ fn append_lines<T: Serialize>(path: &Path, values: &[T]) {
             let _ = writeln!(file, "{line}");
         }
     }
-}
-
-/// The Slack messages kept, the latest last.
-#[tauri::command]
-pub fn aide_read(app: AppHandle, aide: State<Aide>) -> Vec<Item> {
-    let Some(dir) = dir(&app) else { return Vec::new() };
-    let _guard = aide.file.lock().unwrap();
-    read_lines(&dir.join("items.jsonl"))
 }
 
 /// Notifications that left the app's own store (F47-6), kept here instead
@@ -82,14 +49,13 @@ fn page_of<T: for<'de> Deserialize<'de>>(path: &Path, offset: usize, limit: usiz
     text.lines().rev().skip(offset).take(limit).filter_map(|line| serde_json::from_str(line).ok()).collect()
 }
 
-/// A page of what Aide shows past what the page holds, newest first: kept
-/// notifications after the `notices` newest, and Slack finds after the
-/// `found` newest, `limit` of each.
+/// A page of what Aide shows past what the page holds, newest first: `limit`
+/// kept notifications after the `notices` newest.
 #[tauri::command]
-pub fn history_page(app: AppHandle, aide: State<Aide>, notices: usize, found: usize, limit: usize) -> (Vec<Value>, Vec<Item>) {
-    let Some(dir) = dir(&app) else { return (Vec::new(), Vec::new()) };
+pub fn history_page(app: AppHandle, aide: State<Aide>, notices: usize, limit: usize) -> Vec<Value> {
+    let Some(dir) = dir(&app) else { return Vec::new() };
     let _guard = aide.file.lock().unwrap();
-    (page_of(&dir.join(HISTORY_FILE), notices, limit), page_of(&dir.join("items.jsonl"), found, limit))
+    page_of(&dir.join(HISTORY_FILE), notices, limit)
 }
 
 #[cfg(test)]

@@ -952,7 +952,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             notice::notice_show,
-            aide::aide_read,
             aide::history_keep,
             aide::history_page,
             terminal_open,
@@ -1016,12 +1015,12 @@ pub fn run() {
 mod tests {
     #[test]
     fn opens_only_web_and_mail_links() {
-        assert!(super::is_web_link("https://example.slack.com/archives/C1/p2"));
+        assert!(super::is_web_link("https://github.com/gyuwon/quas/pull/1"));
         assert!(super::is_web_link("HTTP://example.com"));
         assert!(super::is_web_link("mailto:someone@example.com"));
         assert!(!super::is_web_link("file:///etc/passwd"));
         assert!(!super::is_web_link("/Applications/Calculator.app"));
-        assert!(!super::is_web_link("slack://open"));
+        assert!(!super::is_web_link("vscode://file/etc/passwd"));
     }
 
     use super::*;

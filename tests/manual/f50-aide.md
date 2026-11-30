@@ -26,8 +26,8 @@ Expected: the answer comes as an `Agent` item with `quas · Claude Code`, its ti
 1. Open Aide, press `R`, and leave Quas running for half an hour.
 2. Look at `~/Library/Application Support/com.example.quas/aide/`.
 
-Expected: the header shows only `Aide` and `Experimental`; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. Slack items kept before still show. No `claude -p` runs for Aide, and `runs.jsonl`, if there is one, does not change.
+Expected: the header shows only `Aide` and `Experimental`; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. No Slack items show, even ones kept before. No `claude -p` runs for Aide, and `items.jsonl` and `runs.jsonl`, if there are any, do not change.
 
 ## F50-8 Naming
 
-Expected: no button or key in the popup names a source; only items show `Slack`.
+Expected: no button or key in the popup names a source; items show `Agent`.

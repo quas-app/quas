@@ -27,7 +27,7 @@
   import { renderMarkdown } from "$lib/markdown";
   import { tip } from "$lib/tooltip";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, withComment, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, SOURCES, withComment, type AgentItem, type FeedItem, type Row } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -366,7 +366,6 @@
   // what each gathering cost.
   const AIDE_SEEN_KEY = "quas.aideSeen";
   let aideShown = $state(false);
-  let slackFound = $state<SlackFound[]>([]);
   /** The item highlighted in the view, moved with ↑ ↓. */
   let aideFocus = $state(0);
   // The user's own comments on items, in Markdown, kept by item.
@@ -415,20 +414,14 @@
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
   // What Aide shows past the page's own store, loaded a page at a time as
-  // the list nears its end: kept notifications and older Slack finds.
+  // the list nears its end: kept notifications.
   const HISTORY_PAGE = 50;
   let olderNotices = $state<Notice[]>([]);
-  let olderFound = $state<SlackFound[]>([]);
-  let historyEnd = $state({ notices: false, found: false });
+  let historyEnd = $state(false);
   let historyLoading = false;
-  const aideFeed = $derived(feed([...notices, ...olderNotices], [...slackFound, ...olderFound]));
-  // Messages the user dealt with or looked at (F50-10), kept by item; an
-  // agent's report keeps its own state in the notifications' history.
-  const AIDE_RESOLVED_KEY = "quas.aideResolved";
-  const AIDE_LOOKED_KEY = "quas.aideLooked";
-  let aideResolved = $state<string[]>(readKeys(AIDE_RESOLVED_KEY));
-  let aideLooked = $state<string[]>(readKeys(AIDE_LOOKED_KEY));
-  const aideSections = $derived(sections(aideFeed, new Set(aideResolved), new Set(aideLooked)));
+  const aideFeed = $derived(feed([...notices, ...olderNotices]));
+  // An agent's report keeps its own state in the notifications' history.
+  const aideSections = $derived(sections(aideFeed));
   /** Earlier rows by day, each with its index among all rows. */
   const earlierDays = $derived.by(() => {
     const base = aideSections.needsYou.length + aideSections.toReview.length;
@@ -445,41 +438,11 @@
   const aideRows = $derived([...aideSections.needsYou, ...aideSections.toReview, ...aideSections.earlier]);
   const focusedRow = $derived(aideRows[Math.min(aideFocus, aideRows.length - 1)] as Row | undefined);
 
-  function readKeys(key: string): string[] {
-    try {
-      const value = JSON.parse(localStorage.getItem(key) ?? "[]");
-      return Array.isArray(value) ? value.filter((each) => typeof each === "string").slice(-2000) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  $effect(() => {
-    const resolved = JSON.stringify(aideResolved.slice(-2000));
-    const looked = JSON.stringify(aideLooked.slice(-2000));
-    try {
-      localStorage.setItem(AIDE_RESOLVED_KEY, resolved);
-      localStorage.setItem(AIDE_LOOKED_KEY, looked);
-    } catch {
-      // Still shown; only not kept.
-    }
-  });
-
-  // A message shown in the preview has been looked at.
-  $effect(() => {
-    const row = focusedRow;
-    if (aideShown && row && row.item.source === "slack" && !aideLooked.includes(row.key)) aideLooked = [...aideLooked, row.key];
-  });
-
   /** Marks the highlighted row dealt with, or with `resolved` false not, keeping the highlight's place (F50-10). */
   function resolveRow(resolved: boolean) {
     const row = focusedRow;
     if (!row) return;
-    if (row.item.source === "agent") {
-      for (const item of [row.item, ...row.older]) if (item.source === "agent") notices = resolveNotice(notices, item, resolved);
-    } else {
-      aideResolved = resolved ? [...aideResolved.filter((key) => key !== row.key), row.key] : aideResolved.filter((key) => key !== row.key);
-    }
+    for (const item of [row.item, ...row.older]) notices = resolveNotice(notices, item, resolved);
   }
 
   /** Moves the highlight to the next section's first row, or with `step` -1 the previous one's. */
@@ -498,19 +461,14 @@
 
   /** Loads the next page of history, if there is more and none is loading. */
   async function loadOlder() {
-    if (historyLoading || (historyEnd.notices && historyEnd.found)) return;
+    if (historyLoading || historyEnd) return;
     historyLoading = true;
     try {
-      const [kept, found] = await invoke<[unknown[], SlackFound[]]>("history_page", {
-        notices: historyEnd.notices ? Number.MAX_SAFE_INTEGER : olderNotices.length,
-        found: historyEnd.found ? Number.MAX_SAFE_INTEGER : slackFound.length + olderFound.length,
-        limit: HISTORY_PAGE,
-      });
+      const kept = await invoke<unknown[]>("history_page", { notices: olderNotices.length, limit: HISTORY_PAGE });
       olderNotices = [...olderNotices, ...readNotices(kept)];
-      olderFound = [...olderFound, ...found];
-      historyEnd = { notices: historyEnd.notices || kept.length < HISTORY_PAGE, found: historyEnd.found || found.length < HISTORY_PAGE };
+      historyEnd = kept.length < HISTORY_PAGE;
     } catch {
-      historyEnd = { notices: true, found: true };
+      historyEnd = true;
     } finally {
       historyLoading = false;
     }
@@ -534,11 +492,6 @@
     }
   }
 
-  async function readAide() {
-    const found = await invoke<SlackFound[]>("aide_read").catch(() => [] as SlackFound[]);
-    slackFound = found;
-  }
-
   /** Shows Aide in place of the workspace, or, shown, goes back to it. */
   function toggleAide() {
     if (aideShown) {
@@ -551,9 +504,8 @@
     aideFocus = 0;
     // History loads afresh each time, from the newest.
     olderNotices = [];
-    olderFound = [];
-    historyEnd = { notices: false, found: false };
-    readAide().then(() => tick()).then(nearEnd);
+    historyEnd = false;
+    tick().then(nearEnd);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -637,12 +589,8 @@
     return true;
   }
 
-  /** Goes to what an item is about: an agent's tab, or a message's link in the browser. */
+  /** Goes to what an item is about: an agent's tab. */
   function openAideItem(item: FeedItem) {
-    if (item.source === "slack") {
-      if (item.link) invoke("open_link", { url: item.link }).catch(() => {});
-      return;
-    }
     const entry = entries.find((candidate) => candidate.cwd === item.workspace);
     if (!entry) return;
     // A report is a notification: going to it reads its tab's (F47-5).
@@ -2384,7 +2332,6 @@
     const stopUsage = listen<unknown>("claude-usage", ({ payload }) => {
       claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
     });
-    readAide();
     const stopQuit = listen("quit-requested", () => onQuitRequested());
     const stopDrops = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "leave") outlineDropTarget(null);
@@ -2784,12 +2731,10 @@
               onclick={() => (aideFocus = index)}
               ondblclick={() => openAideItem(item)}
             >
-              <span class="aide-glyph {item.source}" aria-label={item.source === "agent" ? "Agent" : "Slack"}>{item.source === "agent" ? "✱" : "#"}</span>
+              <span class="aide-glyph {item.source}" aria-label={SOURCES[item.source].name}>{SOURCES[item.source].glyph}</span>
               <span class="aide-where">
                 {#if item.source === "agent"}
                   {entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}
-                {:else}
-                  {item.place} · {item.from}
                 {/if}
                 {#if row.older.length}<span class="aide-more">+{row.older.length}</span>{/if}
               </span>
@@ -2800,8 +2745,6 @@
               <span class="aide-summary">
                 {#if item.source === "agent"}
                   {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
-                {:else}
-                  {item.summary}{#if item.why}<span class="aide-why"> — {item.why}</span>{/if}
                 {/if}
               </span>
             </button>
@@ -2835,9 +2778,9 @@
               </ul>
             </section>
           {/each}
-          {#if historyEnd.notices && historyEnd.found}<p class="aide-end">That is everything.</p>{/if}
+          {#if historyEnd}<p class="aide-end">That is everything.</p>{/if}
         {:else}
-          <p class="aide-empty">Nothing gathered yet. Agents' reports show here as they come, and the other sources every ten minutes or so.</p>
+          <p class="aide-empty">Nothing yet. Agents' reports show here as they come.</p>
         {/if}
       </section>
       <!-- The highlighted item whole, as a notification's popup shows it (F47-12). -->
@@ -2852,10 +2795,7 @@
             <button class="tool aide-open" onclick={() => openAideItem(item)}>Open <kbd>↵</kbd></button>
             {#if item.source === "agent"}
               <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
-              <span class="notice-popup-kind">✱ Agent · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
-            {:else}
-              <span class="notice-popup-where">{item.place} · {item.from}</span>
-              <span class="notice-popup-kind"># Slack · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
+              <span class="notice-popup-kind">{SOURCES.agent.glyph} {SOURCES.agent.name} · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {/if}
           </div>
           {#if item.source === "agent"}
@@ -2866,16 +2806,10 @@
               <details class="aide-older">
                 <summary>{row.older.length} earlier from this tab</summary>
                 {#each row.older as older (older.at)}
-                  {#if older.source === "agent"}<p><span class="aide-older-time">{rowTime(older.at, now)}</span> {older.detail ?? "Done"}</p>{/if}
+                  <p><span class="aide-older-time">{rowTime(older.at, now)}</span> {older.detail ?? "Done"}</p>
                 {/each}
               </details>
             {/if}
-          {:else}
-            <div class="notice-popup-text">
-              <p>{item.summary}</p>
-              {#if item.why}<p class="aide-why">{item.why}</p>{/if}
-              {#if item.link}<p><a href={item.link}>{item.link}</a></p>{/if}
-            </div>
           {/if}
           <!-- The user's own comment, in Markdown. -->
           {#if commenting?.key === itemKey(item)}
@@ -4202,10 +4136,6 @@
     color: var(--accent-soft);
   }
 
-  .aide-preview .notice-popup-text p:first-child {
-    margin-top: 0;
-  }
-
 
 
 
@@ -4291,10 +4221,6 @@
     color: #d97757;
   }
 
-  .aide-glyph.slack {
-    color: #d29be8;
-  }
-
   .aide-where {
     grid-area: where;
     overflow: hidden;
@@ -4370,10 +4296,6 @@
   .aide-older-time {
     color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
-  }
-
-  .aide-why {
-    color: var(--fg-mid);
   }
 
   .aide-end {
