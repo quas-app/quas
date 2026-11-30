@@ -142,11 +142,26 @@
    */
   type BranchItem = { label: string; full: string; group: boolean; updated: number; branch: BranchEntry | null };
 
+  /** A branch as a row of its own, by its whole name. */
+  const whole = (branch: BranchEntry): BranchItem => ({ label: branch.name, full: branch.name, group: false, updated: branch.updated, branch });
+
+  /** The default branch first, then the checkout's own, each once. */
+  const pinned = (entries: BranchEntry[]) => [...entries.filter((branch) => branch.default), ...entries.filter((branch) => branch.current && !branch.default)];
+
   // The branches one `/` level at a time, as directories are listed: the
   // text after the @ up to its last / picks the level, the rest narrows it
-  // by prefix, ignoring case. Most recently committed first.
+  // by prefix, ignoring case. Most recently committed first, under the
+  // default branch and the checkout's own at the top level. Text without a
+  // `/` narrows by any part of the whole name instead, in one flat list.
   const branches = $derived.by(() => {
     if (!inRepo || !repo || branchListing.path !== repo.path || !branchListing.entries) return [];
+    const entries = branchListing.entries;
+    const words = inRepo.partial.toLowerCase();
+    if (words && !words.includes("/")) {
+      const matching = entries.filter((branch) => branch.name.toLowerCase().includes(words));
+      const top = pinned(matching);
+      return [...top, ...matching.filter((branch) => !top.includes(branch))].map(whole);
+    }
     const slash = inRepo.partial.lastIndexOf("/");
     const level = inRepo.partial.slice(0, slash + 1);
     const typed = inRepo.partial.slice(slash + 1).toLowerCase();
@@ -168,7 +183,10 @@
           branch: cut < 0 ? branch : null,
         });
     }
-    return [...items.values()].sort((a, b) => b.updated - a.updated || a.label.localeCompare(b.label));
+    const sorted = [...items.values()].sort((a, b) => b.updated - a.updated || a.label.localeCompare(b.label));
+    if (level || typed) return sorted;
+    const top = pinned(entries);
+    return [...top.map(whole), ...sorted.filter((item) => !top.some((branch) => branch.name === item.full))];
   });
 
   // An item to highlight once its level is listed: the group just left by
@@ -179,6 +197,18 @@
     const at = branches.findIndex((item) => item.label === returnToGroup);
     returnToGroup = null;
     if (at >= 0) highlighted = at;
+  });
+
+  // Where the highlight lands as a repository's branches first list: on the
+  // start already chosen, else past the default branch, since → asks for
+  // another (F12-3).
+  let opening = $state<{ path: string; start: string | null } | null>(null);
+  $effect(() => {
+    if (opening === null || !repo || repo.path !== opening.path || branches.length === 0) return;
+    const { start } = opening;
+    opening = null;
+    const at = start === null ? -1 : branches.findIndex((item) => item.full === start);
+    highlighted = at >= 0 ? at : branches[0]?.branch?.default && branches.length > 1 ? 1 : 0;
   });
 
   /** How many entries the list shows, whichever list it is. */
@@ -265,6 +295,7 @@
   /** Lists the branches of a repository, to choose where its branch starts. */
   function openBranches(entry: DirEntry) {
     if (!split || isTaken(entry)) return;
+    opening = { path: entry.path, start: chosen.find((repo) => repo.path === entry.path)?.start ?? null };
     setPath(split.dir + entry.name + "@");
   }
 
@@ -419,8 +450,9 @@
 </div>
 <ul class="results" aria-label={inRepo ? "Branches" : "Directory entries"} bind:this={results}>
   {#if inRepo && repo}
-    {@const typed = (inRepo.partial.split("/").pop() ?? "").length}
-    {#each branches as item, index (item.label)}
+    {@const flat = inRepo.partial !== "" && !inRepo.partial.includes("/")}
+    {@const typed = flat ? 0 : (inRepo.partial.split("/").pop() ?? "").length}
+    {#each branches as item, index (item.full + (item.group ? "/" : ""))}
       <li>
         <button
           class:highlighted={index === highlighted}
@@ -430,7 +462,7 @@
         >
           <span class="mark"></span>
           <span class="name"><span class="hit">{item.label.slice(0, typed)}</span>{item.label.slice(typed)}</span>
-          <span class="kind">{ago(item.updated)}{item.branch?.default ? " · default" : ""}</span>
+          <span class="kind">{ago(item.updated)}{item.branch?.default ? " · default" : item.branch?.current ? " · current" : ""}</span>
         </button>
       </li>
     {/each}

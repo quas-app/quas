@@ -67,6 +67,8 @@ pub struct BranchEntry {
     pub updated: i64,
     /// Whether it is the branch new branches start from by default.
     pub default: bool,
+    /// Whether the repository's own checkout is on it.
+    pub current: bool,
 }
 
 /// The branches a new branch of the repository can start from: local ones
@@ -75,6 +77,7 @@ pub struct BranchEntry {
 pub fn list(repo: &Path) -> Result<Vec<BranchEntry>> {
     let default = base(repo);
     let default = default.strip_prefix("origin/").unwrap_or(&default).to_owned();
+    let current = git::run(repo, ["symbolic-ref", "--short", "--quiet", "HEAD"]).map(|name| name.trim().to_owned()).unwrap_or_default();
     let refs = git::run(
         repo,
         ["for-each-ref", "--format=%(refname)%09%(committerdate:unix)", "refs/heads", "refs/remotes/origin"],
@@ -96,7 +99,7 @@ pub fn list(repo: &Path) -> Result<Vec<BranchEntry>> {
     }
     let mut entries: Vec<BranchEntry> = found
         .into_iter()
-        .map(|(name, updated)| BranchEntry { default: name == default, name, updated })
+        .map(|(name, updated)| BranchEntry { default: name == default, current: name == current, name, updated })
         .collect();
     entries.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.name.cmp(&b.name)));
     Ok(entries)

@@ -19,7 +19,7 @@ export function repoSpec(repo: Repo): string {
 }
 
 /** A branch a new branch can start from, as `quas branches` lists it. */
-export type BranchEntry = { name: string; updated: number; default: boolean };
+export type BranchEntry = { name: string; updated: number; default: boolean; current: boolean };
 
 export function repoBranches(path: string): Promise<BranchEntry[]> {
   return invoke<BranchEntry[]>("repo_branches", { path });

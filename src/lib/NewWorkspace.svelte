@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Dialog from "$lib/Dialog.svelte";
   import RepoPicker from "$lib/RepoPicker.svelte";
   import { arrowStep } from "$lib/keys";
@@ -20,6 +20,8 @@
   let busy = $state(false);
   let nameInput = $state<HTMLInputElement>();
   let branchInput = $state<HTMLInputElement>();
+  /** The new branch's name shows as a line, opened to rename it (F11-3). */
+  let renaming = $state(false);
   let picker = $state<RepoPicker>();
 
   // Check the name as it is typed, with the same rule as creating. Answers
@@ -55,7 +57,7 @@
   function fail(kind: ActionError["kind"], message: string) {
     errors = { [kind]: message };
     if (kind === "name") nameInput?.focus();
-    else if (kind === "branch") branchInput?.focus();
+    else if (kind === "branch") openRename();
     else if (kind === "repository") picker?.focus();
   }
 
@@ -76,7 +78,38 @@
     }
   }
 
+  /** Opens the branch's name to rename it, filled with the name it would take. */
+  async function openRename() {
+    if (busy) return;
+    if (!renaming) {
+      branch = branch.trim() || name;
+      renaming = true;
+    }
+    await tick();
+    branchInput?.focus();
+    branchInput?.select();
+  }
+
+  /** Folds the branch back into a line, taking the workspace's name again. */
+  function closeRename() {
+    renaming = false;
+    branch = "";
+    delete errors.branch;
+    nameInput?.focus();
+  }
+
   function onKey(event: KeyboardEvent): boolean {
+    // ⌘B renames the new branch; esc in its field folds it back.
+    if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyB") {
+      event.preventDefault();
+      openRename();
+      return true;
+    }
+    if (renaming && event.key === "Escape" && event.target === branchInput) {
+      event.preventDefault();
+      closeRename();
+      return true;
+    }
     const step = arrowStep(event);
     if (step === 0) return false;
     event.preventDefault();
@@ -94,7 +127,7 @@
   progress="Fetching and creating worktrees…"
   primary="Create"
   primaryBusy="Creating…"
-  fields={() => [nameInput, picker?.input(), branchInput]}
+  fields={() => [nameInput, picker?.input(), renaming ? branchInput : undefined]}
   onPrimary={create}
   {onCancel}
   {onKey}
@@ -124,35 +157,93 @@
     error={errors.repository}
     onChange={() => delete errors.repository}
   />
-  <div class="field">
-    <label for="workspace-branch">New branch</label>
-    <input
-      id="workspace-branch"
-      bind:this={branchInput}
-      class="mono"
-      bind:value={branch}
-      readonly={busy}
-      oninput={() => delete errors.branch}
-      aria-invalid={errors.branch || branchWarning ? "true" : undefined}
-      aria-describedby={errors.branch || branchWarning ? "workspace-branch-error" : undefined}
-      placeholder={name || "same as the name"}
-      autocomplete="off"
-      spellcheck="false"
-    />
-    {#if errors.branch || branchWarning}
-      <p class="error" id="workspace-branch-error">
-        {errors.branch ?? branchWarning}{#if !branch.trim() && !errors.branch}. With nothing typed here, the new branch takes
-          the workspace's name.{/if}
-      </p>
-    {:else}
-      <p class="note">Starts from each repository's default branch, or the branch chosen with →.</p>
-    {/if}
-  </div>
+  {#if renaming}
+    <div class="field">
+      <label for="workspace-branch">New branch</label>
+      <input
+        id="workspace-branch"
+        bind:this={branchInput}
+        class="mono"
+        bind:value={branch}
+        readonly={busy}
+        oninput={() => delete errors.branch}
+        aria-invalid={errors.branch || branchWarning ? "true" : undefined}
+        aria-describedby={errors.branch || branchWarning ? "workspace-branch-error" : undefined}
+        placeholder={name || "same as the name"}
+        autocomplete="off"
+        spellcheck="false"
+      />
+      {#if errors.branch || branchWarning}
+        <p class="error" id="workspace-branch-error">{errors.branch ?? branchWarning}</p>
+      {/if}
+    </div>
+  {:else}
+    <!-- The new branch takes the workspace's name; ⌘B renames it (F11-3). -->
+    <p class="branch-line" class:warning={Boolean(errors.branch || branchWarning)}>
+      {#if errors.branch || branchWarning}
+        {errors.branch ?? branchWarning}
+      {:else}
+        New branch <span class="mono">{name || "…"}</span> · from each start
+      {/if}
+      <button class="rename" tabindex="-1" onclick={openRename}>Rename <kbd>⌘B</kbd></button>
+    </p>
+  {/if}
   {#if errors.other}<p class="error other" role="alert">{errors.other}</p>{/if}
   {#snippet hints()}
     <span>Move <kbd>↑↓</kbd></span>
     <span>Open <kbd>→</kbd></span>
     <span>Choose <kbd>↵</kbd></span>
     <span>Up <kbd>⌫</kbd></span>
+    <span>Rename branch <kbd>⌘B</kbd></span>
   {/snippet}
 </Dialog>
+
+<style>
+  /* The new branch as a line: its name, which the workspace's gives it, and
+     a way to rename it; a branch that exists turns it into the warning. */
+  .branch-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  .branch-line .mono {
+    font-family: Menlo, monospace;
+    color: var(--fg);
+  }
+
+  .branch-line.warning {
+    color: var(--danger);
+  }
+
+  .rename {
+    margin: -4px -8px -4px auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--fg-mid);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .rename:hover {
+    background: var(--bg-2);
+  }
+
+  .rename kbd {
+    font-family: Menlo, monospace;
+    font-size: 11px;
+    color: var(--fg);
+  }
+</style>

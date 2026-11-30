@@ -85,7 +85,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "branches" => match rest {
             [repo] => {
                 for branch in branches::list(Path::new(repo)).map_err(error)? {
-                    let mark = if branch.default { "\tdefault" } else { "" };
+                    let mark = if branch.default { "\tdefault" } else if branch.current { "\tcurrent" } else { "" };
                     println!("{}{mark}", branch.name);
                 }
                 Ok(())
