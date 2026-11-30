@@ -29,7 +29,7 @@
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, SOURCES, withComment, type AgentItem, type FeedItem, type Row } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -379,6 +379,12 @@
     tabMenu = null;
     sidebarFocus = null;
     settingsShown = true;
+    settingsSeen = true;
+    try {
+      localStorage.setItem(SETTINGS_SEEN_KEY, "1");
+    } catch {
+      // Only shown again next time.
+    }
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -434,15 +440,86 @@
   }
   /** When the view was last left, in milliseconds: what came after is new. */
   let aideSeen = $state(readAideSeen());
-  // What Aide shows past the page's own store, loaded a page at a time as
-  // the list nears its end: kept notifications.
+  // Slack messages kept (F50-11): the newest read at once, then pushed as they come.
+  let slackFound = $state<SlackFound[]>([]);
+  // What Aide shows past what is read at once, loaded a page at a time as
+  // the list nears its end: kept notifications and older Slack messages.
   const HISTORY_PAGE = 50;
   let olderNotices = $state<Notice[]>([]);
-  let historyEnd = $state(false);
+  let olderSlack = $state<SlackFound[]>([]);
+  let historyEnd = $state({ notices: false, slack: false });
   let historyLoading = false;
-  const aideFeed = $derived(feed([...notices, ...olderNotices]));
-  // An agent's report keeps its own state in the notifications' history.
-  const aideSections = $derived(sections(aideFeed));
+  const aideFeed = $derived(feed([...notices, ...olderNotices], [...slackFound, ...olderSlack]));
+  // Messages the user dealt with or looked at (F50-10), by item; an agent's
+  // report keeps its own state in the notifications' history.
+  const SLACK_RESOLVED_KEY = "quas.aideSlackResolved";
+  const SLACK_SEEN_KEY = "quas.aideSlackSeen";
+  let slackResolved = $state<string[]>(readKeys(SLACK_RESOLVED_KEY));
+  let slackSeen = $state<string[]>(readKeys(SLACK_SEEN_KEY));
+  const aideSections = $derived(sections(aideFeed, new Set(slackResolved), new Set(slackSeen)));
+
+  function readKeys(key: string): string[] {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(value) ? value.filter((each) => typeof each === "string").slice(-2000) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  $effect(() => {
+    const resolved = JSON.stringify(slackResolved.slice(-2000));
+    const seen = JSON.stringify(slackSeen.slice(-2000));
+    try {
+      localStorage.setItem(SLACK_RESOLVED_KEY, resolved);
+      localStorage.setItem(SLACK_SEEN_KEY, seen);
+    } catch {
+      // Still shown; only not kept.
+    }
+  });
+
+  // Slack's connection (F50-11), for trouble lines; healthy, it shows nothing.
+  type SlackStatus = { configured: boolean; connected: boolean; reason: string | null; error: string | null; class: string | null; since: number | null };
+  let slackStatus = $state<SlackStatus | null>(null);
+  /** A self-mending loss shows after a minute; one of unknown cause is treated as needing the user after ten. */
+  const SLACK_GRACE_MS = 60_000;
+  const SLACK_ESCALATE_MS = 10 * 60_000;
+  const slackTrouble = $derived.by((): { kind: "healing" | "user"; text: string; title: string } | null => {
+    const state = slackStatus;
+    if (!state?.configured || state.connected || !state.error) return null;
+    const down = state.since ? now - state.since * 1000 : 0;
+    const needsUser = state.class === "user" || (state.class === "other" && down >= SLACK_ESCALATE_MS);
+    if (needsUser) return { kind: "user", text: `Slack stopped: ${state.reason ?? "error"}`, title: state.error };
+    if (down < SLACK_GRACE_MS) return null;
+    const since = state.since ? new Date(state.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+    return { kind: "healing", text: `Slack reconnecting…${since ? ` since ${since}` : ""}`, title: state.error };
+  });
+  // Until Slack is connected or Settings has been opened once, Aide says
+  // Slack can show there too; one who used the old Claude reading is told
+  // it has stopped (F50-12).
+  const SETTINGS_SEEN_KEY = "quas.settingsSeen";
+  let settingsSeen = $state(readSettingsSeen());
+  let polledBefore = $state(false);
+  const slackInvite = $derived(
+    slackStatus && !slackStatus.configured && !settingsSeen
+      ? polledBefore
+        ? "Slack is no longer read by Claude"
+        : "Slack can show here too"
+      : null,
+  );
+
+  function readSettingsSeen(): boolean {
+    try {
+      return localStorage.getItem(SETTINGS_SEEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  /** Reads the newest Slack messages kept. */
+  async function readSlack() {
+    slackFound = await invoke<SlackFound[]>("aide_slack").catch(() => slackFound);
+  }
   /** Earlier rows by day, each with its index among all rows. */
   const earlierDays = $derived.by(() => {
     const base = aideSections.needsYou.length + aideSections.toReview.length;
@@ -463,8 +540,18 @@
   function resolveRow(resolved: boolean) {
     const row = focusedRow;
     if (!row) return;
-    for (const item of [row.item, ...row.older]) notices = resolveNotice(notices, item, resolved);
+    if (row.item.source === "slack") {
+      slackResolved = resolved ? [...slackResolved.filter((key) => key !== row.key), row.key] : slackResolved.filter((key) => key !== row.key);
+      return;
+    }
+    for (const item of [row.item, ...row.older]) if (item.source === "agent") notices = resolveNotice(notices, item, resolved);
   }
+
+  // A message shown in the preview has been seen (F50-10).
+  $effect(() => {
+    const row = focusedRow;
+    if (aideShown && !settingsShown && row?.item.source === "slack" && !slackSeen.includes(row.key)) slackSeen = [...slackSeen, row.key];
+  });
 
   /** Moves the highlight to the next section's first row, or with `step` -1 the previous one's. */
   function jumpSection(step: number) {
@@ -482,14 +569,19 @@
 
   /** Loads the next page of history, if there is more and none is loading. */
   async function loadOlder() {
-    if (historyLoading || historyEnd) return;
+    if (historyLoading || (historyEnd.notices && historyEnd.slack)) return;
     historyLoading = true;
     try {
-      const kept = await invoke<unknown[]>("history_page", { notices: olderNotices.length, limit: HISTORY_PAGE });
+      const [kept, slack] = await invoke<[unknown[], SlackFound[]]>("history_page", {
+        notices: historyEnd.notices ? Number.MAX_SAFE_INTEGER : olderNotices.length,
+        slack: historyEnd.slack ? Number.MAX_SAFE_INTEGER : slackFound.length + olderSlack.length,
+        limit: HISTORY_PAGE,
+      });
       olderNotices = [...olderNotices, ...readNotices(kept)];
-      historyEnd = kept.length < HISTORY_PAGE;
+      olderSlack = [...olderSlack, ...slack];
+      historyEnd = { notices: historyEnd.notices || kept.length < HISTORY_PAGE, slack: historyEnd.slack || slack.length < HISTORY_PAGE };
     } catch {
-      historyEnd = true;
+      historyEnd = { notices: true, slack: true };
     } finally {
       historyLoading = false;
     }
@@ -525,8 +617,9 @@
     aideFocus = 0;
     // History loads afresh each time, from the newest.
     olderNotices = [];
-    historyEnd = false;
-    tick().then(nearEnd);
+    olderSlack = [];
+    historyEnd = { notices: false, slack: false };
+    readSlack().then(() => tick()).then(nearEnd);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -570,6 +663,14 @@
       tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
       return true;
     }
+    // ⇧⌘C copies a message's link (F50-11).
+    if (event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyC") {
+      if (focusedRow?.item.source !== "slack") return false;
+      copySlackLink(focusedRow.item);
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     // ⇧↑ ⇧↓ scroll the preview a few lines, ⇧fn↑ ⇧fn↓ a page, as in a terminal (F44).
     const preview = document.querySelector(".aide-preview");
@@ -610,12 +711,21 @@
     return true;
   }
 
-  /** Goes to what an item is about: an agent's tab. */
+  /** Goes to what an item is about: an agent's tab, or a message's link in the browser. */
   function openAideItem(item: FeedItem) {
+    if (item.source === "slack") {
+      if (item.link) invoke("open_link", { url: item.link }).catch(() => {});
+      return;
+    }
     const entry = entries.find((candidate) => candidate.cwd === item.workspace);
     if (!entry) return;
     // A report is a notification: going to it reads its tab's (F47-5).
     openNotice(entry, item);
+  }
+
+  /** Copies a message's link, to paste where it is needed. */
+  function copySlackLink(item: SlackFound) {
+    if (item.link) invoke("clipboard_write", { text: item.link }).catch(showError);
   }
 
   /** An agent's report whole, else its first line. */
@@ -2363,6 +2473,11 @@
       if (notice && entry) openNotice(entry, notice);
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
+    readSlack();
+    const stopSlack = listen<SlackFound>("aide-slack", ({ payload }) => (slackFound = [...slackFound, payload]));
+    invoke<SlackStatus>("slack_status").then((state) => (slackStatus = state)).catch(() => {});
+    const stopSlackStatus = listen<SlackStatus>("slack-status", ({ payload }) => (slackStatus = payload));
+    invoke<boolean>("aide_polled_before").then((before) => (polledBefore = before)).catch(() => {});
     const stopUsage = listen<unknown>("claude-usage", ({ payload }) => {
       claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
     });
@@ -2380,6 +2495,8 @@
       removeEventListener("pagehide", keepAll);
       stopListening.then((stop) => stop());
       stopMenu.then((stop) => stop());
+      stopSlack.then((stop) => stop());
+      stopSlackStatus.then((stop) => stop());
       stopNoticeClicks.then((stop) => stop());
       stopUsage.then((stop) => stop());
       stopQuit.then((stop) => stop());
@@ -2410,6 +2527,8 @@
         <button class:highlighted={sidebarFocus === AIDE_ROW} onclick={toggleAide}>
           <span class="name titled">Aide <span class="experimental">Experimental</span></span>
           {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
+          <!-- A source that needs the user, not counted (F50-11). -->
+          {#if slackTrouble?.kind === "user"}<span class="aide-alert" role="img" aria-label={slackTrouble.text} use:tip={slackTrouble.text}>!</span>{/if}
           <kbd>⌘/</kbd>
         </button>
       </div>
@@ -2754,6 +2873,15 @@
     <div class="aide-popup" role="dialog" aria-label="Aide">
       <header class="aide-head">
         <div class="summary"><h1 class="titled">Aide <span class="experimental">Experimental</span></h1></div>
+        <!-- Only trouble shows here (F50-11), and the invitation when the key bar is hidden (F50-12). -->
+        {#if slackTrouble}
+          <p class="aide-trouble {slackTrouble.kind}" use:tip={slackTrouble.title}>
+            {slackTrouble.text}
+            {#if slackTrouble.kind === "user"}<button class="tool" onclick={openSettings}>Fix in Settings <kbd>⌘,</kbd></button>{/if}
+          </p>
+        {:else if slackInvite && keyBarHidden}
+          <p class="aide-trouble invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></p>
+        {/if}
       </header>
       <div class="aide-body">
       <section class="aide" aria-label="Aide" onscroll={nearEnd}>
@@ -2772,6 +2900,8 @@
               <span class="aide-where">
                 {#if item.source === "agent"}
                   {entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}
+                {:else if item.source === "slack"}
+                  {slackWhere(item)}
                 {/if}
                 {#if row.older.length}<span class="aide-more">+{row.older.length}</span>{/if}
               </span>
@@ -2782,6 +2912,8 @@
               <span class="aide-summary">
                 {#if item.source === "agent"}
                   {item.detail ?? (item.kind === "input" ? "Needs input" : "Done")}
+                {:else if item.source === "slack"}
+                  {item.text}
                 {/if}
               </span>
             </button>
@@ -2815,7 +2947,7 @@
               </ul>
             </section>
           {/each}
-          {#if historyEnd}<p class="aide-end">That is everything.</p>{/if}
+          {#if historyEnd.notices && historyEnd.slack}<p class="aide-end">That is everything.</p>{/if}
         {:else}
           <p class="aide-empty">Nothing yet. Agents' reports show here as they come.</p>
         {/if}
@@ -2829,10 +2961,17 @@
         <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink}>
           <div class="notice-popup-head">
             <!-- Open by mouse without a double-click, as ↵ does. -->
-            <button class="tool aide-open" onclick={() => openAideItem(item)}>Open <kbd>↵</kbd></button>
             {#if item.source === "agent"}
+              <button class="tool aide-open" onclick={() => openAideItem(item)}>Open tab <kbd>↵</kbd></button>
               <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
               <span class="notice-popup-kind">{SOURCES.agent.glyph} {SOURCES.agent.name} · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
+            {:else if item.source === "slack"}
+              <span class="aide-open-buttons">
+                <button class="tool aide-open" onclick={() => openAideItem(item)} disabled={!item.link}>Open in browser <kbd>↵</kbd></button>
+                <button class="tool" onclick={() => copySlackLink(item)} disabled={!item.link}>Copy link <kbd>⇧⌘C</kbd></button>
+              </span>
+              <span class="notice-popup-where">{slackWhere(item)}</span>
+              <span class="notice-popup-kind">{SOURCES.slack.glyph} {SOURCES.slack.name} · {item.why} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {/if}
           </div>
           {#if item.source === "agent"}
@@ -2843,10 +2982,13 @@
               <details class="aide-older">
                 <summary>{row.older.length} earlier from this tab</summary>
                 {#each row.older as older (older.at)}
-                  <p><span class="aide-older-time">{rowTime(older.at, now)}</span> {older.detail ?? "Done"}</p>
+                  {#if older.source === "agent"}<p><span class="aide-older-time">{rowTime(older.at, now)}</span> {older.detail ?? "Done"}</p>{/if}
                 {/each}
               </details>
             {/if}
+          {:else if item.source === "slack"}
+            <!-- What the message says, as written. -->
+            <div class="notice-popup-text aide-slack-text">{item.text}</div>
           {/if}
           <!-- The user's own comment, in Markdown. -->
           {#if commenting?.key === itemKey(item)}
@@ -2875,6 +3017,8 @@
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
+          <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
+          {#if slackInvite}<span class="aide-invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></span>{/if}
         </footer>
       {/if}
     </div>
@@ -4085,6 +4229,41 @@
     align-items: center;
   }
 
+  /* A source's trouble at the header's end: dim while it mends itself,
+     amber when the user must act. */
+  .aide-trouble {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 0 auto;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+
+  .aide-trouble.user {
+    color: var(--amber);
+  }
+
+  /* The invitation to connect a source, at the key bar's end. */
+  .aide-invite {
+    margin-left: auto;
+    flex: none;
+    color: var(--fg-dim);
+  }
+
+  .aide-invite .tool,
+  .aide-trouble .tool {
+    display: inline-flex;
+    width: auto;
+    margin: -4px 0;
+  }
+
+  /* A source needs the user: beside Aide's count, not part of it. */
+  .aide-alert {
+    color: var(--amber);
+    font-weight: 700;
+  }
+
 
 
 
@@ -4242,6 +4421,28 @@
 
   .aide-glyph.agent {
     color: #d97757;
+  }
+
+  .aide-glyph.slack {
+    color: #d29be8;
+  }
+
+  /* A message's text as written, its line breaks kept. */
+  .aide-slack-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* A message's two buttons sit where an agent's Open does, at the end. */
+  .aide-open-buttons {
+    order: 9;
+    display: inline-flex;
+    gap: 4px;
+    margin: -4px -8px -4px auto;
+  }
+
+  .aide-open-buttons .aide-open {
+    margin: 0;
   }
 
   .aide-where {

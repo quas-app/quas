@@ -277,11 +277,11 @@
               <dl class="rules">
                 <dt>Direct message</dt><dd>Direct and group messages to you</dd>
                 <dt>Mentioned you</dt><dd>Messages that mention you or a group you're in</dd>
-                <dt>Reply in your thread</dt><dd>Replies in threads you posted in while Quas was running</dd>
+                <dt>Reply in your thread</dt><dd>Replies in threads you posted in during the last 30 days</dd>
               </dl>
               <p class="line">Never: your own messages, bots unless they mention you, edits.</p>
               <p class="line">Not shown: channel talk that doesn't mention you.</p>
-              <p class="line">Messages sent while Quas is closed are not caught up yet.</p>
+              <p class="line">What comes while Quas is closed shows when it opens again, by the same rules.</p>
               <p class="actions">
                 <button class="tool" onclick={startReplacing}>Replace tokens… <kbd>⌘↵</kbd></button>
                 <button class="tool danger" onclick={disconnect}>{disconnectArmed ? "Press ⌘⌫ again to disconnect" : "Disconnect"} <kbd>⌘⌫</kbd></button>

@@ -26,8 +26,30 @@ Expected: the answer comes as an `Agent` item with `quas · Claude Code`, its ti
 1. Open Aide, press `R`, and leave Quas running for half an hour.
 2. Look at `~/Library/Application Support/com.example.quas/aide/`.
 
-Expected: the header shows only `Aide` and `Experimental`; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. No Slack items show, even ones kept before. No `claude -p` runs for Aide, and `items.jsonl` and `runs.jsonl`, if there are any, do not change.
+Expected: the header shows `Aide` and `Experimental` and, with Slack healthy, nothing else; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. Slack items found by the old Claude reading do not show. No `claude -p` runs for Aide, and `items.jsonl` and `runs.jsonl`, if there are any, do not change.
 
 ## F50-8 Naming
 
-Expected: no button or key in the popup names a source; items show `Agent`.
+Expected: no button or key in the popup names a source; items show `Agent` or `Slack`, and only Slack's trouble and invitation lines name Slack.
+
+## F50-11 Slack
+
+Needs a Slack workspace where you can install an app, and someone to message you.
+
+1. Open Settings (`⌘,`) and follow the Slack steps: copy the manifest, create the app from it at api.slack.com, install it and paste the User OAuth Token, make an App-Level Token with `connections:write` and paste it, then press `⌘↵`.
+2. Paste a wrong token into a field once, and press `⌘↵`.
+3. Have someone send you a direct message, mention you in a channel, reply in a thread you posted in, and post in a channel without mentioning you.
+4. Open Aide, highlight each Slack item, press `↵`, then `⇧⌘C`; press `E` on one.
+5. Turn Wi-Fi off for two minutes, with Aide open; turn it back on.
+6. In Slack's app settings, revoke the user token (or reinstall the app); look at Aide and the sidebar.
+7. Quit Quas, have someone send you a direct message and mention you, wait two minutes, and start Quas.
+8. In Settings, press `⌘↵` (Replace tokens…), then `⌘⌫` twice.
+
+Expected: step 1 ends with `Connected as @you · workspace` and the footer's `Connected as @you…`. Step 2 shows the refusal under that field and keeps nothing. In step 3 the first three become `#` items in Needs you within seconds, with the place (`dev · Flora`, or only the author for a direct message), the text, and in the preview `Mentioned you` and the like; the plain channel post does not. In step 4 `↵` opens the message in the browser, `⇧⌘C` copies its link, and `E` moves it to Earlier. In step 5 nothing shows for the first minute, then `Slack reconnecting… since …` dim, gone once connected again. In step 6 the header shows `Slack stopped: token refused` in amber with `Fix in Settings ⌘,`, and the sidebar an amber `!` beside Aide, not in its count. In step 7 both messages appear in Aide shortly after Quas connects, once each. Step 8 shows the token fields, then disconnects: `Disconnected.` and `Not connected`.
+
+## F50-12 Invitation
+
+1. Before connecting Slack and before ever opening Settings, open Aide; hide the key bar (`⌥⌘/`) and look again.
+2. Open Settings once and close it; open Aide.
+
+Expected: step 1 shows `Slack can show here too · Set up in Settings ⌘,` at the key bar's end, then at the header's end with the key bar hidden; one who used the old Claude reading sees `Slack is no longer read by Claude · …` instead. After step 2 it shows no more.

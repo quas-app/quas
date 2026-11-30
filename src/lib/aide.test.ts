@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, SOURCES, withComment } from "$lib/aide";
+import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, slackWhere, SOURCES, withComment, type SlackFound } from "$lib/aide";
 import type { Notice } from "$lib/notifications";
 
 const notice = (at: number): Notice => ({ workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done", at, read: true });
@@ -70,5 +70,45 @@ describe("sources", () => {
     const shown = Object.values(SOURCES);
     expect(new Set(shown.map((source) => source.glyph)).size).toBe(shown.length);
     expect(SOURCES.agent).toEqual({ glyph: "✱", name: "Agent" });
+  });
+});
+
+describe("Slack messages (F50-11)", () => {
+  const message = (ts: string, extra: Partial<SlackFound> = {}): SlackFound => ({
+    at: Number(ts) * 1000,
+    channel: "C1",
+    ts,
+    place: "dev",
+    kind: "channel",
+    from: "Flora",
+    text: "Deploy Monday",
+    why: "Mentioned you",
+    link: "https://acme.slack.com/archives/C1/p1",
+    ...extra,
+  });
+
+  it("joins the feed by time, each message once by its channel and time", () => {
+    const items = feed([notice(1500)], [message("1"), message("1"), message("2")]);
+    expect(items.map((item) => [item.source, item.at])).toEqual([
+      ["slack", 2000],
+      ["agent", 1500],
+      ["slack", 1000],
+    ]);
+  });
+
+  it("is kept and dealt with by its channel and time", () => {
+    const [item] = feed([], [message("1")]);
+    expect(itemKey(item)).toBe("slack:C1:1");
+    expect(itemState(item)).toBe("open");
+    expect(itemState(item, new Set(), new Set(["slack:C1:1"]))).toBe("seen");
+    expect(itemState(item, new Set(["slack:C1:1"]))).toBe("resolved");
+    const { needsYou, earlier } = sections([item], new Set(["slack:C1:1"]));
+    expect([needsYou.length, earlier.length]).toEqual([0, 1]);
+  });
+
+  it("names a channel message by place and author, a direct one by author", () => {
+    expect(slackWhere(message("1"))).toBe("dev · Flora");
+    expect(slackWhere(message("1", { place: "", kind: "im" }))).toBe("Flora");
+    expect(SOURCES.slack).toEqual({ glyph: "#", name: "Slack" });
   });
 });

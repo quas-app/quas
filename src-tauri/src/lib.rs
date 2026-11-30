@@ -958,6 +958,8 @@ pub fn run() {
             notice::notice_show,
             aide::history_keep,
             aide::history_page,
+            aide::aide_slack,
+            aide::aide_polled_before,
             slack::slack_connect,
             slack::slack_disconnect,
             slack::slack_status,

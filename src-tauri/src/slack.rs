@@ -24,6 +24,43 @@ const KEYCHAIN_SERVICE: &str = "Quas Slack";
 const THREADS_FILE: &str = "slack-threads.json";
 /// The file of channels whose `@here` and `@channel` count, by channel id.
 const FOLLOW_FILE: &str = "slack-follow.json";
+/// Up to when every message is accounted for, in Unix seconds: what came
+/// after it is caught up on (F50-11). It moves only while the socket is
+/// heard from and no catching up is left undone.
+const CURSOR_FILE: &str = "slack-cursor";
+/// What an earlier version kept as the last time the socket was alive.
+const OLD_ALIVE_FILE: &str = "slack-alive";
+/// When Slack was first connected, in Unix seconds: nothing from before it
+/// is ever caught up on or checked.
+const CONNECTED_FILE: &str = "slack-connected";
+/// How often the cursor moves while the socket is heard from.
+const CURSOR_EVERY: Duration = Duration::from_secs(60);
+/// How long the socket waits for a frame before asking with a ping, and
+/// after how long without any it is taken as dead and opened again.
+const READ_WAIT: Duration = Duration::from_secs(10);
+const PING_AFTER: Duration = Duration::from_secs(30);
+const SILENT_LIMIT: Duration = Duration::from_secs(90);
+/// How far before the cursor catching up starts, against clocks and a
+/// socket that died just before it was last heard from.
+const OVERLAP: u64 = 5 * 60;
+/// When catching up looks again, for messages Slack's search had not yet
+/// indexed the first time.
+const SECOND_PASS: Duration = Duration::from_secs(5 * 60);
+/// How often catching up is tried before it is left for the next connection.
+const CATCH_UP_TRIES: u32 = 3;
+/// A bound on the pages of one search, far past any real gap.
+const PAGE_LIMIT: u32 = 50;
+/// The self-check: once a day the last day is searched as catching up
+/// does, and what the socket and catching up had missed is kept and counted.
+const AUDIT_FILE: &str = "slack-audit.jsonl";
+const AUDIT_EVERY: u64 = 24 * 60 * 60;
+/// Waits between calls while catching up, within Slack's rate limits:
+/// search is Tier 2 (20 a minute), history and replies Tier 3 (50).
+const SEARCH_GAP: Duration = Duration::from_secs(3);
+const HISTORY_GAP: Duration = Duration::from_millis(1300);
+/// How long a thread the user posted in counts as theirs after their last
+/// post in it, so catching up asks for the replies of a bounded few.
+const THREAD_DAYS: u64 = 30;
 
 #[derive(Default)]
 pub struct Slack {
@@ -36,6 +73,10 @@ pub struct Slack {
     error: Mutex<Option<String>>,
     /// Since when it has not been connected, in Unix seconds; 0 while it is.
     down_since: AtomicU64,
+    /// Whether catching up on a gap is unfinished, which holds the cursor.
+    gap_open: AtomicBool,
+    /// Whether the self-check runs now.
+    auditing: AtomicBool,
 }
 
 #[derive(Clone, Serialize)]
@@ -179,13 +220,14 @@ impl Api {
 // ---- What needs the user ----
 
 /// Who the user is, and what counts as calling them.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Me {
     pub id: String,
     /// The user groups the user is in, by id.
     pub groups: HashSet<String>,
-    /// Threads the user posted in, by `channel:thread_ts`.
-    pub threads: HashSet<String>,
+    /// Threads the user posted in, by `channel:thread_ts`, with when they
+    /// last posted there (Unix seconds); shared by the socket and catching up.
+    pub threads: Arc<Mutex<HashMap<String, u64>>>,
     /// Channels whose `@here` and `@channel` count.
     pub follow: HashSet<String>,
 }
@@ -208,7 +250,9 @@ pub fn why(event: &Value, me: &Me, posted: &mut Option<String>) -> Option<&'stat
         return None;
     }
     let text = event["text"].as_str().unwrap_or("");
-    let mentioned = text.contains(&format!("<@{}>", me.id)) || me.groups.iter().any(|group| text.contains(&format!("<!subteam^{group}")));
+    // A group is mentioned as `<!subteam^S…>` in events and `<@S…>` in search.
+    let mentioned = text.contains(&format!("<@{}>", me.id))
+        || me.groups.iter().any(|group| text.contains(&format!("<!subteam^{group}")) || text.contains(&format!("<@{group}>")) || text.contains(&format!("<@{group}|")));
     if event.get("bot_id").is_some_and(|bot| !bot.is_null()) && !mentioned {
         return None;
     }
@@ -221,7 +265,7 @@ pub fn why(event: &Value, me: &Me, posted: &mut Option<String>) -> Option<&'stat
     if ["<!here>", "<!channel>", "<!everyone>"].iter().any(|all| text.contains(all)) && me.follow.contains(channel) {
         return Some("Followed channel");
     }
-    if thread.is_some_and(|thread| thread != ts && me.threads.contains(&format!("{channel}:{thread}"))) {
+    if thread.is_some_and(|thread| thread != ts && me.threads.lock().unwrap().contains_key(&format!("{channel}:{thread}"))) {
         return Some("Reply in your thread");
     }
     None
@@ -253,9 +297,27 @@ fn read_set(path: &Path) -> HashSet<String> {
     std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
-fn write_set(path: &Path, set: &HashSet<String>) {
-    if let Ok(text) = serde_json::to_string(set) {
-        let _ = std::fs::write(path, text);
+/// The threads the user posted in, as kept: a map to when they last
+/// posted, or, kept before that, a list taken as posted now.
+fn read_threads(path: &Path) -> HashMap<String, u64> {
+    let Ok(text) = std::fs::read_to_string(path) else { return HashMap::new() };
+    if let Ok(threads) = serde_json::from_str::<HashMap<String, u64>>(&text) {
+        return threads;
+    }
+    let listed: HashSet<String> = serde_json::from_str(&text).unwrap_or_default();
+    listed.into_iter().map(|thread| (thread, now())).collect()
+}
+
+/// Notes that the user posted in `thread` at `at`, dropping threads they
+/// have not posted in for `THREAD_DAYS`, and keeps the list.
+fn remember_thread(dir: &Path, me: &Me, thread: String, at: u64) {
+    let mut threads = me.threads.lock().unwrap();
+    let last = threads.entry(thread).or_insert(0);
+    *last = (*last).max(at);
+    let cutoff = now().saturating_sub(THREAD_DAYS * 86_400);
+    threads.retain(|_, last| *last >= cutoff);
+    if let Ok(text) = serde_json::to_string(&*threads) {
+        let _ = std::fs::write(dir.join(THREADS_FILE), text);
     }
 }
 
@@ -266,6 +328,7 @@ fn write_set(path: &Path, set: &HashSet<String>) {
 struct Names {
     people: HashMap<String, String>,
     places: HashMap<String, String>,
+    kinds: HashMap<String, String>,
 }
 
 impl Names {
@@ -283,6 +346,33 @@ impl Names {
             .unwrap_or_else(|| id.to_owned());
         self.people.insert(id.to_owned(), name.clone());
         name
+    }
+
+    /// What a channel is, as events say it: `im`, `mpim`, `group` or `channel`.
+    fn kind(&mut self, api: &Api, token: &str, channel: &str) -> String {
+        if let Some(kind) = self.kinds.get(channel) {
+            return kind.clone();
+        }
+        let kind = api
+            .call("conversations.info", token, &[("channel", channel)])
+            .ok()
+            .map(|value| {
+                let info = &value["channel"];
+                let is = |flag: &str| info[flag].as_bool() == Some(true);
+                if is("is_im") {
+                    "im"
+                } else if is("is_mpim") {
+                    "mpim"
+                } else if is("is_private") {
+                    "group"
+                } else {
+                    "channel"
+                }
+            })
+            .unwrap_or(if channel.starts_with('D') { "im" } else { "channel" })
+            .to_owned();
+        self.kinds.insert(channel.to_owned(), kind.clone());
+        kind
     }
 
     /// A channel's name without `#`; nothing for a direct message, which
@@ -368,20 +458,50 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
             }
         }
     }
-    me.threads = read_set(&dir.join(THREADS_FILE));
+    me.threads = Arc::new(Mutex::new(read_threads(&dir.join(THREADS_FILE))));
     me.follow = read_set(&dir.join(FOLLOW_FILE));
     let url = api.call("apps.connections.open", &app_token, &[])?["url"].as_str().ok_or("no socket url")?.to_owned();
     let (mut socket, _) = tungstenite::connect(&url).map_err(|e| format!("socket: {e}"))?;
     if let tungstenite::stream::MaybeTlsStream::NativeTls(stream) = socket.get_ref() {
-        let _ = stream.get_ref().set_read_timeout(Some(Duration::from_secs(30)));
+        let _ = stream.get_ref().set_read_timeout(Some(READ_WAIT));
     }
+    let slack = app.state::<Slack>();
     let mut names = Names::default();
+    let mut marked = std::time::Instant::now();
+    // When anything, a ping's answer included, was last heard on the socket.
+    let mut heard = std::time::Instant::now();
+    let mut greeted = false;
+    let mut pinged = false;
     while current() {
+        // The cursor follows what was heard, unless a gap is still open.
+        if greeted && marked.elapsed() >= CURSOR_EVERY {
+            if !slack.gap_open.load(Ordering::SeqCst) {
+                write_cursor(&dir, now().saturating_sub(heard.elapsed().as_secs()));
+            }
+            if audit_due(&dir) && !slack.auditing.swap(true, Ordering::SeqCst) {
+                let (app, token, me, dir) = (app.clone(), user_token.clone(), me.clone(), dir.clone());
+                std::thread::spawn(move || audit(&app, &dir, &token, &me));
+            }
+            marked = std::time::Instant::now();
+        }
         let message = match socket.read() {
             Ok(message) => message,
-            Err(tungstenite::Error::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(tungstenite::Error::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                // A socket that went quiet, as after sleep or a network
+                // change, is asked once, then given up and opened again.
+                if heard.elapsed() >= SILENT_LIMIT {
+                    return Err("socket: silent".to_owned());
+                }
+                if heard.elapsed() >= PING_AFTER && !pinged {
+                    socket.send(tungstenite::Message::Ping(Vec::new())).map_err(|e| format!("socket: {e}"))?;
+                    pinged = true;
+                }
+                continue;
+            }
             Err(error) => return Err(format!("socket: {error}")),
         };
+        heard = std::time::Instant::now();
+        pinged = false;
         let tungstenite::Message::Text(text) = message else { continue };
         let Ok(envelope) = serde_json::from_str::<Value>(&text) else { continue };
         // Acknowledged first, within Slack's three seconds.
@@ -389,16 +509,32 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
             socket.send(tungstenite::Message::Text(json!({ "envelope_id": id }).to_string())).map_err(|e| format!("socket: {e}"))?;
         }
         match envelope["type"].as_str() {
-            Some("hello") => set_status(app, true, None),
+            Some("hello") => {
+                set_status(app, true, None);
+                greeted = true;
+                marked = std::time::Instant::now();
+                // From here the socket hears everything; what came since the
+                // cursor is caught up on, and the cursor waits for it. The
+                // first connection takes nothing from before it.
+                if read_connected(&dir).is_none() {
+                    write_connected(&dir, read_cursor(&dir).unwrap_or_else(now));
+                }
+                match read_cursor(&dir) {
+                    None => write_cursor(&dir, now()),
+                    Some(cursor) if !slack.gap_open.swap(true, Ordering::SeqCst) => {
+                        let (app, token, me, dir) = (app.clone(), user_token.clone(), me.clone(), dir.clone());
+                        std::thread::spawn(move || close_gap(&app, &dir, &token, &me, cursor));
+                    }
+                    Some(_) => {}
+                }
+            }
             Some("disconnect") => return Ok(()),
             Some("events_api") => {
                 let event = &envelope["payload"]["event"];
                 let mut posted = None;
                 let reason = why(event, &me, &mut posted);
-                if let Some(thread) = posted
-                    && me.threads.insert(thread)
-                {
-                    write_set(&dir.join(THREADS_FILE), &me.threads);
+                if let Some(thread) = posted {
+                    remember_thread(&dir, &me, thread, now());
                 }
                 if let Some(reason) = reason {
                     keep(app, &api, &user_token, &mut names, event, reason);
@@ -410,13 +546,243 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
     Ok(())
 }
 
+/// The cursor, or what an earlier version kept as the last time alive.
+fn read_cursor(dir: &Path) -> Option<u64> {
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).ok()?.trim().parse().ok();
+    read(CURSOR_FILE).or_else(|| read(OLD_ALIVE_FILE))
+}
+
+fn write_cursor(dir: &Path, at: u64) {
+    let _ = std::fs::write(dir.join(CURSOR_FILE), at.to_string());
+}
+
+fn read_connected(dir: &Path) -> Option<u64> {
+    std::fs::read_to_string(dir.join(CONNECTED_FILE)).ok()?.trim().parse().ok()
+}
+
+fn write_connected(dir: &Path, at: u64) {
+    let _ = std::fs::write(dir.join(CONNECTED_FILE), at.to_string());
+}
+
+/// Where catching up or the self-check may start: `since`, but never before
+/// Slack was first connected.
+pub fn bounded(since: u64, connected: Option<u64>) -> u64 {
+    connected.map_or(since, |connected| since.max(connected))
+}
+
+/// Whether a failure may pass if tried again: the network, Slack's rate
+/// limit or its servers, not a refused token or a missing channel.
+pub fn transient(error: &str) -> bool {
+    let code = error.split_once(": ").map_or(error, |(_, code)| code);
+    code == "network" || code == "ratelimited" || code == "http_429" || code.starts_with("http_5")
+}
+
+/// Catches up on the gap since `cursor`, a little before it, trying again
+/// a few times; then once more a few minutes later for what search had not
+/// indexed yet. Only when both are done does the cursor move again. Left
+/// undone, the gap is closed on the next connection, from the same cursor.
+fn close_gap(app: &AppHandle, dir: &Path, token: &str, me: &Me, cursor: u64) {
+    let slack = app.state::<Slack>();
+    let since = cursor.saturating_sub(OVERLAP);
+    for (pass, wait) in [(0, Duration::ZERO), (1, SECOND_PASS)] {
+        std::thread::sleep(wait);
+        let mut done = false;
+        for attempt in 1..=CATCH_UP_TRIES {
+            match catch_up(app, dir, token, me, since) {
+                Ok(_) => {
+                    done = true;
+                    break;
+                }
+                Err(_) if attempt < CATCH_UP_TRIES => std::thread::sleep(Duration::from_secs(60 * u64::from(attempt))),
+                Err(_) => {}
+            }
+        }
+        if !done && pass == 0 {
+            // Left open; the next connection starts again from `cursor`.
+            return;
+        }
+    }
+    slack.gap_open.store(false, Ordering::SeqCst);
+}
+
+/// Whether the last self-check was a day ago or never.
+fn audit_due(dir: &Path) -> bool {
+    let last = std::fs::read_to_string(dir.join(AUDIT_FILE))
+        .ok()
+        .and_then(|text| text.lines().last().and_then(|line| serde_json::from_str::<Value>(line).ok()))
+        .and_then(|line| line["at"].as_u64());
+    last.is_none_or(|at| now().saturating_sub(at) >= AUDIT_EVERY)
+}
+
+/// The self-check: searches the last day as catching up does and keeps what
+/// was missed, counting it, so a miss shows in `slack-audit.jsonl` rather
+/// than staying unseen.
+fn audit(app: &AppHandle, dir: &Path, token: &str, me: &Me) {
+    let started = now();
+    let since = bounded(started.saturating_sub(AUDIT_EVERY), read_connected(dir));
+    let line = match catch_up(app, dir, token, me, since) {
+        Ok(missed) => json!({ "at": started, "since": since, "missed": missed.len(), "keys": missed }),
+        Err(error) => json!({ "at": started, "since": since, "error": error }),
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(AUDIT_FILE)) {
+        let _ = writeln!(file, "{line}");
+    }
+    app.state::<Slack>().auditing.store(false, Ordering::SeqCst);
+}
+
+/// The day before `unix` as Slack's search takes it, `2026-11-29`, so a
+/// search `after:` it includes all of that day.
+pub fn day_before(unix: u64) -> String {
+    let days = (unix / 86_400) as i64 - 1;
+    // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// A search match as the message event the rules read.
+pub fn search_event(found: &Value) -> Value {
+    let channel = &found["channel"];
+    let kind = if channel["is_im"].as_bool() == Some(true) {
+        "im"
+    } else if channel["is_mpim"].as_bool() == Some(true) {
+        "mpim"
+    } else if channel["is_private"].as_bool() == Some(true) {
+        "group"
+    } else {
+        "channel"
+    };
+    let mut event = json!({
+        "type": "message",
+        "channel": channel["id"],
+        "channel_type": kind,
+        "user": found["user"],
+        "ts": found["ts"],
+        "text": found["text"],
+    });
+    if let Some(bot) = found.get("bot_id").filter(|bot| !bot.is_null()) {
+        event["bot_id"] = bot.clone();
+    }
+    // A reply's permalink names its thread, which the rules read.
+    if let Some(thread) = found["permalink"].as_str().and_then(|link| link.split("thread_ts=").nth(1)).map(|rest| rest.split('&').next().unwrap_or(rest))
+        && thread != found["ts"].as_str().unwrap_or_default()
+    {
+        event["thread_ts"] = json!(thread);
+    }
+    event
+}
+
+/// A message from a channel's history or a thread's replies as the event
+/// the rules read, in `channel` of `kind`.
+fn history_event(message: &Value, channel: &str, kind: &str) -> Value {
+    let mut event = message.clone();
+    event["type"] = json!("message");
+    event["channel"] = json!(channel);
+    event["channel_type"] = json!(kind);
+    event
+}
+
+/// Catches up on what came since `since` (Unix seconds), so it keeps
+/// exactly what the socket would have, each once: the user's own posts
+/// mark their threads first; then direct and group messages to them,
+/// mentions of them and of each group they are in, found by Slack's search
+/// read to its end; `@here` and `@channel` in the channels they follow; and
+/// replies in their threads, from each channel's or thread's history since
+/// then. Everything found goes through the socket's rules. The answer is
+/// what it kept that was not kept before, by `channel:ts`; a failure that
+/// may pass if tried again stops it, so the gap stays open.
+fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Result<Vec<String>, String> {
+    let since = bounded(since, read_connected(dir));
+    let api = Api::new()?;
+    let mut names = Names::default();
+    let mut newly = Vec::new();
+    let day = day_before(since);
+    let newer = |ts: &str| ts.parse::<f64>().is_ok_and(|at| at > since as f64);
+    let mut consider = |event: &Value, names: &mut Names| {
+        let mut posted = None;
+        let reason = why(event, me, &mut posted);
+        if let Some(thread) = posted {
+            let at = event["ts"].as_str().and_then(|ts| ts.split('.').next()?.parse().ok()).unwrap_or_else(now);
+            remember_thread(dir, me, thread, at);
+        }
+        if let Some(reason) = reason
+            && keep(app, &api, token, names, event, reason)
+        {
+            newly.push(format!("{}:{}", event["channel"].as_str().unwrap_or_default(), event["ts"].as_str().unwrap_or_default()));
+        }
+    };
+    // Searches, newest first, each read until it reaches `since`.
+    let mut queries = vec![format!("from:me after:{day}"), format!("to:me after:{day}"), format!("<@{}> after:{day}", me.id)];
+    queries.extend(me.groups.iter().map(|group| format!("<!subteam^{group}> after:{day}")));
+    for query in &queries {
+        'pages: for page in 1..=PAGE_LIMIT {
+            std::thread::sleep(SEARCH_GAP);
+            let page = page.to_string();
+            let params = [("query", query.as_str()), ("count", "100"), ("sort", "timestamp"), ("sort_dir", "desc"), ("page", page.as_str())];
+            let found = api.call("search.messages", token, &params)?;
+            let matches = found["messages"]["matches"].as_array().cloned().unwrap_or_default();
+            for found in &matches {
+                let event = search_event(found);
+                if !newer(event["ts"].as_str().unwrap_or_default()) {
+                    break 'pages;
+                }
+                consider(&event, &mut names);
+            }
+            if matches.len() < 100 {
+                break;
+            }
+        }
+    }
+    // Followed channels and the user's threads, from exactly `since`. A
+    // channel or thread gone is passed; a failure that may pass stops.
+    let oldest = since.to_string();
+    let read = |method: &str, params: &[(&str, &str)]| -> Result<Option<Value>, String> {
+        std::thread::sleep(HISTORY_GAP);
+        match api.call(method, token, params) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if transient(&error) => Err(error),
+            Err(_) => Ok(None),
+        }
+    };
+    for channel in &me.follow {
+        let Some(history) = read("conversations.history", &[("channel", channel.as_str()), ("oldest", oldest.as_str()), ("limit", "200")])? else { continue };
+        let kind = names.kind(&api, token, channel);
+        for message in history["messages"].as_array().into_iter().flatten() {
+            consider(&history_event(message, channel, &kind), &mut names);
+        }
+    }
+    let threads: Vec<String> = me.threads.lock().unwrap().keys().cloned().collect();
+    for thread in threads {
+        let Some((channel, root)) = thread.split_once(':') else { continue };
+        let Some(replies) = read("conversations.replies", &[("channel", channel), ("ts", root), ("oldest", oldest.as_str()), ("limit", "200")])? else { continue };
+        let kind = names.kind(&api, token, channel);
+        for message in replies["messages"].as_array().into_iter().flatten() {
+            if newer(message["ts"].as_str().unwrap_or_default()) {
+                consider(&history_event(message, channel, &kind), &mut names);
+            }
+        }
+    }
+    Ok(newly)
+}
+
 /// The longest text kept for a message.
 const TEXT_LIMIT: usize = 4000;
 
 /// Makes a message an Aide item, named and linked.
-fn keep(app: &AppHandle, api: &Api, token: &str, names: &mut Names, event: &Value, reason: &str) {
+fn keep(app: &AppHandle, api: &Api, token: &str, names: &mut Names, event: &Value, reason: &str) -> bool {
     let channel = event["channel"].as_str().unwrap_or_default();
     let ts = event["ts"].as_str().unwrap_or_default();
+    // Known already, whichever way it came: nothing to fetch or keep.
+    if aide::slack_known(app, channel, ts) {
+        return false;
+    }
     let kind = event["channel_type"].as_str().unwrap_or("channel");
     let author = event["user"].as_str().unwrap_or_default();
     let from = names.person(api, token, author);
@@ -427,7 +793,7 @@ fn keep(app: &AppHandle, api: &Api, token: &str, names: &mut Names, event: &Valu
     let link = api.call("chat.getPermalink", token, &[("channel", channel), ("message_ts", ts)]).ok().and_then(|value| value["permalink"].as_str().map(str::to_owned)).unwrap_or_default();
     let at = ts.parse::<f64>().map(|seconds| (seconds * 1000.0) as u64).unwrap_or_else(|_| now() * 1000);
     let item = Item { at, channel: channel.to_owned(), ts: ts.to_owned(), place, kind: kind.to_owned(), from, text, why: reason.to_owned(), link };
-    aide::keep_slack(app, &item);
+    aide::keep_slack(app, &item)
 }
 
 // ---- Commands ----
@@ -501,7 +867,7 @@ mod tests {
         Me {
             id: "UME".into(),
             groups: ["SDEV".to_owned()].into(),
-            threads: ["C1:100.0".to_owned()].into(),
+            threads: Arc::new(Mutex::new([("C1:100.0".to_owned(), 0)].into())),
             follow: ["CDEPLOY".to_owned()].into(),
         }
     }
@@ -545,6 +911,70 @@ mod tests {
         assert_eq!(explain("socket: closed").class, "healing");
         assert_eq!(explain("keychain: tokens_missing").class, "user");
         assert_eq!((explain("odd").message.as_str(), explain("odd").class), ("odd", "other"));
+    }
+
+    #[test]
+    fn tries_again_only_what_may_pass() {
+        assert!(transient("search.messages: network"));
+        assert!(transient("search.messages: http_429"));
+        assert!(transient("conversations.replies: ratelimited"));
+        assert!(transient("search.messages: http_503"));
+        assert!(!transient("conversations.replies: thread_not_found"));
+        assert!(!transient("auth.test: invalid_auth"));
+    }
+
+    #[test]
+    fn never_reaches_before_the_first_connection() {
+        assert_eq!(bounded(100, Some(500)), 500);
+        assert_eq!(bounded(900, Some(500)), 900);
+        assert_eq!(bounded(100, None), 100);
+    }
+
+    #[test]
+    fn reads_the_cursor_or_the_old_alive_mark() {
+        let dir = std::env::temp_dir().join(format!("quas-cursor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_cursor(&dir), None);
+        std::fs::write(dir.join(OLD_ALIVE_FILE), "100").unwrap();
+        assert_eq!(read_cursor(&dir), Some(100));
+        write_cursor(&dir, 200);
+        assert_eq!(read_cursor(&dir), Some(200));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn catches_up_from_the_day_before() {
+        assert_eq!(day_before(1_796_049_486), "2026-11-29");
+        assert_eq!(day_before(86_400), "1970-01-01");
+    }
+
+    #[test]
+    fn reads_a_search_match_as_its_message() {
+        let found = json!({ "channel": { "id": "D1", "is_im": true }, "user": "UFLORA", "ts": "300.1", "text": "hi" });
+        let event = search_event(&found);
+        assert_eq!((event["channel"].as_str(), event["channel_type"].as_str(), event["ts"].as_str()), (Some("D1"), Some("im"), Some("300.1")));
+        assert_eq!(why(&event, &me(), &mut None), Some("Direct message"));
+        let group = search_event(&json!({ "channel": { "id": "G1", "is_private": true }, "user": "UME", "ts": "1", "text": "<@UME>" }));
+        assert_eq!(group["channel_type"].as_str(), Some("group"));
+        // Found by the mention search, yet the user's own: not kept.
+        assert_eq!(why(&group, &me(), &mut None), None);
+        // A group mention as search writes it, and a reply named by its permalink.
+        let by_search = search_event(&json!({ "channel": { "id": "C9" }, "user": "UFLORA", "ts": "5.0", "text": "<@SDEV> look" }));
+        assert_eq!(why(&by_search, &me(), &mut None), Some("Mentioned you"));
+        let reply = search_event(&json!({ "channel": { "id": "C1" }, "user": "UFLORA", "ts": "200.0", "text": "ok",
+            "permalink": "https://x.slack.com/archives/C1/p200?thread_ts=100.0&cid=C1" }));
+        assert_eq!(reply["thread_ts"].as_str(), Some("100.0"));
+        assert_eq!(why(&reply, &me(), &mut None), Some("Reply in your thread"));
+    }
+
+    #[test]
+    fn reads_threads_kept_as_a_list_or_a_map() {
+        let path = std::env::temp_dir().join(format!("quas-threads-{}.json", std::process::id()));
+        std::fs::write(&path, r#"["C1:1.0"]"#).unwrap();
+        assert!(read_threads(&path).contains_key("C1:1.0"));
+        std::fs::write(&path, r#"{"C2:2.0": 7}"#).unwrap();
+        assert_eq!(read_threads(&path).get("C2:2.0"), Some(&7));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

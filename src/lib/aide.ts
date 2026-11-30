@@ -1,7 +1,7 @@
 /**
  * Aide (experimental): what may need the user, from the agents' reports,
- * which it shares with the notifications (F47), as one feed. Plain data
- * and functions, tested without a page.
+ * which it shares with the notifications (F47), and from Slack (F50-11),
+ * as one feed. Plain data and functions, tested without a page.
  */
 
 import type { Notice } from "$lib/notifications";
@@ -9,8 +9,23 @@ import type { Notice } from "$lib/notifications";
 /** An agent's report, from the notifications' history (F47). */
 export type AgentItem = Notice & { source: "agent" };
 
+/** A Slack message, as the app keeps it (F50-11); `at` in milliseconds. */
+export type SlackFound = {
+  at: number;
+  channel: string;
+  ts: string;
+  /** The channel's name without `#`; empty for a direct message. */
+  place: string;
+  kind: string;
+  from: string;
+  text: string;
+  why: string;
+  link: string;
+};
+export type SlackItem = SlackFound & { source: "slack" };
+
 /** An item of the feed; each source adds its own kind. */
-export type FeedItem = AgentItem;
+export type FeedItem = AgentItem | SlackItem;
 
 /** Where an item came from. */
 export type Source = FeedItem["source"];
@@ -18,11 +33,22 @@ export type Source = FeedItem["source"];
 /** How each source shows, as one glyph and a name; every source has its own, so none shows as another. */
 export const SOURCES: Record<Source, { glyph: string; name: string }> = {
   agent: { glyph: "✱", name: "Agent" },
+  slack: { glyph: "#", name: "Slack" },
 };
 
+/** Reached only for a source the code does not know yet. */
+function unknownSource(item: never): never {
+  throw new Error(`Unknown source: ${(item as { source?: unknown }).source}`);
+}
 
-/** One feed, newest first, each report once. */
-export function feed(notices: Notice[]): FeedItem[] {
+/** Where a Slack message was: `dev · Flora`, or only who wrote it for a direct message. */
+export function slackWhere(item: SlackFound): string {
+  return item.place ? `${item.place} · ${item.from}` : item.from;
+}
+
+
+/** One feed, newest first; each report, and each Slack message (by channel and time), once. */
+export function feed(notices: Notice[], slack: SlackFound[] = []): FeedItem[] {
   // A report is in the page and the kept history at once while a page of history loads.
   const reports = new Set<string>();
   const agent: AgentItem[] = [];
@@ -32,12 +58,27 @@ export function feed(notices: Notice[]): FeedItem[] {
     reports.add(key);
     agent.push({ ...notice, source: "agent" });
   }
-  return agent.sort((a, b) => b.at - a.at);
+  const messages = new Set<string>();
+  const fromSlack: SlackItem[] = [];
+  for (const found of slack) {
+    const key = `${found.channel}:${found.ts}`;
+    if (messages.has(key)) continue;
+    messages.add(key);
+    fromSlack.push({ ...found, source: "slack" });
+  }
+  return [...agent, ...fromSlack].sort((a, b) => b.at - a.at);
 }
 
-/** The key an item's comment is kept under: an agent's report by its tab and time. */
+/** The key an item is kept under, its comment and state: an agent's report by its tab and time, a message by its channel and time. */
 export function itemKey(item: FeedItem): string {
-  return `agent:${item.terminal}:${item.at}`;
+  switch (item.source) {
+    case "agent":
+      return `agent:${item.terminal}:${item.at}`;
+    case "slack":
+      return `slack:${item.channel}:${item.ts}`;
+    default:
+      return unknownSource(item);
+  }
 }
 
 /** The comments with `text` for `key`, or without it when `text` is blank. */
@@ -62,11 +103,21 @@ export type Sections = { needsYou: Row[]; toReview: Row[]; earlier: Row[] };
 
 /**
  * An item's state: an agent's report is dealt with once resolved, put away,
- * or, when it says done, read; needing input it is seen once read.
+ * or, when it says done, read; needing input it is seen once read. A
+ * message is dealt with or seen as the user marked it.
  */
-export function itemState(item: FeedItem): ItemState {
-  if (item.resolved || item.dismissed || (item.kind === "done" && item.read)) return "resolved";
-  return item.read ? "seen" : "open";
+export function itemState(item: FeedItem, resolved: Set<string> = new Set(), seen: Set<string> = new Set()): ItemState {
+  switch (item.source) {
+    case "agent":
+      if (item.resolved || item.dismissed || (item.kind === "done" && item.read)) return "resolved";
+      return item.read ? "seen" : "open";
+    case "slack": {
+      const key = itemKey(item);
+      return resolved.has(key) ? "resolved" : seen.has(key) ? "seen" : "open";
+    }
+    default:
+      return unknownSource(item);
+  }
 }
 
 /**
@@ -74,12 +125,12 @@ export function itemState(item: FeedItem): ItemState {
  * first; done reports not yet looked at, one row a tab, latest tab first;
  * and everything dealt with, newest first.
  */
-export function sections(items: FeedItem[]): Sections {
+export function sections(items: FeedItem[], resolved: Set<string> = new Set(), seen: Set<string> = new Set()): Sections {
   const needsYou: Row[] = [];
   const earlier: Row[] = [];
   const review = new Map<string, FeedItem[]>();
   for (const item of items) {
-    const state = itemState(item);
+    const state = itemState(item, resolved, seen);
     const row = { key: itemKey(item), item, state, older: [] };
     if (state === "resolved") earlier.push(row);
     else if (item.source === "agent" && item.kind === "done") review.set(item.terminal, [...(review.get(item.terminal) ?? []), item]);
@@ -87,7 +138,7 @@ export function sections(items: FeedItem[]): Sections {
   }
   const toReview = [...review.values()].map((reports) => {
     const [latest, ...older] = reports.sort((a, b) => b.at - a.at);
-    return { key: itemKey(latest), item: latest, state: itemState(latest), older };
+    return { key: itemKey(latest), item: latest, state: itemState(latest, resolved, seen), older };
   });
   return {
     needsYou: needsYou.sort((a, b) => a.item.at - b.item.at),
