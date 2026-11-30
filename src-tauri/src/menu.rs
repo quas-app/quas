@@ -11,8 +11,8 @@
 //! Choosing an item, or pressing its key, sends the item's id to the page as
 //! a `menu` event.
 //!
-//! Settings… (`⌘,`) opens the Settings window (F52), in development builds
-//! until Settings has a first section.
+//! Settings… (`⌘,`) opens Settings over the window (F52), in development
+//! builds until Settings has a first section.
 //!
 //! Quit is Quas's own item rather than the predefined one, which ends the
 //! app at once: Quas asks first when programs run in its terminals (F26).
@@ -22,7 +22,7 @@ use tauri::{AppHandle, Runtime};
 
 /// Id of the Quit item, which the app handles itself.
 pub const QUIT: &str = "quit";
-/// Id of the Settings item, which opens the Settings window (F52-1).
+/// Id of the Settings item, which opens Settings in the page (F52-1).
 pub const SETTINGS: &str = "settings";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {

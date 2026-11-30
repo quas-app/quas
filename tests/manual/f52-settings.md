@@ -2,34 +2,26 @@
 
 Steps to verify the acceptance criteria of [F52](../../docs/requirements.md#f52-settings), in a development build (`npm run tauri dev`).
 
-## F52-1, F52-3, F52-6 Opening
+## F52-1, F52-3, F52-6 Opening and closing
 
 1. Look at the Quas menu and at the bottom of the sidebar.
-2. Press `⌘,`; click the main window, then press `⌘,` again.
-3. Click the sidebar's `Settings ⌘,`.
+2. Press `⌘,`, then `⌘,` and `⌘W`, then `esc`.
+3. Click the sidebar's `Settings ⌘,`, then `Close esc`.
 
-Expected: the menu has `Settings…` with `⌘,` after About, and the sidebar shows `Settings ⌘,` above the usage rows. A window titled `Settings` opens showing `Settings › Aide` and `Sources will show here.`; pressing `⌘,` or the button again brings the same window to the front rather than opening another.
+Expected: the menu has `Settings…` with `⌘,` after About, and the sidebar shows `Settings ⌘,` above the usage rows. Settings covers the whole window, sidebar included. Its head looks like the workspace's header with the sidebar hidden: `Close esc` at the top left, then the title `Settings`. Under it, aligned with the title, the section `Aide` with its line about sources, a `Sources` label and `No sources to connect yet.` `⌘,` and `⌘W` do nothing while it is open, and close no tab; `esc` and the button close it.
 
-## F52-4 Closing
+## F52-1, F52-4 What stays under it
 
-1. Open Aide (`⌘/`), then press `⌘,`.
-2. In Settings, press `esc`; open it again and press `⌘W`; open it again and click its close button.
-3. Close the main window.
+1. Open Aide (`⌘/`), highlight an item down the list and start a comment (`C`), then press `⌘,`.
+2. With Settings open, press `⌘/`, `⌘T`, `⌘W`, `⌘1`, `⌘B` and `⌥⌘=`.
+3. Close Settings.
 
-Expected: Aide stays open behind Settings the whole time, and each way closes only Settings, leaving the main window as it was. Closing the main window asks to quit as Quit does.
+Expected: in step 2 only `⌥⌘=` does anything, making the UI bigger, Settings included. After step 3 Aide shows as before, with the same highlight, scroll and comment.
 
-## F52-3 Place
+1. Close Aide, send a prompt in a Claude Code tab, and press `⌘,` while it works.
+2. Wait for it to finish, then close Settings.
 
-1. Move and resize Settings, close it, and open it again; restart Quas and open it again.
-
-Expected: it opens where it was, as big as it was.
-
-## F52-5 Size and menu keys
-
-1. With Settings in front, press `⌥⌘=`, `⌥⌘-` and `⌥⌘0`.
-2. With Settings in front, press `⌘B` and `⇧⌘↵`.
-
-Expected: step 1 changes the UI's size in both windows. Step 2 changes nothing in the main window.
+Expected: its done notification stays unread while Settings is open and reads once Settings closes; the terminal has the keyboard again.
 
 ## Release build
 

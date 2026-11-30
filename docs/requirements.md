@@ -1831,17 +1831,17 @@ Per-model limits.
 
 ### Goal
 
-Some things cannot be set where they are used, first among them connecting Aide's sources ([ADR 0017](decisions/0017-slack-through-socket-mode.md)). Settings gives them one place, as a separate window as macOS apps have, so opening and closing it never closes or reopens anything else.
+Some things cannot be set where they are used, first among them connecting Aide's sources ([ADR 0017](decisions/0017-slack-through-socket-mode.md)). Settings gives them one place, over the whole window, so opening and closing it never closes or reopens anything else: closed, it lifts away and shows what was under it as it was.
 
 ### Acceptance criteria
 
 | ID | Criterion |
 |---|---|
-| F52-1 | The Quas menu has `Settings…` (`⌘,`), which opens the Settings window, or brings it to the front when it is open. It closes neither Aide nor a dialog in the main window, and `⌘W` or `esc` close only it. Until Settings has a first section it exists only in development builds ([ADR 0014](decisions/0014-development-only-features.md)); in a release `⌘,` does nothing. |
+| F52-1 | The Quas menu has `Settings…` (`⌘,`), which opens Settings over the whole window, sidebar included. Only `esc` and its `Close esc` button, at its top left, close it. While it is open, other keys and menu items do nothing, `⌘,` and `⌘W` among them, the View menu's UI size items aside (F32), and Aide and anything else under it stay as they are; a dialog's being open keeps it from opening. Until Settings has a first section it exists only in development builds ([ADR 0014](decisions/0014-development-only-features.md)); in a release `⌘,` does nothing. |
 | F52-2 | Settings holds only what cannot be set where it is used: sizes, splits and what is shown stay where they are and are remembered (F14-4, F32-3). |
-| F52-3 | The window's title is `Settings` and its first section is `Aide`, which says `Sources will show here.` until a source can be connected; toolbar tabs come once there are two sections. It opens where it was last, as big as it was. |
-| F52-4 | Closing Settings makes only its window go: the main window is as it was before Settings opened, and nothing else is reopened or closed. Closing the main window still quits Quas (F26), but closing Settings does not. |
-| F52-5 | Both windows use the same colors, and the UI's size (F32) applies to both; with Settings in front the View menu's UI size items still work, and its other items leave the main window alone. |
+| F52-3 | Its head is the workspace header's row with the sidebar hidden (F14-2): `Close esc`, then the title `Settings`, at the header's size and spacing. Under it, from the title's left edge and at most 640 pixels wide, the section `Aide` says `Sources that add to what Aide shows, besides agents' reports.` and, under a `Sources` label like Aide's section labels, `No sources to connect yet.` until a source can be connected; tabs come once there are two sections. |
+| F52-4 | Closing Settings only lifts it away: Aide or the workspace under it shows as before it opened, with its highlight, scroll and any comment being written, and the keyboard goes back to where it was. While it is open the tab under it is not looked at (F47-4). |
+| F52-5 | It uses the window's colors and follows the UI's size (F32). |
 | F52-6 | The sidebar's bottom shows `Settings ⌘,` as a tool button (F33-8), left-aligned on its own row above the usage rows (F51-3), its text level with the key bar's when they are not shown; it is not in the sidebar's keyboard focus (F39). Like the menu item, it shows only in development builds until Settings has a first section. |
 
 ### Out of scope

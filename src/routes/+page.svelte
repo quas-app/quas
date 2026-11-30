@@ -27,6 +27,7 @@
   import { renderMarkdown } from "$lib/markdown";
   import { tip } from "$lib/tooltip";
   import "$lib/theme.css";
+  import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
   import { dayLabel, feed, itemKey, readComments, rowTime, sections, SOURCES, withComment, type AgentItem, type FeedItem, type Row } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
@@ -193,7 +194,7 @@
   // The tab being looked at, the active one while the window has the focus,
   // reads its notifications; shown in the other group is not enough (F47-2, F47-4).
   $effect(() => {
-    if (!windowFocused || !currentTabs || aideShown) return;
+    if (!windowFocused || !currentTabs || aideShown || settingsShown) return;
     const tab = currentTabs.tabs.find((candidate) => candidate.id === currentTabs?.active);
     if (tab?.terminal) notices = markRead(notices, tab.terminal);
   });
@@ -369,6 +370,24 @@
   let aideShown = $state(false);
   /** Whether this build offers Settings yet (F52-1). */
   let settingsAvailable = $state(false);
+  /** Settings over the whole window (F52), Aide and all else left as they are under it. */
+  let settingsShown = $state(false);
+
+  /** Opens Settings (F52-1); open, it closes only by esc or its button. */
+  function openSettings() {
+    if (!settingsAvailable || dialog || settingsShown) return;
+    closeContextMenu();
+    tabMenu = null;
+    sidebarFocus = null;
+    settingsShown = true;
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Lifts Settings away; what was under it shows as it was (F52-4). */
+  function closeSettings() {
+    settingsShown = false;
+    focusActive();
+  }
   /** The item highlighted in the view, moved with ↑ ↓. */
   let aideFocus = $state(0);
   // The user's own comments on items, in Markdown, kept by item.
@@ -906,6 +925,9 @@
   /** Runs a View menu item (src-tauri/src/menu.rs), which owns the sidebar's, the groups' and the key bar's keys. */
   function onMenu(id: string) {
     if (dialog) return;
+    if (id === "settings") return openSettings();
+    // Over Settings only the UI's size changes; the rest is under it (F52-1).
+    if (settingsShown && !id.startsWith("ui-")) return;
     // Aide's view shows no tab to zoom, size or split, nor the sidebar.
     if (aideShown && (id === "zoom-tab" || /^(text|split|sidebar|toggle-sidebar)/.test(id))) return;
     closeContextMenu();
@@ -1538,8 +1560,8 @@
   // that had none.
   async function focusActive() {
     sidebarFocus = null;
-    // Aide's view has no terminal to take the focus.
-    if (aideShown) return;
+    // Aide's view has no terminal to take the focus, nor does Settings.
+    if (aideShown || settingsShown) return;
     await tick();
     const active = tabsByEntry[selected]?.active;
     // The rename input keeps the focus it took in the same update, and an
@@ -2161,6 +2183,14 @@
   function onKeydown(event: KeyboardEvent) {
     // A dialog and the rename input handle their own keys.
     if (dialog || renaming) return;
+    // Settings takes the keys while open: esc closes it, others do nothing (F52-1).
+    if (settingsShown) {
+      if (event.key === "Escape" && !event.isComposing) closeSettings();
+      // Its own fields still take what is typed in them.
+      else if (event.key !== "Tab" && !(event.target as Element | null)?.closest?.(".settings input, .settings textarea")) event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (isContextMenuKey(event)) {
       // The terminal never gets it (F40-1); with the new tab menu open it does nothing (F40-3).
       event.preventDefault();
@@ -2446,7 +2476,7 @@
       {#if error}<p class="error">{error}</p>{/if}
       <!-- The sidebar's foot: Settings (F52-6), then Claude's usage, as the agents last told it (F51-3). -->
       <div class="sidebar-foot">
-      {#if settingsAvailable}<button class="tool settings" tabindex="-1" onclick={() => invoke("settings_open").catch(() => {})}>Settings <kbd>⌘,</kbd></button>{/if}
+      {#if settingsAvailable}<button class="tool settings" tabindex="-1" onclick={openSettings}>Settings <kbd>⌘,</kbd></button>{/if}
       {#if claudeUsage && usageRows.length}
         <div class="usage" use:tip={usageTip(claudeUsage, now)}>
           {#each usageRows as row (row.label)}
@@ -2891,6 +2921,11 @@
     </div>
   {/if}
 </div>
+
+<!-- Settings over the whole window (F52). -->
+{#if settingsShown}
+  <Settings onClose={closeSettings} />
+{/if}
 
 {#if dialog?.kind === "new"}
   <NewWorkspace onCreate={create} onCancel={closeDialog} />

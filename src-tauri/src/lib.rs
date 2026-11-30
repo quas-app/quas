@@ -331,45 +331,6 @@ const QUIT_ANSWER_WAIT: Duration = Duration::from_secs(2);
 
 /// Asks the page whether to quit, as `quit-requested`. A question the page
 /// has not answered for a while means it cannot, and Quas quits.
-/// Opens the Settings window, or brings it to the front when it is open
-/// (F52-1). It opens at its own place, kept as the main window's is, and
-/// closes on its own, leaving the main window as it was (F52-4). Only in
-/// development builds until Settings has a first section (ADR 0014).
-fn open_settings(app: &AppHandle) {
-    if !cfg!(debug_assertions) {
-        return;
-    }
-    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-    let built = tauri::WebviewWindowBuilder::new(app, SETTINGS_WINDOW, tauri::WebviewUrl::App("settings".into()))
-        .title("Settings")
-        .inner_size(560.0, 420.0)
-        .min_inner_size(420.0, 240.0)
-        .build();
-    if let Ok(window) = built {
-        let _ = window.set_focus();
-    }
-}
-
-/// The Settings window's label.
-const SETTINGS_WINDOW: &str = "settings";
-
-/// Whether the Settings window has the keyboard, so menu keys meant for
-/// the main window leave it alone.
-fn settings_focused(app: &AppHandle) -> bool {
-    app.get_webview_window(SETTINGS_WINDOW).is_some_and(|window| window.is_focused().unwrap_or(false))
-}
-
-/// Opens Settings, as the sidebar's button asks (F52-6).
-#[tauri::command]
-fn settings_open(app: AppHandle) {
-    open_settings(&app);
-}
-
 /// Whether this build offers Settings yet (F52-1).
 #[tauri::command]
 fn settings_available() -> bool {
@@ -925,19 +886,10 @@ pub fn run() {
         .manage(aide::Aide::default())
         .manage(Browsing::default())
         .on_menu_event(|app, event| {
-            let id = event.id().0.as_str();
-            if id == menu::QUIT {
+            if event.id().0 == menu::QUIT {
                 request_quit(app);
-            } else if id == menu::SETTINGS {
-                open_settings(app);
-            } else if settings_focused(app) {
-                // With Settings in front only the UI's size, which both
-                // windows follow, reaches the main window (F52-5).
-                if id.starts_with("ui-") {
-                    let _ = app.emit_to("main", "menu", id);
-                }
             } else {
-                let _ = app.emit_to("main", "menu", id);
+                let _ = app.emit("menu", event.id().0.as_str());
             }
         })
         .on_window_event(|window, event| {
@@ -947,10 +899,8 @@ pub fn run() {
                 use tauri_plugin_window_state::AppHandleExt;
                 let _ = window.app_handle().save_window_state(WINDOW_STATE);
             }
-            // Closing the main window quits Quas, so it asks as Quit does;
-            // closing Settings closes only Settings (F52-4).
+            // Closing the window quits Quas, so it asks as Quit does.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == "main"
                 && !window.app_handle().state::<Quit>().confirmed.load(Ordering::SeqCst)
             {
                 api.prevent_close();
@@ -1007,7 +957,6 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            settings_open,
             settings_available,
             notice::notice_show,
             aide::history_keep,
