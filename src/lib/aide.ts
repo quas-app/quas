@@ -10,25 +10,9 @@ import type { Notice } from "$lib/notifications";
 /** An agent's report, from the notifications' history (F47). */
 export type AgentItem = Notice & { source: "agent" };
 
-/** What a Slack run found, as the app keeps it. */
+/** A Slack message, as the app keeps it. */
 export type SlackFound = { at: string; place: string; from: string; summary: string; why: string; link: string };
 export type SlackItem = Omit<SlackFound, "at"> & { source: "slack"; at: number };
-
-/** One Slack run, as the app keeps it. */
-export type Run = {
-  /** Unix seconds. */
-  at: number;
-  source: string;
-  found: number;
-  error: string | null;
-  duration_ms: number;
-  turns: number;
-  cost_usd: number;
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-};
 
 export type FeedItem = AgentItem | SlackItem;
 
@@ -71,27 +55,6 @@ export function withComment(comments: Record<string, string>, key: string, text:
 export function readComments(value: unknown): Record<string, string> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-}
-
-/** What the runs since `since` (Unix seconds) cost, in all. */
-export function usage(runs: Run[], since: number) {
-  const counted = runs.filter((run) => run.at >= since);
-  const sum = (pick: (run: Run) => number) => counted.reduce((total, run) => total + pick(run), 0);
-  return {
-    runs: counted.length,
-    failed: counted.filter((run) => run.error).length,
-    found: sum((run) => run.found),
-    costUsd: sum((run) => run.cost_usd),
-    inputTokens: sum((run) => run.input_tokens + run.cache_read_tokens + run.cache_write_tokens),
-    outputTokens: sum((run) => run.output_tokens),
-  };
-}
-
-/** A token count in short: 950, 12.3k, 1.2M. */
-export function tokens(count: number): string {
-  if (count < 1000) return String(count);
-  if (count < 1_000_000) return `${(count / 1000).toFixed(1)}k`;
-  return `${(count / 1_000_000).toFixed(1)}M`;
 }
 
 /** Where an item is in being dealt with (F50-10). */

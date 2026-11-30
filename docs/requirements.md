@@ -1286,7 +1286,7 @@ The keys shown on screen were written two ways: the sidebar and buttons put what
 | F33-5 | Hints, lines that list keys, are 11 pixels everywhere, dialogs' footers included. Buttons that show their key are 12 pixels, New workspace like the header's, and the keys in them 11. |
 | F33-6 | In hints, what a key does is dim (`--fg-dim`, `#7a7a7a` since the design review, near 4.5:1 on the window's ground, was `#6e6e6e`) and the key brighter (`--fg`, `#b4b4b4`), everywhere, so keys read as keys. Colors come from one palette of tokens on `:root`: grounds, lines, text from dimmest, accent and state colors. Buttons that show their key, the header's, New workspace and the new tab button, show it as bright as hints do, after their label in the button's own color; a dialog's colored primary button keeps its key in its own color. (Buttons showed their key in their own color until this.) |
 | F33-7 | `esc` is shown nowhere: closing a menu or dialog, cancelling, and leaving the sidebar's focus with it is what every Mac app does, so the hints and the Cancel button leave it out, and the close button's tooltip reads `Close`. A hint would show it only where `esc` were the one way to do something; none is. `esc` still does all it did. |
-| F33-8 | Buttons that show their key, the tool buttons, look one way wherever they are: the header's, New workspace and Aide's Gather now (F50) alike, 12 pixels and dim with the key brighter (F33-5, F33-6), no border, and on hover a step lighter than the ground they sit on, which in a popup is lighter than in the window. One that destroys, Remove workspace, is set apart from the tools before it by a thin line and turns red on hover. |
+| F33-8 | Buttons that show their key, the tool buttons, look one way wherever they are: the header's and New workspace alike, 12 pixels and dim with the key brighter (F33-5, F33-6), no border, and on hover a step lighter than the ground they sit on, which in a popup is lighter than in the window. One that destroys, Remove workspace, is set apart from the tools before it by a thin line and turns red on hover. |
 | F33-9 | Tooltips are Quas's own, drawn in its palette, not the system's: shown after the pointer rests half a second, below their element or above when there is no room, kept inside the window, scaled with the UI (F32), gone when the pointer leaves or presses or the page scrolls. |
 
 ### Verification
@@ -1761,7 +1761,7 @@ Showing a tab's screen without opening it, and following a session reported befo
 
 ### Goal
 
-Missing what needs the user, such as a pull request to merge before an agreed deploy, happens when what was said and where things stand live in different places. Aide gathers what may need the user from several sources into one place, as the first step toward keeping work context: agents' reports at once, and other sources read every so often by Claude Code without a terminal, starting with Slack. It is experimental, marked so, and keeps what each gathering cost, to weigh whether it is worth it.
+Missing what needs the user, such as a pull request to merge before an agreed deploy, happens when what was said and where things stand live in different places. Aide gathers what may need the user from several sources into one place, as the first step toward keeping work context: agents' reports at once, and other sources as they push what they have, starting with Slack ([ADR 0017](decisions/0017-slack-through-socket-mode.md)). It is experimental and marked so.
 
 ### Layout
 
@@ -1769,13 +1769,13 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 +---------------------------+---------------------------------------------+
 | Aide [Experimental] 2  ⌘/ |      (the workspace, dimmed behind)         |
 |---------------------------|  +---------------------------------------+  |
-| quas                  ⌘1  |  | Aide [Experimental]   Gathered 00:45 ·|  |
-| login                 ⌘2  |  |                 next 01:15  Gather now R|  |
+| quas                  ⌘1  |  | Aide [Experimental]                   |  |
+| login                 ⌘2  |  |                                       |  |
 |                           |  | Agent  quas · Claude Code      00:40  |  |
 |                           |  |        ✓ Tests pass.                  |  |
 |                           |  | Slack  #dev · Flora            00:12  |  |
 |                           |  |        Deploy moved to Monday — date  |  |
-|                           |  | Move ↑↓ Open ↵ Gather R  Today: 6 runs|  |
+|                           |  | Move ↑↓  Open ↵  Done E  Comment C    |  |
 |                           |  +---------------------------------------+  |
 +---------------------------+---------------------------------------------+
 ```
@@ -1784,24 +1784,24 @@ Missing what needs the user, such as a pull request to merge before an agreed de
 
 | ID | Criterion |
 |---|---|
-| F50-1 | The top of the sidebar shows `Aide` with an `Experimental` badge centered beside the title, how many items need the user (F50-10), a ring while it gathers, and `⌘/`. With the sidebar focused (F39), `↑` from the first workspace reaches it and `↵` opens it. |
+| F50-1 | The top of the sidebar shows `Aide` with an `Experimental` badge centered beside the title, how many items need the user (F50-10), and `⌘/`. With the sidebar focused (F39), `↑` from the first workspace reaches it and `↵` opens it. |
 | F50-2 | `⌘/`, or clicking it, opens Aide as a popup over the workspace, which is dimmed behind; `esc`, `⌘/` or a click outside closes it. While it is open, tab and workspace keys do nothing (F7, F45, F6), the tab behind is not looked at (F47-4), and `Tab` moves the focus nowhere. |
 | F50-3 | It lists what it gathered, newest first, one item each: its source (`Agent` or the source's name), where and from whom, its time, and what it says in one line; items counted so show their place in bold with a blue dot after their time. `↑` `↓`, `fn↑` `fn↓` a page at a time, and `Home` `End` move the highlight, and `⇧↑` `⇧↓` scroll the preview a few lines, `⇧fn↑` `⇧fn↓` a page, as in a terminal (F44), a click highlights an item, and `↵`, a double-click or the preview's Open opens it: an agent's tab (F47-5), or a message's link in the browser. Pointing only tints a row, so moving the pointer to the preview changes nothing. Beside the list, the highlighted item shows whole, as a notification's popup does (F47-12): an agent's text rendered as Markdown, or a message's summary, why it may need the user and its link. Only `http`, `https` and `mailto` links open. |
-| F50-4 | An agent's report that notifies (F47-1) becomes an item at once: Aide and the notifications (F47) share one history, so an item reads as its notification does, and what was removed from the sidebar or whose tab closed stays in it. The app keeps the latest 300 across restarts, besides any unread; older ones, and those of a removed workspace, go to `aide/history.jsonl` in its data folder rather than being dropped. The list loads older reports and Slack finds 50 at a time as it is scrolled, or its highlight moved, near its end, and says when there is no more. Reports Aide kept apart before join the history once, read. |
-| F50-5 | Slack is read by `claude -p` without a terminal, with read-only Slack tools only, for messages since the last run that may need the user: mentions, direct messages, replies in their threads, requests, commitments with a date, decisions that change their work. The first run reads the last two hours. It changes and sends nothing. |
-| F50-6 | Runs come ten minutes after one that found something, doubling after each run in a row that found nothing or failed, up to thirty minutes, counted from the runs kept, so restarting does not run early. `Gather now` (`R`) runs at once. A run longer than five minutes is stopped. The header shows when it last ran, why it failed if it did, and when it runs next. |
-| F50-7 | Each run keeps when it ran, how long it took, its turns, its input, output, cache read and cache write tokens, its cost as Claude Code reports it, how many items it found, and why it failed, in `aide/runs.jsonl` in the app's data folder; items go to `aide/items.jsonl`. The popup shows today's runs, failures, items found, tokens and cost at the end of its key bar, staying in place while the items scroll. |
-| F50-8 | The feature names no source: its buttons, keys and texts say gather, not Slack. Only an item's source label names where it came from. |
-| F50-9 | The user can comment on an item in Markdown: `C`, or Comment under the preview, opens a box under the item's text, `⌘↵` keeps what is written and `esc` lets it go, as does moving to another item or closing Aide. The comment shows under the item's text, rendered and set off as the user's own, the button reads Edit comment, and the list marks the item with `✎`. Clearing the text removes the comment. Comments are kept across restarts, by item. Opening the box scrolls the preview to its end. `C`, like `R` (F50-6), is read by its place on the keyboard, so it works in any input source, Korean included. |
+| F50-4 | An agent's report that notifies (F47-1) becomes an item at once: Aide and the notifications (F47) share one history, so an item reads as its notification does, and what was removed from the sidebar or whose tab closed stays in it. The app keeps the latest 300 across restarts, besides any unread; older ones, and those of a removed workspace, go to `aide/history.jsonl` in its data folder rather than being dropped. The list loads older reports and Slack messages 50 at a time as it is scrolled, or its highlight moved, near its end, and says when there is no more. Reports Aide kept apart before join the history once, read. |
+| F50-5 | Quas does not read Slack on a schedule: Slack messages are to come through Socket Mode ([ADR 0017](decisions/0017-slack-through-socket-mode.md)), and those kept before still show. (Until then `claude -p` read Slack with the user's claude.ai connector, through read-only tools, for messages since the last run.) |
+| F50-6 | Nothing gathers on a timer or on request: there is no `Gather now`, and the header shows only Aide's title. (Runs came every ten to thirty minutes, `Gather now` (`R`) ran one at once, and the header said when one last ran and runs next, until F50-5 changed.) |
+| F50-7 | Items are kept in `aide/items.jsonl` in the app's data folder. Runs and their cost are no longer kept, and the key bar no longer shows today's runs, tokens and cost; an `aide/runs.jsonl` left from before is neither written nor read. |
+| F50-8 | Aide's actions and keys name no source; only an item's source label says where it came from. |
+| F50-9 | The user can comment on an item in Markdown: `C`, or Comment under the preview, opens a box under the item's text, `⌘↵` keeps what is written and `esc` lets it go, as does moving to another item or closing Aide. The comment shows under the item's text, rendered and set off as the user's own, the button reads Edit comment, and the list marks the item with `✎`. Clearing the text removes the comment. Comments are kept across restarts, by item. Opening the box scrolls the preview to its end. `C`, like `E` and `U` (F50-10), is read by its place on the keyboard, so it works in any input source, Korean included. |
 | F50-10 | The list has three sections in this order. **Needs you**: agents needing input and messages not yet dealt with, waiting longest first, each with how long it has waited in amber and its summary over up to two lines; `Nothing waiting.` when empty. **To review**: done reports not yet looked at, one row a tab with its latest report and `+N` for the rest, latest tab first. **Earlier**: everything dealt with, newest first, under day headings (Today, Yesterday, a date), dim; only it grows as older history loads. An item is open, seen, or dealt with: an agent's report is dealt with when its agent works again, when it says done and its tab is looked at, when put away (F47-5), or with `E`; needing input it is seen once its tab is looked at. A message is seen once shown in the preview and dealt with only with `E`. `U` reopens. A row shows where it came from as one glyph (`✱` agent, `#` Slack), its place, its time (`12m`, `3h`, then `Nov 27 14:05`) and its summary; an open row's place is bold and bright, a seen one plain, a dealt-with one dim. `⌥↑` `⌥↓` jump between sections. A section's label, and each day's under Earlier, stays at the list's top while it scrolls, the next pushing it up, so the highlighted row's section always shows; `Home` scrolls to the very top. The preview's head says where, the source, the time and the state, and folds a tab's earlier done reports under its latest. |
 
 ### Out of scope
 
-Turning items into tasks with deadlines and keeping work context (see the [backlog](backlog.md)); sources other than agents and Slack; choosing the model or the interval in settings.
+Turning items into tasks with deadlines and keeping work context (see the [backlog](backlog.md)); sources other than agents and Slack; reading sources on a schedule or with a model.
 
 ### Verification
 
-`src/lib/aide.test.ts` checks the feed, kept reports and the cost summary, and `cargo test` reading a run's answer and cost, the back-off and the links opened. [tests/manual/f50-aide.md](../tests/manual/f50-aide.md) has the steps.
+`src/lib/aide.test.ts` checks the feed and kept reports, and `cargo test` paging through the kept history. [tests/manual/f50-aide.md](../tests/manual/f50-aide.md) has the steps.
 
 ## F51. Claude's usage
 

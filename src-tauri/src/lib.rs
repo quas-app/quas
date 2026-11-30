@@ -902,8 +902,6 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            // Aide reads Slack every ten minutes (experimental).
-            aide::start(app.handle());
             // Claude's usage limits, asked every few minutes (F51-5).
             usage::start(app.handle());
             // quasd for these workspaces, started when none runs (F43).
@@ -954,7 +952,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             notice::notice_show,
-            aide::aide_collect,
             aide::aide_read,
             aide::history_keep,
             aide::history_page,

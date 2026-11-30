@@ -27,7 +27,7 @@
   import { renderMarkdown } from "$lib/markdown";
   import { tip } from "$lib/tooltip";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, tokens, usage, withComment, type AgentItem, type FeedItem, type Row, type Run, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, withComment, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -367,10 +367,6 @@
   const AIDE_SEEN_KEY = "quas.aideSeen";
   let aideShown = $state(false);
   let slackFound = $state<SlackFound[]>([]);
-  let aideRuns = $state<Run[]>([]);
-  let aideCollecting = $state(false);
-  /** When the sources are gathered next, in Unix seconds. */
-  let aideNext = $state(0);
   /** The item highlighted in the view, moved with ↑ ↓. */
   let aideFocus = $state(0);
   // The user's own comments on items, in Markdown, kept by item.
@@ -529,9 +525,6 @@
   /** What the sidebar counts: what needs the user (F50-1). */
   const aideNew = $derived(aideSections.needsYou.length);
 
-  const lastRun = $derived(aideRuns.at(-1));
-  /** Today's runs, from local midnight. */
-  const aideUsage = $derived(usage(aideRuns, Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000)));
 
   function readAideSeen(): number {
     try {
@@ -542,13 +535,8 @@
   }
 
   async function readAide() {
-    const [found, runs, collecting, next] = await invoke<[SlackFound[], Run[], boolean, number]>("aide_read").catch(
-      () => [[], [], false, 0] as [SlackFound[], Run[], boolean, number],
-    );
+    const found = await invoke<SlackFound[]>("aide_read").catch(() => [] as SlackFound[]);
     slackFound = found;
-    aideRuns = runs;
-    aideCollecting = collecting;
-    aideNext = next;
   }
 
   /** Shows Aide in place of the workspace, or, shown, goes back to it. */
@@ -580,13 +568,6 @@
     } catch {
       // Only not remembered.
     }
-  }
-
-  /** Gathers from the sources now, as the user asked. */
-  function collectNow() {
-    if (aideCollecting) return;
-    aideCollecting = true;
-    invoke("aide_collect").catch(() => {});
   }
 
   /** How many items a page of the feed holds, as shown. */
@@ -641,7 +622,6 @@
     else if (event.key === "End") aideFocus = Math.max(last, 0);
     else if (event.key === "Enter" && focusedRow) openAideItem(focusedRow.item);
     // By the physical key, so they work in any input source, Korean included.
-    else if (event.code === "KeyR" && !event.shiftKey) collectNow();
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
     else if (event.code === "KeyE" && !event.shiftKey) resolveRow(true);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
@@ -2405,8 +2385,6 @@
       claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
     });
     readAide();
-    const stopAideCollecting = listen("aide-collecting", () => (aideCollecting = true));
-    const stopAideCollected = listen("aide-collected", () => readAide());
     const stopQuit = listen("quit-requested", () => onQuitRequested());
     const stopDrops = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "leave") outlineDropTarget(null);
@@ -2423,8 +2401,6 @@
       stopMenu.then((stop) => stop());
       stopNoticeClicks.then((stop) => stop());
       stopUsage.then((stop) => stop());
-      stopAideCollecting.then((stop) => stop());
-      stopAideCollected.then((stop) => stop());
       stopQuit.then((stop) => stop());
       stopDrops.then((stop) => stop());
       // The page goes, as when Svelte replaces it while Quas is developed:
@@ -2452,7 +2428,6 @@
       <div class="aide-entry">
         <button class:highlighted={sidebarFocus === AIDE_ROW} onclick={toggleAide}>
           <span class="name titled">Aide <span class="experimental">Experimental</span></span>
-          {#if aideCollecting}<span class="working" role="img" aria-label="Gathering"></span>{/if}
           {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
           <kbd>⌘/</kbd>
         </button>
@@ -2795,17 +2770,6 @@
     <div class="aide-popup" role="dialog" aria-label="Aide">
       <header class="aide-head">
         <div class="summary"><h1 class="titled">Aide <span class="experimental">Experimental</span></h1></div>
-        <p class="aide-counts">Needs you <b>{aideSections.needsYou.length}</b> · To review <b>{aideSections.toReview.length}</b></p>
-        <div class="aide-status">
-          {#if aideCollecting}
-            <span class="working" role="img" aria-label="Gathering"></span> Gathering…
-          {:else if lastRun}
-            Gathered {aideTime(lastRun.at * 1000)}{lastRun.error ? ` · failed: ${lastRun.error}` : ""}{aideNext
-              ? ` · next ${aideTime(aideNext * 1000)}`
-              : ""}
-          {/if}
-          <button class="tool" onclick={collectNow} disabled={aideCollecting}>Gather now <kbd>R</kbd></button>
-        </div>
       </header>
       <div class="aide-body">
       <section class="aide" aria-label="Aide" onscroll={nearEnd}>
@@ -2940,10 +2904,6 @@
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
-          <span class="hint">Gather <kbd>R</kbd></span>
-          <!-- Today's cost, secondary, at the key bar's end; it stays put while the items scroll. -->
-          <span class="aide-usage">Today: {aideUsage.runs} runs{aideUsage.failed ? ` (${aideUsage.failed} failed)` : ""} · {aideUsage.found} found ·
-            {tokens(aideUsage.inputTokens)} in / {tokens(aideUsage.outputTokens)} out tokens · ${aideUsage.costUsd.toFixed(2)}</span>
         </footer>
       {/if}
     </div>
@@ -4169,14 +4129,6 @@
   }
 
 
-  .aide-status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--fg-mid);
-  }
 
 
   /* The feed: one card a line or two, newest first. */
@@ -4254,10 +4206,6 @@
     margin-top: 0;
   }
 
-  .aide-usage {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-  }
 
 
 
@@ -4304,16 +4252,6 @@
     color: var(--fg-dim);
   }
 
-  .aide-counts {
-    margin: 0;
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
-
-  .aide-counts b {
-    color: var(--fg);
-    font-weight: 600;
-  }
 
   /* A row: where it came from as one glyph, its place, its time; under them
      its summary. State shows in weight and brightness, not color. */

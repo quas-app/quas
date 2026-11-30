@@ -1,10 +1,10 @@
 # Manual checks: F50 Aide (experimental)
 
-Steps to verify the acceptance criteria of [F50](../../docs/requirements.md#f50-aide-experimental). Slack runs cost tokens; each check below needs at most one.
+Steps to verify the acceptance criteria of [F50](../../docs/requirements.md#f50-aide-experimental).
 
 ## Setup
 
-Sign in to Claude Code with the claude.ai Slack connector. Have a workspace with a Claude Code tab.
+Have a workspace with a Claude Code tab.
 
 ## F50-1, F50-2 Opening and closing
 
@@ -21,14 +21,13 @@ Expected: `Aide` with `Experimental` centered beside it and `⌘/` at the right.
 
 Expected: the answer comes as an `Agent` item with `quas · Claude Code`, its time and first line, tinted until Aide is closed; the sidebar counts it meanwhile. `↵` closes Aide and shows the tab.
 
-## F50-5 to F50-7 Gathering
+## F50-5 to F50-7 No gathering
 
-1. Ask someone to mention you in Slack, or mention yourself, then open Aide and press `R`.
-2. Wait for the ring to stop, and press `↵` on the Slack item.
-3. Read `~/Library/Application Support/com.example.quas/aide/runs.jsonl`.
+1. Open Aide, press `R`, and leave Quas running for half an hour.
+2. Look at `~/Library/Application Support/com.example.quas/aide/`.
 
-Expected: while it runs the header reads `Gathering…` and the sidebar shows a ring. Then the mention is an item with its channel, author and a one-line summary; `↵` opens it in the browser. The header reads `Gathered <time> · next <time>`, ten minutes later, or twenty or thirty after runs that found nothing. The usage line counts the run, and the file has a line for it with its tokens and cost.
+Expected: the header shows only `Aide` and `Experimental`; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. Slack items kept before still show. No `claude -p` runs for Aide, and `runs.jsonl`, if there is one, does not change.
 
 ## F50-8 Naming
 
-Expected: the popup's button and keys read `Gather now` and `Gather`; only items show `Slack`.
+Expected: no button or key in the popup names a source; only items show `Slack`.
