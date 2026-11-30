@@ -1826,3 +1826,28 @@ Per-model limits.
 ### Verification
 
 `src/lib/usage.test.ts` checks reading and showing the limits, and `cargo test` the status line's settings and passing them on.
+
+## F52. Settings
+
+### Goal
+
+Some things cannot be set where they are used, first among them connecting Aide's sources ([ADR 0017](decisions/0017-slack-through-socket-mode.md)). Settings gives them one place, as a separate window as macOS apps have, so opening and closing it never closes or reopens anything else.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F52-1 | The Quas menu has `Settings…` (`⌘,`), which opens the Settings window, or brings it to the front when it is open. It closes neither Aide nor a dialog in the main window, and `⌘W` or `esc` close only it. Until Settings has a first section it exists only in development builds ([ADR 0014](decisions/0014-development-only-features.md)); in a release `⌘,` does nothing. |
+| F52-2 | Settings holds only what cannot be set where it is used: sizes, splits and what is shown stay where they are and are remembered (F14-4, F32-3). |
+| F52-3 | The window's title is `Settings` and its first section is `Aide`, which says `Sources will show here.` until a source can be connected; toolbar tabs come once there are two sections. It opens where it was last, as big as it was. |
+| F52-4 | Closing Settings makes only its window go: the main window is as it was before Settings opened, and nothing else is reopened or closed. Closing the main window still quits Quas (F26), but closing Settings does not. |
+| F52-5 | Both windows use the same colors, and the UI's size (F32) applies to both; with Settings in front the View menu's UI size items still work, and its other items leave the main window alone. |
+| F52-6 | The sidebar's bottom shows `Settings ⌘,` as a tool button (F33-8), left-aligned on its own row above the usage rows (F51-3), its text level with the key bar's when they are not shown; it is not in the sidebar's keyboard focus (F39). Like the menu item, it shows only in development builds until Settings has a first section. |
+
+### Out of scope
+
+Settings' sections themselves, which come with what they set, first the Slack source (ADR 0017).
+
+### Verification
+
+[tests/manual/f52-settings.md](../tests/manual/f52-settings.md) has the steps.

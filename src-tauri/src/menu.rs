@@ -11,33 +11,46 @@
 //! Choosing an item, or pressing its key, sends the item's id to the page as
 //! a `menu` event.
 //!
+//! Settings… (`⌘,`) opens the Settings window (F52), in development builds
+//! until Settings has a first section.
+//!
 //! Quit is Quas's own item rather than the predefined one, which ends the
 //! app at once: Quas asks first when programs run in its terminals (F26).
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
 /// Id of the Quit item, which the app handles itself.
 pub const QUIT: &str = "quit";
+/// Id of the Settings item, which opens the Settings window (F52-1).
+pub const SETTINGS: &str = "settings";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     without_dictation();
-    let app_menu = Submenu::with_items(
-        app,
-        "Quas",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, None, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::services(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, QUIT, "Quit Quas", true, Some("CmdOrCtrl+Q"))?,
-        ],
-    )?;
+    let about = PredefinedMenuItem::about(app, None, None)?;
+    // Settings is in development builds only until it has a first section
+    // (F52-1, ADR 0014).
+    let settings = cfg!(debug_assertions)
+        .then(|| Ok::<_, tauri::Error>((MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("Cmd+Comma"))?, PredefinedMenuItem::separator(app)?)))
+        .transpose()?;
+    let rest = [
+        PredefinedMenuItem::separator(app)?,
+        PredefinedMenuItem::services(app, None)?,
+        PredefinedMenuItem::separator(app)?,
+        PredefinedMenuItem::hide(app, None)?,
+        PredefinedMenuItem::hide_others(app, None)?,
+        PredefinedMenuItem::show_all(app, None)?,
+        PredefinedMenuItem::separator(app)?,
+    ];
+    let quit = MenuItem::with_id(app, QUIT, "Quit Quas", true, Some("CmdOrCtrl+Q"))?;
+    let mut items: Vec<&dyn IsMenuItem<R>> = vec![&about];
+    if let Some((settings, separator)) = &settings {
+        items.push(separator);
+        items.push(settings);
+    }
+    items.extend(rest.iter().map(|item| item as &dyn IsMenuItem<R>));
+    items.push(&quit);
+    let app_menu = Submenu::with_items(app, "Quas", true, &items)?;
     let edit = Submenu::with_items(
         app,
         "Edit",

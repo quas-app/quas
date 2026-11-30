@@ -26,6 +26,7 @@
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
   import { tip } from "$lib/tooltip";
+  import "$lib/theme.css";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
   import { dayLabel, feed, itemKey, readComments, rowTime, sections, SOURCES, withComment, type AgentItem, type FeedItem, type Row } from "$lib/aide";
   import { listen } from "@tauri-apps/api/event";
@@ -366,6 +367,8 @@
   // what each gathering cost.
   const AIDE_SEEN_KEY = "quas.aideSeen";
   let aideShown = $state(false);
+  /** Whether this build offers Settings yet (F52-1). */
+  let settingsAvailable = $state(false);
   /** The item highlighted in the view, moved with ↑ ↓. */
   let aideFocus = $state(0);
   // The user's own comments on items, in Markdown, kept by item.
@@ -2329,6 +2332,7 @@
       if (notice && entry) openNotice(entry, notice);
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
+    invoke<boolean>("settings_available").then((available) => (settingsAvailable = available)).catch(() => {});
     const stopUsage = listen<unknown>("claude-usage", ({ payload }) => {
       claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
     });
@@ -2440,7 +2444,9 @@
       {/if}
       <button class="tool new" onclick={openNewWorkspace}>New workspace <kbd>⌘N</kbd></button>
       {#if error}<p class="error">{error}</p>{/if}
-      <!-- Claude's usage, as the agents last told it (F51-3). -->
+      <!-- The sidebar's foot: Settings (F52-6), then Claude's usage, as the agents last told it (F51-3). -->
+      <div class="sidebar-foot">
+      {#if settingsAvailable}<button class="tool settings" tabindex="-1" onclick={() => invoke("settings_open").catch(() => {})}>Settings <kbd>⌘,</kbd></button>{/if}
       {#if claudeUsage && usageRows.length}
         <div class="usage" use:tip={usageTip(claudeUsage, now)}>
           {#each usageRows as row (row.label)}
@@ -2454,6 +2460,7 @@
           {/each}
         </div>
       {/if}
+      </div>
     </nav>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -2916,41 +2923,6 @@
 {/if}
 
 <style>
-  /* The palette (design review, 2026-11-29): grounds from darkest, lines,
-     text from dimmest, then the accent and state colors. A literal color left
-     below belongs to one thing only, such as an agent's orange. */
-  :global(:root) {
-    --bg-0: #111111;
-    --bg-1: #181818;
-    --bg-2: #202020;
-    --bg-3: #282828;
-    --line: #262626;
-    --line-strong: #3a3a3a;
-    --fg-dim: #7a7a7a;
-    --fg-mid: #9a9a9a;
-    --fg: #b4b4b4;
-    --fg-strong: #e6e6e6;
-    --accent: #3b82f6;
-    --accent-strong: #2563eb;
-    --accent-soft: #8ab4f8;
-    --accent-bg: #1b1f26;
-    --danger: #f08a80;
-    --danger-bg: #241818;
-    --amber: #f0b429;
-    --success: #3fb950;
-  }
-
-  :global(html),
-  :global(body) {
-    margin: 0;
-    height: 100%;
-    background: var(--bg-0);
-    color: var(--fg-strong);
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
-    font-size: 13px;
-    overflow: hidden;
-  }
-
   .app {
     position: fixed;
     inset: 0;
@@ -3579,15 +3551,31 @@
      a meter, its use and the time left; the bottom row's text level with the
      key bar's. No line of its own. */
   /* One grid for both rows, so meters, uses and times line up in columns. */
+  /* The sidebar's foot: Settings on its own row, then the usage rows; the
+     bottom row's text level with the key bar's, 9 pixels above the edge. */
+  .sidebar-foot {
+    display: flex;
+    flex-direction: column;
+    row-gap: 8px;
+    margin: auto -8px -14px;
+    padding: 6px 16px 9px;
+  }
+
+  /* Its text starts where the usage rows' does; only its hover reaches out. */
+  .tool.settings {
+    align-self: flex-start;
+    margin: -4px -8px;
+    /* As the key bar's line, so alone at the bottom it sits level with it. */
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
   .usage {
     display: grid;
     grid-template-columns: 16px minmax(24px, 1fr) auto auto;
     align-items: center;
     column-gap: 8px;
     row-gap: 4px;
-    margin: auto -8px -14px;
-    /* Its bottom row level with the key bar's text, 9 pixels above the edge. */
-    padding: 6px 16px 9px;
     font-size: 11px;
     line-height: 16px;
     font-variant-numeric: tabular-nums;
