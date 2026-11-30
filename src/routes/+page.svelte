@@ -595,6 +595,10 @@
   }
   /** What the sidebar counts: what needs the user (F50-1). */
   const aideNew = $derived(aideSections.needsYou.length);
+  /** Done work not looked at yet, a quieter mark beside the count (F50-1). */
+  const aideReview = $derived(aideSections.toReview.length);
+  /** Both marks in words, for pointing at them. */
+  const aideMarks = $derived([aideNew ? `${aideNew} need you` : "", aideReview ? `${aideReview} done to review` : ""].filter(Boolean).join(" · "));
 
 
   function readAideSeen(): number {
@@ -2526,7 +2530,13 @@
       <div class="aide-entry">
         <button class:highlighted={sidebarFocus === AIDE_ROW} onclick={toggleAide}>
           <span class="name titled">Aide <span class="experimental">Experimental</span></span>
-          {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
+          <!-- What needs the user, filled, then done work to review, outlined: one unit. -->
+          {#if aideNew || aideReview}
+            <span class="aide-marks" use:tip={aideMarks}>
+              {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
+              {#if aideReview}<span class="aide-review">✓{aideReview}</span>{/if}
+            </span>
+          {/if}
           <!-- A source that needs the user, not counted (F50-11). -->
           {#if slackTrouble?.kind === "user"}<span class="aide-alert" role="img" aria-label={slackTrouble.text} use:tip={slackTrouble.text}>!</span>{/if}
           <kbd>⌘/</kbd>
@@ -2655,7 +2665,16 @@
     {#if current}
       <header>
         {#if sidebarHidden}
-          <button class="tool show" onclick={toggleSidebar}>Show sidebar <kbd>⌘B</kbd></button>
+          <!-- With the sidebar hidden, its Aide marks come here (F14-2). -->
+          <button class="tool show" onclick={toggleSidebar} use:tip={aideMarks}>
+            Show sidebar <kbd>⌘B</kbd>
+            {#if aideNew || aideReview}
+              <span class="aide-marks">
+                {#if aideNew}<span class="aide-count">{aideNew}</span>{/if}
+                {#if aideReview}<span class="aide-review">✓{aideReview}</span>{/if}
+              </span>
+            {/if}
+          </button>
         {/if}
         <div class="summary">
           <h1>
@@ -4184,6 +4203,36 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+
+  /* Aide's marks as one unit: the blue count of what needs the user, then
+     the grey count of done work to review, which waits on no one. */
+  .aide-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .aide-review {
+    min-width: 16px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border-radius: 8px;
+    /* Grey, not blue: something to look at, not someone waiting; dark
+       enough to stay a pill on every ground it sits on, hover included. */
+    background: var(--line-strong);
+    color: var(--fg);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* After Show sidebar's key, 10 pixels on, centered on the button's line. */
+  .tool.show .aide-marks {
+    margin-left: 4px;
+    align-self: center;
   }
 
   .aide-count {
