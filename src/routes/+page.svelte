@@ -368,14 +368,13 @@
   // what each gathering cost.
   const AIDE_SEEN_KEY = "quas.aideSeen";
   let aideShown = $state(false);
-  /** Whether this build offers Settings yet (F52-1). */
-  let settingsAvailable = $state(false);
   /** Settings over the whole window (F52), Aide and all else left as they are under it. */
   let settingsShown = $state(false);
+  let settingsPanel = $state<Settings>();
 
   /** Opens Settings (F52-1); open, it closes only by esc or its button. */
   function openSettings() {
-    if (!settingsAvailable || dialog || settingsShown) return;
+    if (dialog || settingsShown) return;
     closeContextMenu();
     tabMenu = null;
     sidebarFocus = null;
@@ -2186,6 +2185,8 @@
     // Settings takes the keys while open: esc closes it, others do nothing (F52-1).
     if (settingsShown) {
       if (event.key === "Escape" && !event.isComposing) closeSettings();
+      // Its own keys: the manifest, api.slack.com, connecting, Tab between fields.
+      else if (settingsPanel?.onKey(event)) event.preventDefault();
       // Its own fields still take what is typed in them.
       else if (event.key !== "Tab" && !(event.target as Element | null)?.closest?.(".settings input, .settings textarea")) event.preventDefault();
       event.stopPropagation();
@@ -2362,7 +2363,6 @@
       if (notice && entry) openNotice(entry, notice);
     });
     const stopMenu = listen<string>("menu", ({ payload }) => onMenu(payload));
-    invoke<boolean>("settings_available").then((available) => (settingsAvailable = available)).catch(() => {});
     const stopUsage = listen<unknown>("claude-usage", ({ payload }) => {
       claudeUsage = readUsage(payload, Date.now()) ?? claudeUsage;
     });
@@ -2476,7 +2476,7 @@
       {#if error}<p class="error">{error}</p>{/if}
       <!-- The sidebar's foot: Settings (F52-6), then Claude's usage, as the agents last told it (F51-3). -->
       <div class="sidebar-foot">
-      {#if settingsAvailable}<button class="tool settings" tabindex="-1" onclick={openSettings}>Settings <kbd>⌘,</kbd></button>{/if}
+      <button class="tool settings" tabindex="-1" onclick={openSettings}>Settings <kbd>⌘,</kbd></button>
       {#if claudeUsage && usageRows.length}
         <div class="usage" use:tip={usageTip(claudeUsage, now)}>
           {#each usageRows as row (row.label)}
@@ -2924,7 +2924,7 @@
 
 <!-- Settings over the whole window (F52). -->
 {#if settingsShown}
-  <Settings onClose={closeSettings} />
+  <Settings bind:this={settingsPanel} onClose={closeSettings} />
 {/if}
 
 {#if dialog?.kind === "new"}

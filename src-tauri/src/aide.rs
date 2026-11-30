@@ -1,6 +1,7 @@
 //! Aide (experimental): what may need the user. Agents' reports reach the
 //! page at once through their hooks; this keeps the notifications that
-//! leave the page's own store, so Aide can show all of them.
+//! leave the page's own store, so Aide can show all of them, and the Slack
+//! messages the Slack source keeps (F50-11).
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -8,11 +9,32 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// The Slack messages kept, newest last (F50-11).
+const SLACK_FILE: &str = "slack.jsonl";
+/// Sent when a Slack message was kept, so the page can show it.
+const SLACK_EVENT: &str = "aide-slack";
 
 #[derive(Default)]
 pub struct Aide {
     file: Mutex<()>,
+}
+
+/// Aide's data folder, which the Slack source keeps its own files in too.
+pub(crate) fn data_dir(app: &AppHandle) -> Option<PathBuf> {
+    dir(app)
+}
+
+/// Keeps a Slack message and tells the page.
+pub(crate) fn keep_slack(app: &AppHandle, item: &crate::slack::Item) {
+    let Some(dir) = dir(app) else { return };
+    let aide = app.state::<Aide>();
+    {
+        let _guard = aide.file.lock().unwrap();
+        append_lines(&dir.join(SLACK_FILE), std::slice::from_ref(item));
+    }
+    let _ = app.emit(SLACK_EVENT, item);
 }
 
 fn dir(app: &AppHandle) -> Option<PathBuf> {

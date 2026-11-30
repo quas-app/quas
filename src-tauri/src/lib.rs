@@ -12,6 +12,7 @@ mod process;
 mod pty;
 mod quasd;
 mod refresh_rate;
+mod slack;
 mod usage;
 mod system_quit;
 mod zsh;
@@ -331,12 +332,6 @@ const QUIT_ANSWER_WAIT: Duration = Duration::from_secs(2);
 
 /// Asks the page whether to quit, as `quit-requested`. A question the page
 /// has not answered for a while means it cannot, and Quas quits.
-/// Whether this build offers Settings yet (F52-1).
-#[tauri::command]
-fn settings_available() -> bool {
-    cfg!(debug_assertions)
-}
-
 fn request_quit(app: &AppHandle) {
     let quit = app.state::<Quit>();
     let mut asked = quit.asked.lock().unwrap();
@@ -884,6 +879,7 @@ pub fn run() {
         .menu(menu::build)
         .manage(Quit::default())
         .manage(aide::Aide::default())
+        .manage(slack::Slack::default())
         .manage(Browsing::default())
         .on_menu_event(|app, event| {
             if event.id().0 == menu::QUIT {
@@ -910,6 +906,8 @@ pub fn run() {
         .setup(|app| {
             // Claude's usage limits, asked every few minutes (F51-5).
             usage::start(app.handle());
+            // Slack through Socket Mode, once connected (F50-11, ADR 0017).
+            slack::start(app.handle());
             // quasd for these workspaces, started when none runs (F43).
             let root = Workspaces::from_env().map(|workspaces| workspaces.root().to_path_buf()).unwrap_or_default();
             let hooks_app = app.handle().clone();
@@ -957,10 +955,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            settings_available,
             notice::notice_show,
             aide::history_keep,
             aide::history_page,
+            slack::slack_connect,
+            slack::slack_disconnect,
+            slack::slack_status,
             terminal_open,
             terminal_write,
             terminal_resize,
