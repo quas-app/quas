@@ -58,9 +58,12 @@ const AUDIT_EVERY: u64 = 24 * 60 * 60;
 /// search is Tier 2 (20 a minute), history and replies Tier 3 (50).
 const SEARCH_GAP: Duration = Duration::from_secs(3);
 const HISTORY_GAP: Duration = Duration::from_millis(1300);
-/// How long a thread the user posted in counts as theirs after their last
-/// post in it, so catching up asks for the replies of a bounded few.
+/// How long a thread the user posted in, or was mentioned in, counts as
+/// theirs after that, so catching up asks for the replies of a bounded few.
 const THREAD_DAYS: u64 = 30;
+/// Marks that the user's threads of the last `THREAD_DAYS` were looked up
+/// once, from before Quas read Slack.
+const THREADS_SEEDED_FILE: &str = "slack-threads-seeded";
 
 #[derive(Default)]
 pub struct Slack {
@@ -513,6 +516,11 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
                 set_status(app, true, None);
                 greeted = true;
                 marked = std::time::Instant::now();
+                // The threads the user was in before Quas read Slack, once.
+                if !dir.join(THREADS_SEEDED_FILE).exists() {
+                    let (token, me, dir) = (user_token.clone(), me.clone(), dir.clone());
+                    std::thread::spawn(move || seed_threads(&dir, &token, &me));
+                }
                 // From here the socket hears everything; what came since the
                 // cursor is caught up on, and the cursor waits for it. The
                 // first connection takes nothing from before it.
@@ -537,6 +545,7 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
                     remember_thread(&dir, &me, thread, now());
                 }
                 if let Some(reason) = reason {
+                    follow_if_mentioned(&dir, &me, event, reason);
                     keep(app, &api, &user_token, &mut names, event, reason);
                 }
             }
@@ -568,6 +577,49 @@ fn write_connected(dir: &Path, at: u64) {
 /// Slack was first connected.
 pub fn bounded(since: u64, connected: Option<u64>) -> u64 {
     connected.map_or(since, |connected| since.max(connected))
+}
+
+/// A thread the user is mentioned in is theirs to follow, as Slack has it:
+/// its later replies reach Aide as replies in their thread.
+fn follow_if_mentioned(dir: &Path, me: &Me, event: &Value, reason: &str) {
+    if reason != "Mentioned you" {
+        return;
+    }
+    let (Some(channel), Some(ts)) = (event["channel"].as_str(), event["ts"].as_str()) else { return };
+    let root = event["thread_ts"].as_str().unwrap_or(ts);
+    let at = ts.split('.').next().and_then(|seconds| seconds.parse().ok()).unwrap_or_else(now);
+    remember_thread(dir, me, format!("{channel}:{root}"), at);
+}
+
+/// Looks up once the threads the user posted in or was mentioned in over
+/// the last `THREAD_DAYS`, from before Quas read Slack, so replies in them
+/// count from the start. Marked done only when every search answered.
+fn seed_threads(dir: &Path, token: &str, me: &Me) {
+    let Ok(api) = Api::new() else { return };
+    let since = now().saturating_sub(THREAD_DAYS * 86_400);
+    let day = day_before(since);
+    for query in [format!("from:me after:{day}"), format!("<@{}> after:{day}", me.id)] {
+        for page in 1..=PAGE_LIMIT {
+            std::thread::sleep(SEARCH_GAP);
+            let page = page.to_string();
+            let params = [("query", query.as_str()), ("count", "100"), ("sort", "timestamp"), ("sort_dir", "desc"), ("page", page.as_str())];
+            let Ok(found) = api.call("search.messages", token, &params) else { return };
+            let matches = found["messages"]["matches"].as_array().cloned().unwrap_or_default();
+            for found in &matches {
+                let event = search_event(found);
+                let (Some(channel), Some(ts)) = (event["channel"].as_str(), event["ts"].as_str()) else { continue };
+                let root = event["thread_ts"].as_str().unwrap_or(ts);
+                let at = ts.split('.').next().and_then(|seconds| seconds.parse().ok()).unwrap_or(0);
+                if at >= since {
+                    remember_thread(dir, me, format!("{channel}:{root}"), at);
+                }
+            }
+            if matches.len() < 100 {
+                break;
+            }
+        }
+    }
+    let _ = std::fs::write(dir.join(THREADS_SEEDED_FILE), now().to_string());
 }
 
 /// Whether a failure may pass if tried again: the network, Slack's rate
@@ -692,10 +744,9 @@ fn history_event(message: &Value, channel: &str, kind: &str) -> Value {
 /// Catches up on what came since `since` (Unix seconds), so it keeps
 /// exactly what the socket would have, each once: the user's own posts
 /// mark their threads first; then direct and group messages to them,
-/// mentions of them and of each group they are in, found by Slack's search
-/// read to its end; `@here` and `@channel` in the channels they follow; and
-/// replies in their threads, from each channel's or thread's history since
-/// then. Everything found goes through the socket's rules. The answer is
+/// mentions of them and of each group they are in, and thread replies,
+/// found by Slack's search read to its end; and `@here` and `@channel` in
+/// the channels they follow, from each one's history since then. Everything found goes through the socket's rules. The answer is
 /// what it kept that was not kept before, by `channel:ts`; a failure that
 /// may pass if tried again stops it, so the gap stays open.
 fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Result<Vec<String>, String> {
@@ -712,6 +763,9 @@ fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Re
             let at = event["ts"].as_str().and_then(|ts| ts.split('.').next()?.parse().ok()).unwrap_or_else(now);
             remember_thread(dir, me, thread, at);
         }
+        if let Some(reason) = reason {
+            follow_if_mentioned(dir, me, event, reason);
+        }
         if let Some(reason) = reason
             && keep(app, &api, token, names, event, reason)
         {
@@ -719,7 +773,9 @@ fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Re
         }
     };
     // Searches, newest first, each read until it reaches `since`.
-    let mut queries = vec![format!("from:me after:{day}"), format!("to:me after:{day}"), format!("<@{}> after:{day}", me.id)];
+    // Thread replies come by one search too, `is:thread`, which the rules
+    // narrow to the user's threads, rather than asking each thread.
+    let mut queries = vec![format!("from:me after:{day}"), format!("to:me after:{day}"), format!("<@{}> after:{day}", me.id), format!("is:thread after:{day}")];
     queries.extend(me.groups.iter().map(|group| format!("<!subteam^{group}> after:{day}")));
     for query in &queries {
         'pages: for page in 1..=PAGE_LIMIT {
@@ -740,8 +796,8 @@ fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Re
             }
         }
     }
-    // Followed channels and the user's threads, from exactly `since`. A
-    // channel or thread gone is passed; a failure that may pass stops.
+    // Followed channels, from exactly `since`. A channel gone is passed; a
+    // failure that may pass stops.
     let oldest = since.to_string();
     let read = |method: &str, params: &[(&str, &str)]| -> Result<Option<Value>, String> {
         std::thread::sleep(HISTORY_GAP);
@@ -756,17 +812,6 @@ fn catch_up(app: &AppHandle, dir: &Path, token: &str, me: &Me, since: u64) -> Re
         let kind = names.kind(&api, token, channel);
         for message in history["messages"].as_array().into_iter().flatten() {
             consider(&history_event(message, channel, &kind), &mut names);
-        }
-    }
-    let threads: Vec<String> = me.threads.lock().unwrap().keys().cloned().collect();
-    for thread in threads {
-        let Some((channel, root)) = thread.split_once(':') else { continue };
-        let Some(replies) = read("conversations.replies", &[("channel", channel), ("ts", root), ("oldest", oldest.as_str()), ("limit", "200")])? else { continue };
-        let kind = names.kind(&api, token, channel);
-        for message in replies["messages"].as_array().into_iter().flatten() {
-            if newer(message["ts"].as_str().unwrap_or_default()) {
-                consider(&history_event(message, channel, &kind), &mut names);
-            }
         }
     }
     Ok(newly)
@@ -921,6 +966,20 @@ mod tests {
         assert!(transient("search.messages: http_503"));
         assert!(!transient("conversations.replies: thread_not_found"));
         assert!(!transient("auth.test: invalid_auth"));
+    }
+
+    #[test]
+    fn follows_the_thread_it_was_mentioned_in() {
+        let dir = std::env::temp_dir().join(format!("quas-follow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let me = me();
+        // Recent, as threads idle for THREAD_DAYS are dropped.
+        let (root, said, later) = (format!("{}.0", now() - 100), format!("{}.0", now() - 50), format!("{}.0", now()));
+        let mention = message(json!({ "channel": "C7", "ts": said, "thread_ts": root, "text": "<@UME> ok?" }));
+        follow_if_mentioned(&dir, &me, &mention, "Mentioned you");
+        let reply = message(json!({ "channel": "C7", "ts": later, "thread_ts": root, "text": "one more question" }));
+        assert_eq!(why(&reply, &me, &mut None), Some("Reply in your thread"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

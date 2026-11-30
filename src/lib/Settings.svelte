@@ -277,7 +277,7 @@
               <dl class="rules">
                 <dt>Direct message</dt><dd>Direct and group messages to you</dd>
                 <dt>Mentioned you</dt><dd>Messages that mention you or a group you're in</dd>
-                <dt>Reply in your thread</dt><dd>Replies in threads you posted in during the last 30 days</dd>
+                <dt>Reply in your thread</dt><dd>Replies in threads you posted in or were mentioned in during the last 30 days</dd>
               </dl>
               <p class="line">Never: your own messages, bots unless they mention you, edits.</p>
               <p class="line">Not shown: channel talk that doesn't mention you.</p>
