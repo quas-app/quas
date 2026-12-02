@@ -1853,3 +1853,28 @@ Settings' sections themselves, which come with what they set, first the Slack so
 ### Verification
 
 [tests/manual/f52-settings.md](../tests/manual/f52-settings.md) has the steps.
+
+## F53. Sending an item to an agent (experimental)
+
+### Goal
+
+Acting on what Aide shows meant leaving it for the tab, and a Slack message had no way to reach an agent at all. An item can now be sent, with what to do, straight into an agent tab's prompt, without leaving Aide; the agent's next report comes back to Aide as any other.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F53-1 | `A`, read by its place on the keyboard as `C` is (F50-9), or the preview's `Send to agent A`, opens a box under the item's text, `What should the agent do?`, focused. Its text is kept per item as a draft across moving to other items and closing Aide; `esc` closes the box and keeps it. The key bar lists `Send to agent A`. |
+| F53-2 | An agent's report goes to its own tab, named above the box (`Send to quas · Claude Code`). A Slack message goes to an agent tab chosen from a list above the box of the agent tabs kept, those of workspaces not opened since Quas started included, the one sent to last first, then those of the workspace shown before Aide opened, then the rest; `Tab` moves between the list and the box and `↑` `↓` pick in the list. Nothing is guessed from names. |
+| F53-3 | What is typed for an agent's report is the instruction alone. For a Slack message it is `A Slack message from <author> in #<channel>` (or `in a direct message`), its time, its text quoted line by line, `Link: <permalink>`, a blank line, and the instruction. Quas sends nothing to Slack. |
+| F53-4 | `⌘↵` sends: a tab whose workspace has not been opened since Quas started is opened behind Aide first, its agent running on in quasd (F43); the text is pasted into the target's prompt as ⌘V would and submitted with Return, the box closes and its draft goes. For a Slack message `⇧⌘↵` also marks it dealt with. It is not sent, saying why in amber under the box, while the agent is at work (`<tab> is at work. Send when it stops.`), while its tab was closed, or while the user has typed into that tab since its agent last stopped (`Something is typed in <tab>'s prompt; clear it there first.`), so nothing is added to what they started. Until the first send, the box says `Sending types it into the agent's prompt and submits it; stop it there with esc.` |
+| F53-5 | A sent item's preview says `Sent to <tab> · <time>`, the tab a link that goes to it, with `What was sent` folded under it, and its row shows `→`. An agent's report is then dealt with as F50-10 says once the agent works again. There is no undo. |
+| F53-6 | An item whose agent is asking for a permission is not sent: `Waiting on a permission prompt. Open the tab to answer.`, since keys typed into such a prompt choose an answer. |
+
+### Out of scope
+
+Sending when the agent stops, to a new tab or a new workspace, Slack threads as context, linking the agent's next report to the item, answering permission prompts from Aide, and sending several items at once.
+
+### Verification
+
+`src/lib/aide.test.ts` checks what is typed for each kind of item. [tests/manual/f53-send-to-agent.md](../tests/manual/f53-send-to-agent.md) has the steps.

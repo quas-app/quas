@@ -164,3 +164,19 @@ export function dayLabel(at: number, now: number): string {
   if (day(at) === day(now - 24 * 60 * 60 * 1000)) return "Yesterday";
   return new Date(at).toLocaleDateString([], { month: "short", day: "numeric" });
 }
+
+/**
+ * What is typed into an agent's prompt for an item (F53-3): for a Slack
+ * message, where it came from, its text quoted and its link, then the
+ * instruction; for an agent's own report, the instruction alone, as the
+ * agent has the conversation.
+ */
+export function agentPrompt(item: FeedItem, instruction: string): string {
+  const said = instruction.trim();
+  if (item.source !== "slack") return said;
+  const when = new Date(item.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  const where = item.place ? `in #${item.place}` : "in a direct message";
+  const quoted = item.text.split("\n").map((line) => `> ${line}`).join("\n");
+  const link = item.link ? `\nLink: ${item.link}` : "";
+  return `A Slack message from ${item.from} ${where}, ${when}:\n${quoted}${link}\n\n${said}`;
+}

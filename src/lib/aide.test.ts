@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, slackWhere, SOURCES, withComment, type SlackFound } from "$lib/aide";
+import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, type SlackFound } from "$lib/aide";
 import type { Notice } from "$lib/notifications";
 
 const notice = (at: number): Notice => ({ workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done", at, read: true });
@@ -110,5 +110,21 @@ describe("Slack messages (F50-11)", () => {
     expect(slackWhere(message("1"))).toBe("dev · Flora");
     expect(slackWhere(message("1", { place: "", kind: "im" }))).toBe("Flora");
     expect(SOURCES.slack).toEqual({ glyph: "#", name: "Slack" });
+  });
+});
+
+describe("what an item sends to an agent (F53-3)", () => {
+  it("sends an agent's report the instruction alone", () => {
+    const [item] = feed([notice(1)]);
+    expect(agentPrompt(item, "  Run the tests again  ")).toBe("Run the tests again");
+  });
+
+  it("gives a Slack message's place, author, quoted text and link before the instruction", () => {
+    const [item] = feed([], [
+      { at: Date.parse("2026-11-30T14:05:00"), channel: "C1", ts: "1", place: "dev", kind: "channel", from: "Flora", text: "Deploy Monday?\nPR is ready", why: "Mentioned you", link: "https://x/p1" },
+    ]);
+    const sent = agentPrompt(item, "Check the PR");
+    expect(sent).toMatch(/^A Slack message from Flora in #dev, /);
+    expect(sent).toContain("> Deploy Monday?\n> PR is ready\nLink: https://x/p1\n\nCheck the PR");
   });
 });

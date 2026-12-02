@@ -29,7 +29,7 @@
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
   import { SLACK_APP_LIST_URL } from "$lib/slack";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
@@ -434,6 +434,173 @@
     });
   }
 
+  // Sending an item to an agent (F53): a box under the preview, a target
+  // agent tab, drafts kept by item, and what was sent, kept by item.
+  /** An agent tab to send to; `id` is -1 while its workspace has not been opened since Quas started. */
+  type Target = { key: string; id: number; label: string; entry: string };
+  let sending = $state<{ key: string; text: string; target: number; onList: boolean } | null>(null);
+  let sendInput = $state<HTMLTextAreaElement | null>(null);
+  let sendError = $state("");
+  const SEND_DRAFTS_KEY = "quas.aideSendDrafts";
+  const SENT_KEY = "quas.aideSent";
+  const LAST_TARGET_KEY = "quas.aideLastTarget";
+  const SENT_ONCE_KEY = "quas.aideSentOnce";
+  let sendDrafts = $state<Record<string, string>>(readJson(SEND_DRAFTS_KEY));
+  let aideSent = $state<Record<string, { label: string; key: string; at: number; text: string }>>(readJson(SENT_KEY));
+  let sentOnce = $state(Boolean(readJson(SENT_ONCE_KEY).done));
+  // Tabs the user typed into since their agent last stopped: nothing is
+  // added after what they started writing (F53-4).
+  const typedSinceIdle = new Set<string>();
+  // Each agent tab's last hook event, to tell a permission prompt (F53-6).
+  const lastAgentEvent = new Map<string, { event: string; detail: string }>();
+
+  function readJson(key: string): Record<string, any> {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) ?? "{}");
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function keepJson(key: string, value: unknown) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Only not kept.
+    }
+  }
+
+  /** The agent tabs open now, as targets: the one sent to last, the workspace's before Aide opened, then the rest. */
+  function agentTargets(): Target[] {
+    const all: Target[] = [];
+    for (const entry of entries) {
+      const state = tabsByEntry[entry.key];
+      if (state) {
+        for (const tab of state.tabs) {
+          if (!tab.agent || !tab.terminal || !panes.get(tab.id)) continue;
+          all.push({ key: tab.terminal, id: tab.id, label: `${entry.name} · ${tabLabel(tab)}`, entry: entry.key });
+        }
+        continue;
+      }
+      // Not opened since Quas started: its agents run on, and open when sent to.
+      for (const tab of readKept(entry)?.tabs ?? []) {
+        const key = tab.terminal ?? tab.session;
+        if (tab.agent && key) all.push({ key, id: -1, label: `${entry.name} · ${tab.name}`, entry: entry.key });
+      }
+    }
+    const last = readJson(LAST_TARGET_KEY).key;
+    const rank = (target: (typeof all)[number]) => (target.key === last ? 0 : target.entry === selected ? 1 : 2);
+    return all.sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** The target an item goes to: its own agent's tab, or one chosen for a message. */
+  function targetsFor(item: FeedItem): Target[] {
+    if (item.source === "agent") return agentTargets().filter((target) => target.key === item.terminal);
+    return agentTargets();
+  }
+
+  /** Why an item cannot go to `target` now, in a line, or null (F53-4, F53-6). */
+  function sendBlock(target: Target | undefined, item: FeedItem | undefined): string | null {
+    if (!target) return item?.source === "agent" ? "Its tab was closed." : "No agent tab is open.";
+    if (workingAgents.has(target.key)) return `${target.label} is at work. Send when it stops.`;
+    const last = lastAgentEvent.get(target.key);
+    if (last && (last.event === "PermissionRequest" || (last.event === "Notification" && /permission/i.test(last.detail)))) {
+      return "Waiting on a permission prompt. Open the tab to answer.";
+    }
+    if (typedSinceIdle.has(target.key)) return `Something is typed in ${target.label}'s prompt; clear it there first.`;
+    return null;
+  }
+
+  // The chosen target stays in view in its list as it changes.
+  $effect(() => {
+    if (sending === null) return;
+    void sending.target;
+    tick().then(() => document.querySelector(".aide-targets .chosen")?.scrollIntoView({ block: "nearest" }));
+  });
+
+  /** Opens the box to send the highlighted item to an agent, its draft kept. */
+  function startSend() {
+    const item = focusedRow?.item;
+    if (!item) return;
+    endComment(false);
+    const key = itemKey(item);
+    sendError = "";
+    // The first target that can take it now, else the first.
+    const ready = targetsFor(item).findIndex((target) => sendBlock(target, item) === null);
+    sending = { key, text: sendDrafts[key] ?? "", target: Math.max(ready, 0), onList: false };
+    tick().then(() => {
+      sendInput?.focus({ preventScroll: true });
+      const preview = document.querySelector(".aide-preview");
+      preview?.scrollTo({ top: preview.scrollHeight });
+    });
+  }
+
+  /** Closes the box, its text kept as the item's draft. */
+  function endSend() {
+    if (sending) {
+      sendDrafts = sending.text.trim() ? { ...sendDrafts, [sending.key]: sending.text } : Object.fromEntries(Object.entries(sendDrafts).filter(([key]) => key !== sending!.key));
+      keepJson(SEND_DRAFTS_KEY, sendDrafts);
+    }
+    sending = null;
+    sendError = "";
+  }
+
+  /** The tab of `target` with its terminal attached, opening its workspace's tabs behind Aide first if they are not yet. */
+  async function attachedTab(target: Target): Promise<number | null> {
+    const entry = entries.find((candidate) => candidate.key === target.entry);
+    if (!entry) return null;
+    if (!tabsByEntry[entry.key]) {
+      const kept = readKept(entry);
+      if (!kept) return null;
+      await agentsLoaded;
+      if (!tabsByEntry[entry.key]) await restoreTabs(entry, kept);
+    }
+    const id = tabsByEntry[entry.key]?.tabs.find((tab) => tab.terminal === target.key)?.id;
+    if (id === undefined) return null;
+    // Its program attaches to the terminal once it reports its id.
+    for (let waited = 0; waited < 5000 && panes.get(id)?.shell === undefined; waited += 100) await new Promise((done) => setTimeout(done, 100));
+    return panes.get(id)?.shell === undefined ? null : id;
+  }
+
+  /** Types the item and the instruction into the target agent's prompt and submits it (F53-4). */
+  async function send(markDone: boolean) {
+    const row = focusedRow;
+    if (!sending || !row || itemKey(row.item) !== sending.key) return;
+    if (!sending.text.trim()) return void (sendError = "Write what the agent should do.");
+    const target = targetsFor(row.item)[sending.target];
+    const blocked = sendBlock(target, row.item);
+    if (blocked || !target) return void (sendError = blocked ?? "");
+    const id = await attachedTab(target);
+    const handle = id === null ? undefined : panes.get(id)?.handle;
+    if (!handle || !sending) return void (sendError = "Its tab could not be opened.");
+    const text = agentPrompt(row.item, sending.text);
+    handle.paste(text);
+    // Return once the paste has landed, so it submits the whole of it.
+    setTimeout(() => handle.write("\r"), 80);
+    typedSinceIdle.delete(target.key);
+    aideSent = { ...aideSent, [sending.key]: { label: target.label, key: target.key, at: Date.now(), text } };
+    keepJson(SENT_KEY, aideSent);
+    keepJson(LAST_TARGET_KEY, { key: target.key });
+    sentOnce = true;
+    keepJson(SENT_ONCE_KEY, { done: true });
+    sendDrafts = Object.fromEntries(Object.entries(sendDrafts).filter(([key]) => key !== sending!.key));
+    keepJson(SEND_DRAFTS_KEY, sendDrafts);
+    sending = null;
+    sendError = "";
+    if (markDone) resolveRow(true);
+  }
+
+  /** Goes to the tab an item was sent to. */
+  async function goToSent(key: string) {
+    const found = tabByKey(key);
+    if (!found) return;
+    leaveAide();
+    if (found.entry.key !== selected) await select(found.entry);
+    const tab = tabsByEntry[found.entry.key]?.tabs.find((candidate) => candidate.terminal === key);
+    if (tab) activateTab(tab.id);
+  }
+
   /** Keeps the comment written, or with `save` false lets it go. */
   function endComment(save: boolean) {
     if (commenting && save) aideComments = withComment(aideComments, commenting.key, commenting.text);
@@ -658,6 +825,30 @@
   /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ a page, ↵ opens, R gathers now, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
     // Writing a comment: ⌘↵ keeps it, esc lets it go, other keys type.
+    // Writing what to send: ⌘↵ sends, ⇧⌘↵ sends and marks it done, Tab
+    // moves between the targets and the box, ↑↓ pick a target, esc closes.
+    if (sending && (event.target === sendInput || (event.target as Element | null)?.closest?.(".aide-send"))) {
+      if (event.isComposing) return false;
+      const item = focusedRow?.item;
+      const count = item ? targetsFor(item).length : 0;
+      if (event.key === "Enter" && event.metaKey) send(event.shiftKey);
+      else if (event.key === "Escape") {
+        endSend();
+        (document.activeElement as HTMLElement | null)?.blur();
+      } else if (event.key === "Tab" && item?.source === "slack") {
+        sending.onList = !sending.onList;
+        if (!sending.onList) sendInput?.focus();
+        else (document.activeElement as HTMLElement | null)?.blur(), document.querySelector<HTMLElement>(".aide-send")?.focus();
+      } else if (event.key === "Tab") {
+        // The box is the only stop.
+      } else if (sending.onList && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        sending.target = Math.min(Math.max(sending.target + (event.key === "ArrowDown" ? 1 : -1), 0), Math.max(count - 1, 0));
+        sendError = "";
+      } else return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     if (commenting && event.target === commentInput) {
       if (event.isComposing) return false;
       if (event.key === "Enter" && event.metaKey) endComment(true);
@@ -709,6 +900,7 @@
     else if (event.key === "Enter" && focusedRow) openAideItem(focusedRow.item);
     // By the physical key, so they work in any input source, Korean included.
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
+    else if (event.code === "KeyA" && !event.shiftKey) startSend();
     else if (event.code === "KeyE" && !event.shiftKey) resolveRow(true);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
     else if (event.key === "Escape") toggleAide();
@@ -1763,6 +1955,10 @@
         onCommandEnd: () => {
           if (inSelected(id)) refreshGit();
         },
+        onInput: () => {
+          const key = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id)?.terminal;
+          if (key) typedSinceIdle.add(key);
+        },
       },
     );
     panes.set(id, { element, handle, entry: entry.key });
@@ -2466,6 +2662,9 @@
       // Quitting asks while an agent is in the middle of a turn (F26-1).
       if (payload.status === "working") workingAgents.add(payload.key);
       else workingAgents.delete(payload.key);
+      lastAgentEvent.set(payload.key, { event: payload.event ?? "", detail: payload.detail ?? "" });
+      // Stopped or started afresh, its prompt is empty again (F53-4).
+      if (["Stop", "StopFailure", "SessionStart", "UserPromptSubmit"].includes(payload.event ?? "")) typedSinceIdle.delete(payload.key);
       onAgentActivity(payload.key, payload.event ?? "", payload.detail, payload.text);
       const id = payload.terminal === null ? undefined : shells.get(payload.terminal);
       if (id === undefined) return;
@@ -2934,6 +3133,7 @@
                 {#if row.older.length}<span class="aide-more">+{row.older.length}</span>{/if}
               </span>
               <span class="aide-time">
+                {#if aideSent[row.key]}<span class="aide-commented" aria-label="Sent to an agent">→</span>{/if}
                 {#if aideComments[row.key]}<span class="aide-commented" aria-label="Commented">✎</span>{/if}
                 {#if section === "needs"}<span class="aide-waited">waiting {rowTime(item.at, now)}</span>{:else}{rowTime(item.at, now)}{/if}
               </span>
@@ -3018,6 +3218,51 @@
             <!-- What the message says, as written. -->
             <div class="notice-popup-text aide-slack-text">{item.text}</div>
           {/if}
+          <!-- What was sent to an agent, and the box to send it (F53). -->
+          {#if aideSent[itemKey(item)]}
+            {@const sent = aideSent[itemKey(item)]}
+            <p class="aide-sent">
+              Sent to <button class="link-button" onclick={() => goToSent(sent.key)}>{sent.label}</button> · {aideTime(sent.at)}
+            </p>
+            <details class="aide-sent-text"><summary>What was sent</summary><pre>{sent.text}</pre></details>
+          {/if}
+          {#if sending?.key === itemKey(item)}
+            {@const targets = targetsFor(item)}
+            {@const target = targets[sending.target]}
+            {@const blocked = sendBlock(target, item)}
+            <div class="aide-send" tabindex="-1">
+              {#if item.source === "slack"}
+                <p class="aide-send-label">Send to</p>
+                <ul class="aide-targets" class:focused={sending.onList}>
+                  {#each targets as each, index (each.key)}
+                    {@const busy = sendBlock(each, item) !== null}
+                    <li>
+                      <button class:chosen={index === sending.target} class:busy tabindex="-1" onclick={() => sending && ((sending.target = index), (sendError = ""))}
+                        >{each.label}{#if workingAgents.has(each.key)}<span class="aide-target-state"> · at work</span>{:else if busy}<span class="aide-target-state"> · busy</span>{/if}</button
+                      >
+                    </li>
+                  {:else}
+                    <li class="aide-send-none">No agent tab is open.</li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="aide-send-label">Send to {target?.label ?? "its agent"}</p>
+              {/if}
+              <textarea
+                class="aide-comment-input"
+                rows="3"
+                placeholder="What should the agent do?"
+                bind:value={sending.text}
+                bind:this={sendInput}
+                oninput={() => (sendError = "")}
+              ></textarea>
+              {#if sendError || blocked}<p class="aide-send-error">{sendError || blocked}</p>{/if}
+              {#if !sentOnce}<p class="aide-comment-keys">Sending types it into the agent's prompt and submits it; stop it there with esc.</p>{/if}
+              <p class="aide-comment-keys">
+                Send <kbd>⌘↵</kbd>{#if item.source === "slack"}&ensp;·&ensp;Send and mark done <kbd>⇧⌘↵</kbd>&ensp;·&ensp;Target <kbd>Tab</kbd> <kbd>↑↓</kbd>{/if}&ensp;·&ensp;Close <kbd>esc</kbd>
+              </p>
+            </div>
+          {/if}
           <!-- The user's own comment, in Markdown. -->
           {#if commenting?.key === itemKey(item)}
             <textarea
@@ -3032,7 +3277,10 @@
             {#if aideComments[itemKey(item)]}
               <div class="aide-comment notice-popup-text">{@html renderMarkdown(aideComments[itemKey(item)])}</div>
             {/if}
-            <button class="tool aide-comment-button" onclick={startComment}>{aideComments[itemKey(item)] ? "Edit comment" : "Comment"} <kbd>C</kbd></button>
+            <span class="aide-item-actions">
+              <button class="tool aide-comment-button" onclick={startComment}>{aideComments[itemKey(item)] ? "Edit comment" : "Comment"} <kbd>C</kbd></button>
+              {#if sending?.key !== itemKey(item)}<button class="tool aide-comment-button" onclick={startSend}>Send to agent <kbd>A</kbd></button>{/if}
+            </span>
           {/if}
         </aside>
       {/if}
@@ -3044,6 +3292,7 @@
           <span class="hint">Open <kbd>↵</kbd></span>
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
+          <span class="hint">Send to agent <kbd>A</kbd></span>
           <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
           <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
           {#if slackInvite}<span class="aide-invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></span>{/if}
@@ -4358,6 +4607,101 @@
     border-left: 2px solid var(--accent);
     border-radius: 0 6px 6px 0;
     background: var(--accent-bg);
+  }
+
+  /* Sending an item to an agent (F53): where it goes, the box, why not. */
+  .aide-send {
+    outline: none;
+  }
+
+  .aide-send-label {
+    margin: 12px 0 4px;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  .aide-targets {
+    list-style: none;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  .aide-targets.focused {
+    border-color: var(--accent);
+  }
+
+  .aide-targets button {
+    width: 100%;
+    padding: 3px 8px;
+    font-size: 12px;
+    color: var(--fg);
+  }
+
+  .aide-targets button.chosen {
+    background: var(--accent-bg);
+    color: var(--fg-strong);
+  }
+
+  /* A tab that cannot take it now, as at work: dim, with why. */
+  .aide-targets button.busy {
+    color: var(--fg-dim);
+  }
+
+  .aide-target-state {
+    color: var(--fg-dim);
+  }
+
+  .aide-send-none {
+    padding: 3px 8px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+
+  .aide-send-error {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--amber);
+  }
+
+  .aide-sent {
+    margin: 12px 0 0;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  .aide-sent-text {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+
+  .aide-sent-text pre {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+    font: 12px Menlo, monospace;
+    color: var(--fg-mid);
+  }
+
+  .link-button {
+    display: inline;
+    width: auto;
+    padding: 0;
+    color: var(--accent-soft);
+    font-size: 12px;
+  }
+
+  .link-button:hover {
+    background: none;
+    text-decoration: underline;
+  }
+
+  .aide-item-actions {
+    display: flex;
+    gap: 4px;
   }
 
   .aide-comment-input {

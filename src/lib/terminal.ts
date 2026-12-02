@@ -84,6 +84,8 @@ export type TerminalHandle = {
   selectAll(): void;
   /** Pastes `text` as ⌘V does, bracketed when the program asks for it. */
   paste(text: string): void;
+  /** Sends `data` to the program as typed keys, such as `\r` for Return. */
+  write(data: string): void;
   /** Sets the font size in points and fits the terminal to it (F31). */
   setFontSize(size: number): void;
   /** Ends the shell and removes the terminal. */
@@ -105,6 +107,8 @@ export type TerminalEvents = {
   onOutput?: () => void;
   /** A command ended and the shell is back at its prompt, as Quas's zsh integration reports (F38-2). */
   onCommandEnd?: () => void;
+  /** The user typed or pasted into the terminal: keys, not mouse or focus reports. */
+  onInput?: () => void;
 };
 
 /** What a terminal tab showed before a restart, and was running (F23, F24). */
@@ -358,6 +362,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     const way = wheelWay(data);
     if (way !== 0) wheel = { way, at: performance.now() };
     if (id !== null) invoke("terminal_write", { id, data });
+    // Mouse reports and focus in or out are not the user's typing.
+    if (way === 0 && !/^\x1b\[(<|M|I$|O$)/.test(data)) events.onInput?.();
   });
 
   // The program learns every size at once, so it redraws along with a
@@ -416,6 +422,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     selection: () => term.getSelection(),
     selectAll: () => term.selectAll(),
     paste: (text) => term.paste(text),
+    write: (data) => {
+      if (id !== null) invoke("terminal_write", { id, data });
+    },
     setFontSize: (size) => {
       term.options.fontSize = size;
       // The area keeps its size, so no resize is observed; fit by hand.
