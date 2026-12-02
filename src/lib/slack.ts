@@ -6,6 +6,8 @@
 
 /** Where a Slack app is created from a manifest. */
 export const SLACK_APPS_URL = "https://api.slack.com/apps?new_app=1";
+/** The user's Slack apps, where an app's events are turned back on. */
+export const SLACK_APP_LIST_URL = "https://api.slack.com/apps";
 
 /** The user scopes the app asks for: all read, none write (ADR 0017). */
 export const SLACK_USER_SCOPES = [

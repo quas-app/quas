@@ -30,6 +30,7 @@
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
   import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
+  import { SLACK_APP_LIST_URL } from "$lib/slack";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
   import AddRepositories from "$lib/AddRepositories.svelte";
@@ -479,13 +480,17 @@
   });
 
   // Slack's connection (F50-11), for trouble lines; healthy, it shows nothing.
-  type SlackStatus = { configured: boolean; connected: boolean; reason: string | null; error: string | null; class: string | null; since: number | null };
+  type SlackStatus = { configured: boolean; connected: boolean; reason: string | null; error: string | null; class: string | null; since: number | null; events_off: boolean };
   let slackStatus = $state<SlackStatus | null>(null);
   /** A self-mending loss shows after a minute; one of unknown cause is treated as needing the user after ten. */
   const SLACK_GRACE_MS = 60_000;
   const SLACK_ESCALATE_MS = 10 * 60_000;
-  const slackTrouble = $derived.by((): { kind: "healing" | "user"; text: string; title: string } | null => {
+  const slackTrouble = $derived.by((): { kind: "healing" | "user"; text: string; title: string; inSlack?: boolean } | null => {
     const state = slackStatus;
+    // Connected, but Slack has turned the app's events off: fixed in Slack.
+    if (state?.configured && state.connected && state.events_off) {
+      return { kind: "user", text: "Slack stopped: events off", title: "Turn on Enable Events under your app's Event Subscriptions. Until then, messages come a few minutes late.", inSlack: true };
+    }
     if (!state?.configured || state.connected || !state.error) return null;
     const down = state.since ? now - state.since * 1000 : 0;
     const needsUser = state.class === "user" || (state.class === "other" && down >= SLACK_ESCALATE_MS);
@@ -498,6 +503,9 @@
   // Slack can show there too; one who used the old Claude reading is told
   // it has stopped (F50-12).
   const SETTINGS_SEEN_KEY = "quas.settingsSeen";
+  function openSlackApps() {
+    invoke("open_link", { url: SLACK_APP_LIST_URL }).catch(() => {});
+  }
   let settingsSeen = $state(readSettingsSeen());
   let polledBefore = $state(false);
   const slackInvite = $derived(
@@ -2896,7 +2904,8 @@
         {#if slackTrouble}
           <p class="aide-trouble {slackTrouble.kind}" use:tip={slackTrouble.title}>
             {slackTrouble.text}
-            {#if slackTrouble.kind === "user"}<button class="tool" onclick={openSettings}>Fix in Settings <kbd>⌘,</kbd></button>{/if}
+            {#if slackTrouble.inSlack}<button class="tool" onclick={openSlackApps}>Open Slack apps ↗</button>
+            {:else if slackTrouble.kind === "user"}<button class="tool" onclick={openSettings}>Fix in Settings <kbd>⌘,</kbd></button>{/if}
           </p>
         {:else if slackInvite && keyBarHidden}
           <p class="aide-trouble invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></p>

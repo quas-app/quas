@@ -2730,11 +2730,13 @@ dependencies = [
 name = "quas-app"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "core-foundation",
  "libc",
  "mac-notification-sys",
  "native-tls",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "portable-pty",
  "quas-core",

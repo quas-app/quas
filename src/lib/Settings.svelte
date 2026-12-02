@@ -10,7 +10,7 @@
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-  import { SLACK_APPS_URL, slackManifest, tokenField, tokenProblem, type TokenField } from "$lib/slack";
+  import { SLACK_APP_LIST_URL, SLACK_APPS_URL, slackManifest, tokenField, tokenProblem, type TokenField } from "$lib/slack";
 
   type Props = { onClose: () => void };
   let { onClose }: Props = $props();
@@ -25,6 +25,8 @@
     reason: string | null;
     class: "healing" | "user" | "other" | null;
     since: number | null;
+    /** Connected, but Slack sends no events: its Enable Events is off. */
+    events_off: boolean;
   };
   type Refusal = { field: TokenField | null; reason: string; message: string; class: string };
 
@@ -121,6 +123,10 @@
     invoke("open_link", { url: SLACK_APPS_URL }).catch(() => {});
   }
 
+  function openSlackApps() {
+    invoke("open_link", { url: SLACK_APP_LIST_URL }).catch(() => {});
+  }
+
   /** A token pasted goes to the field its prefix names, trimmed. */
   function paste(event: ClipboardEvent, field: TokenField) {
     const text = event.clipboardData?.getData("text/plain")?.trim();
@@ -158,6 +164,7 @@
       return fieldsShown;
     }
     if (event.code === "KeyO" && fieldsShown) openSlack();
+    else if (event.code === "KeyO" && status?.events_off) openSlackApps();
     else if (event.key === "Enter") {
       if (fieldsShown) connect();
       else if (status?.configured) startReplacing();
@@ -218,6 +225,10 @@
               <p class="state">Not connected</p>
               <p class="line">Shows Slack messages that need you: direct messages, mentions of you or a group you're in, and replies in threads you posted in.</p>
               <p class="line">Uses a Slack app you create; Quas only reads. Some workspaces need an admin to approve the app.</p>
+            {:else if status.connected && status.events_off}
+              <p class="state trouble">Stopped: events off</p>
+              <p class="line">Slack is connected but sends nothing. Turn on Enable Events under your app's Event Subscriptions.</p>
+              <p class="actions"><button class="tool" onclick={openSlackApps}>Open Slack apps ↗ <kbd>⌘O</kbd></button></p>
             {:else if status.connected}
               <p class="state live">Connected as @{status.user ?? "you"}{status.team ? ` · ${status.team}` : ""}</p>
             {:else if status.class === "user"}
@@ -282,6 +293,7 @@
               <p class="line">Never: your own messages, bots unless they mention you, edits.</p>
               <p class="line">Not shown: channel talk that doesn't mention you.</p>
               <p class="line">What comes while Quas is closed shows when it opens again, by the same rules.</p>
+              <p class="line">If messages stop arriving, Slack may have turned off events: <button class="link" tabindex="-1" onclick={openSlackApps}>api.slack.com/apps</button><span class="sep">›</span>{@render path(["your app", "Event Subscriptions", "Enable Events"])}.</p>
               <p class="actions">
                 <button class="tool" onclick={startReplacing}>Replace tokens… <kbd>⌘↵</kbd></button>
                 <button class="tool danger" onclick={disconnect}>{disconnectArmed ? "Press ⌘⌫ again to disconnect" : "Disconnect"} <kbd>⌘⌫</kbd></button>
@@ -299,6 +311,7 @@
       <span class="hint">Open api.slack.com <kbd>⌘O</kbd></span>
       <span class="hint">{replacing ? "Replace" : "Connect"} <kbd>⌘↵</kbd></span>
     {:else if status?.configured}
+      {#if status.events_off}<span class="hint">Open Slack apps <kbd>⌘O</kbd></span>{/if}
       <span class="hint">Replace tokens <kbd>⌘↵</kbd></span>
       <span class="hint">Disconnect <kbd>⌘⌫</kbd></span>
     {/if}

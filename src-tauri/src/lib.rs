@@ -908,6 +908,8 @@ pub fn run() {
             usage::start(app.handle());
             // Slack through Socket Mode, once connected (F50-11, ADR 0017).
             slack::start(app.handle());
+            // Its socket closed before the Mac sleeps, opened again on waking.
+            slack::watch_sleep(app.handle());
             // quasd for these workspaces, started when none runs (F43).
             let root = Workspaces::from_env().map(|workspaces| workspaces.root().to_path_buf()).unwrap_or_default();
             let hooks_app = app.handle().clone();

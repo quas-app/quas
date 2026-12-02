@@ -46,8 +46,16 @@ const OVERLAP: u64 = 5 * 60;
 /// When catching up looks again, for messages Slack's search had not yet
 /// indexed the first time.
 const SECOND_PASS: Duration = Duration::from_secs(5 * 60);
-/// How often catching up is tried before it is left for the next connection.
-const CATCH_UP_TRIES: u32 = 3;
+/// The longest wait, in minutes, before catching up is tried again.
+const CATCH_UP_WAIT_LIMIT: u64 = 10;
+/// After how long without an event the socket is checked by search, and
+/// how often while Slack sends none: what search finds that the socket did
+/// not bring means Slack has turned the app's events off (F50-11).
+const QUIET_PROBE: Duration = Duration::from_secs(10 * 60);
+const OFF_PROBE: Duration = Duration::from_secs(2 * 60);
+/// How far, in seconds, the wall clock may run ahead of the app's own,
+/// which stops in sleep, before the socket is taken as having slept.
+const SLEPT_AFTER: u64 = 30;
 /// A bound on the pages of one search, far past any real gap.
 const PAGE_LIMIT: u32 = 50;
 /// The self-check: once a day the last day is searched as catching up
@@ -80,6 +88,17 @@ pub struct Slack {
     gap_open: AtomicBool,
     /// Whether the self-check runs now.
     auditing: AtomicBool,
+    /// Whether Slack has stopped sending events to the app, as search found.
+    events_off: AtomicBool,
+    /// Whether a quiet socket is being checked by search now.
+    probing: AtomicBool,
+    /// Up to when the socket or a search has accounted for every message,
+    /// in Unix seconds; what the cursor moves to.
+    accounted: AtomicU64,
+    /// Whether the Mac is going to sleep or asleep; nothing is opened then.
+    asleep: AtomicBool,
+    /// The socket's connection, to close it before sleep.
+    stream: Mutex<Option<std::net::TcpStream>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -98,6 +117,8 @@ pub struct Status {
     class: Option<&'static str>,
     /// Since when it has been down, in Unix seconds.
     since: Option<u64>,
+    /// Connected, but Slack sends no events: its Enable Events is off.
+    events_off: bool,
 }
 
 /// Why connecting failed: the sentence, and the token it is about, if one.
@@ -413,6 +434,7 @@ fn status(slack: &Slack) -> Status {
         class: explained.as_ref().map(|refusal| refusal.class),
         error: explained.map(|refusal| refusal.message),
         since: (since > 0).then_some(since),
+        events_off: slack.events_off.load(Ordering::SeqCst),
     }
 }
 
@@ -434,8 +456,14 @@ fn run(app: AppHandle, generation: u64) {
     let current = || app.state::<Slack>().generation.load(Ordering::SeqCst) == generation;
     let mut wait = Duration::from_secs(1);
     while current() {
+        // Asleep, nothing is opened; waking opens it again at once.
+        while app.state::<Slack>().asleep.load(Ordering::SeqCst) && current() {
+            std::thread::sleep(Duration::from_secs(1));
+        }
         match connect_once(&app, &current) {
             Ok(()) => wait = Duration::from_secs(1),
+            // Closed for sleep, not lost.
+            Err(_) if app.state::<Slack>().asleep.load(Ordering::SeqCst) => wait = Duration::from_secs(1),
             Err(error) => {
                 set_status(&app, false, Some(error));
                 std::thread::sleep(wait);
@@ -467,6 +495,7 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
     let (mut socket, _) = tungstenite::connect(&url).map_err(|e| format!("socket: {e}"))?;
     if let tungstenite::stream::MaybeTlsStream::NativeTls(stream) = socket.get_ref() {
         let _ = stream.get_ref().set_read_timeout(Some(READ_WAIT));
+        *app.state::<Slack>().stream.lock().unwrap() = stream.get_ref().try_clone().ok();
     }
     let slack = app.state::<Slack>();
     let mut names = Names::default();
@@ -475,17 +504,40 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
     let mut heard = std::time::Instant::now();
     let mut greeted = false;
     let mut pinged = false;
+    // When an event last came, and when search last checked a quiet socket.
+    let mut evented = std::time::Instant::now();
+    let mut probed = std::time::Instant::now();
+    // The wall clock and the app's own, which stops in sleep.
+    let (mut wall, mut ticked) = (now(), std::time::Instant::now());
     while current() {
-        // The cursor follows what was heard, unless a gap is still open.
+        // Slept with the socket open, as when sleep came without notice.
+        if now().saturating_sub(wall) > ticked.elapsed().as_secs() + SLEPT_AFTER {
+            return Err("socket: slept".to_owned());
+        }
+        (wall, ticked) = (now(), std::time::Instant::now());
+        // The cursor follows what was accounted for, unless a gap is open.
         if greeted && marked.elapsed() >= CURSOR_EVERY {
             if !slack.gap_open.load(Ordering::SeqCst) {
-                write_cursor(&dir, now().saturating_sub(heard.elapsed().as_secs()));
+                write_cursor(&dir, slack.accounted.load(Ordering::SeqCst));
             }
             if audit_due(&dir) && !slack.auditing.swap(true, Ordering::SeqCst) {
                 let (app, token, me, dir) = (app.clone(), user_token.clone(), me.clone(), dir.clone());
                 std::thread::spawn(move || audit(&app, &dir, &token, &me));
             }
             marked = std::time::Instant::now();
+        }
+        // A socket quiet for long is checked by search, often while Slack
+        // has its events off.
+        let quiet = if slack.events_off.load(Ordering::SeqCst) { OFF_PROBE } else { QUIET_PROBE };
+        if greeted
+            && !slack.gap_open.load(Ordering::SeqCst)
+            && evented.elapsed() >= quiet
+            && probed.elapsed() >= quiet
+            && !slack.probing.swap(true, Ordering::SeqCst)
+        {
+            probed = std::time::Instant::now();
+            let (app, me, dir) = (app.clone(), me.clone(), dir.clone());
+            std::thread::spawn(move || probe(&app, &dir, &me));
         }
         let message = match socket.read() {
             Ok(message) => message,
@@ -515,6 +567,8 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
             Some("hello") => {
                 set_status(app, true, None);
                 greeted = true;
+                evented = std::time::Instant::now();
+                slack.accounted.store(now(), Ordering::SeqCst);
                 marked = std::time::Instant::now();
                 // The threads the user was in before Quas read Slack, once.
                 if !dir.join(THREADS_SEEDED_FILE).exists() {
@@ -530,14 +584,19 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
                 match read_cursor(&dir) {
                     None => write_cursor(&dir, now()),
                     Some(cursor) if !slack.gap_open.swap(true, Ordering::SeqCst) => {
-                        let (app, token, me, dir) = (app.clone(), user_token.clone(), me.clone(), dir.clone());
-                        std::thread::spawn(move || close_gap(&app, &dir, &token, &me, cursor));
+                        let (app, me, dir) = (app.clone(), me.clone(), dir.clone());
+                        std::thread::spawn(move || close_gap(&app, &dir, &me, cursor));
                     }
                     Some(_) => {}
                 }
             }
             Some("disconnect") => return Ok(()),
             Some("events_api") => {
+                evented = std::time::Instant::now();
+                slack.accounted.store(now(), Ordering::SeqCst);
+                if slack.events_off.swap(false, Ordering::SeqCst) {
+                    let _ = app.emit("slack-status", status(&slack));
+                }
                 let event = &envelope["payload"]["event"];
                 let mut posted = None;
                 let reason = why(event, &me, &mut posted);
@@ -629,33 +688,84 @@ pub fn transient(error: &str) -> bool {
     code == "network" || code == "ratelimited" || code == "http_429" || code.starts_with("http_5")
 }
 
-/// Catches up on the gap since `cursor`, a little before it, trying again
-/// a few times; then once more a few minutes later for what search had not
-/// indexed yet. Only when both are done does the cursor move again. Left
-/// undone, the gap is closed on the next connection, from the same cursor.
-fn close_gap(app: &AppHandle, dir: &Path, token: &str, me: &Me, cursor: u64) {
-    let slack = app.state::<Slack>();
+/// Catches up on the gap since `cursor`, a little before it; then once
+/// more a few minutes later for what search had not indexed yet. Only when
+/// both are done does the cursor move again. A failed pass is tried again
+/// after a wait growing from one minute to ten, for as long as tokens are
+/// kept, read anew each time; while it waits, a new connection leaves the
+/// gap to it. With the tokens forgotten it stops, and the next connection
+/// starts again from `cursor`.
+fn close_gap(app: &AppHandle, dir: &Path, me: &Me, cursor: u64) {
     let since = cursor.saturating_sub(OVERLAP);
-    for (pass, wait) in [(0, Duration::ZERO), (1, SECOND_PASS)] {
+    let mut passes = 0;
+    let mut failures: u64 = 0;
+    let mut wait = Duration::ZERO;
+    while passes < 2 {
         std::thread::sleep(wait);
-        let mut done = false;
-        for attempt in 1..=CATCH_UP_TRIES {
-            match catch_up(app, dir, token, me, since) {
-                Ok(_) => {
-                    done = true;
-                    break;
-                }
-                Err(_) if attempt < CATCH_UP_TRIES => std::thread::sleep(Duration::from_secs(60 * u64::from(attempt))),
-                Err(_) => {}
-            }
-        }
-        if !done && pass == 0 {
-            // Left open; the next connection starts again from `cursor`.
-            return;
+        let Some(token) = token("user") else { break };
+        if catch_up(app, dir, &token, me, since).is_ok() {
+            passes += 1;
+            failures = 0;
+            wait = SECOND_PASS;
+        } else {
+            failures += 1;
+            wait = Duration::from_secs(60 * failures.min(CATCH_UP_WAIT_LIMIT));
         }
     }
-    slack.gap_open.store(false, Ordering::SeqCst);
+    app.state::<Slack>().gap_open.store(false, Ordering::SeqCst);
 }
+
+/// Checks a quiet socket by search, from a little before what was last
+/// accounted for, as catching up does. What it keeps the socket should have
+/// brought: Slack has turned the app's events off, which Aide and Settings
+/// say until an event comes again. Either way what it found is kept.
+fn probe(app: &AppHandle, dir: &Path, me: &Me) {
+    let slack = app.state::<Slack>();
+    let started = now();
+    let since = slack.accounted.load(Ordering::SeqCst).saturating_sub(OVERLAP);
+    if let Some(Ok(missed)) = token("user").map(|token| catch_up(app, dir, &token, me, since)) {
+        slack.accounted.fetch_max(started, Ordering::SeqCst);
+        if !missed.is_empty() && !slack.events_off.swap(true, Ordering::SeqCst) {
+            let _ = app.emit("slack-status", status(&slack));
+        }
+    }
+    slack.probing.store(false, Ordering::SeqCst);
+}
+
+/// Goes to sleep with the Mac: the socket is closed first, so Slack sends
+/// nothing to a connection that cannot answer, which Slack counts as
+/// failures and, after an hour of them, turns the app's events off for.
+/// Waking opens it again.
+pub fn sleeping(app: &AppHandle, asleep: bool) {
+    let slack = app.state::<Slack>();
+    slack.asleep.store(asleep, Ordering::SeqCst);
+    if asleep && let Some(stream) = slack.stream.lock().unwrap().take() {
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+/// Hears from macOS when the Mac is about to sleep and when it wakes.
+#[cfg(target_os = "macos")]
+pub fn watch_sleep(app: &AppHandle) {
+    use block2::RcBlock;
+    use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification};
+    use objc2_foundation::NSNotification;
+    use std::ptr::NonNull;
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    // SAFETY: Apple's own notification names, read once.
+    let names = unsafe { [(NSWorkspaceWillSleepNotification, true), (NSWorkspaceDidWakeNotification, false)] };
+    for (name, asleep) in names {
+        let app = app.clone();
+        let block = RcBlock::new(move |_: NonNull<NSNotification>| sleeping(&app, asleep));
+        // SAFETY: the block takes only what it owns; the observer is kept
+        // for the app's life, as it is never removed.
+        let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) };
+        std::mem::forget(observer);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn watch_sleep(_app: &AppHandle) {}
 
 /// Whether the last self-check was a day ago or never.
 fn audit_due(dir: &Path) -> bool {
@@ -894,6 +1004,7 @@ pub fn slack_disconnect(app: AppHandle) {
     *slack.team.lock().unwrap() = None;
     slack.connected.store(false, Ordering::SeqCst);
     slack.down_since.store(0, Ordering::SeqCst);
+    slack.events_off.store(false, Ordering::SeqCst);
     *slack.error.lock().unwrap() = None;
     let _ = app.emit("slack-status", status(&slack));
 }
