@@ -2624,6 +2624,34 @@
     rememberInputSourceOnLeave();
   }
 
+  // WebKit now and then loses a button's release, as when a click brings the
+  // window forward: the press then seems held, and moving alone drags a tab,
+  // an edge or a selection. A move with no button down while a press is held
+  // ends it with the release that was lost, sent where the press went.
+  onMount(() => {
+    let pressed: Element | null = null;
+    const press = (event: PointerEvent) => (pressed = event.target instanceof Element ? event.target : document.body);
+    const release = () => (pressed = null);
+    const moved = (event: PointerEvent) => {
+      if (!pressed || event.buttons !== 0) return;
+      const target = pressed.isConnected ? pressed : document.body;
+      pressed = null;
+      const at = { clientX: event.clientX, clientY: event.clientY, bubbles: true, cancelable: true, view: window };
+      target.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: true }));
+      target.dispatchEvent(new MouseEvent("mouseup", at));
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+    window.addEventListener("pointermove", moved, true);
+    return () => {
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
+      window.removeEventListener("pointermove", moved, true);
+    };
+  });
+
   onMount(() => {
     rewriteOldKeptTabs();
     // Terminal tabs are kept every few seconds while their output changes,
