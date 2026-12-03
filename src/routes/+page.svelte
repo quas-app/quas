@@ -69,7 +69,10 @@
   import { mountTerminal, type KeptTerminal, type TerminalHandle } from "$lib/terminal";
   import {
     addRepositories,
+    branchProblem,
     createWorkspace,
+    listDirectory,
+    workspaceNameProblem,
     repoStatuses,
     describeStatus,
     type RepoStatus,
@@ -658,6 +661,208 @@
     if (markDone) resolveRow(true);
   }
 
+  // A workspace proposed for a Slack thread, then made and sent the thread
+  // (F56). One per thread: its other messages go to the workspace made.
+  const THREAD_WORKSPACES_KEY = "quas.aideThreadWorkspaces";
+  const AGENT_READY_MS = 30_000;
+  type WorkspaceDraft = { name: string; branch: string; repos: string[]; instruction: string; why: string; notes: string[] };
+  type ThreadWorkspace = { workspace: string; terminal: string; at: number; repos?: string[]; branch?: string };
+  let threadWorkspaces = $state<Record<string, ThreadWorkspace>>(readJson(THREAD_WORKSPACES_KEY) as Record<string, ThreadWorkspace>);
+  let workspaceDrafts = $state<Record<string, WorkspaceDraft>>({});
+  let proposing = $state<Record<string, { working: boolean; error?: string }>>({});
+  // The thread whose box shows, and what making it has come to.
+  let workspaceBox = $state<string | null>(null);
+  // Making it: 0 creating, 1 opening Claude Code, 2 sending; an error stops it at its step.
+  let workspaceStep = $state<{ thread: string; phase: number; error?: string } | null>(null);
+  let instructionOpen = $state(false);
+  let workspaceError = $state("");
+  let repoChoices = $state<{ name: string; path: string }[]>([]);
+
+  /** The thread an item is in, `<channel>:<first message>`, as far as its context says. */
+  function threadOf(item: SlackFound): string {
+    const context = slackContexts[itemKey({ ...item, source: "slack" })]?.context;
+    const root = context?.thread ? (context.lines.find((line) => line.n === 0)?.ts ?? item.ts) : item.ts;
+    return `${item.channel}:${root}`;
+  }
+
+  /** The workspace made for a thread, while it is there. */
+  function threadWorkspace(thread: string): { entry: Entry; terminal: string; repos: string[]; branch: string } | null {
+    const made = threadWorkspaces[thread];
+    const entry = made && entries.find((candidate) => candidate.name === made.workspace);
+    return entry ? { entry, terminal: made.terminal, repos: made.repos ?? entry.workspace.repos.map((repo) => repo.name), branch: made.branch ?? entry.workspace.repos[0]?.branch ?? "" } : null;
+  }
+
+  /** Keeps what was made for a thread, so its other messages go to it. */
+  function keepThreadWorkspace(thread: string, made: ThreadWorkspace) {
+    threadWorkspaces = { ...threadWorkspaces, [thread]: made };
+    keepJson(THREAD_WORKSPACES_KEY, threadWorkspaces);
+  }
+
+  /** The repositories a workspace can be made from: the workspaces' own, and those beside them. */
+  async function loadRepoChoices(): Promise<string[]> {
+    const sources = [...new Set(entries.flatMap((entry) => entry.workspace.repos.map((repo) => repo.source)))];
+    const parents = [...new Set(sources.map((source) => source.replace(/\/[^/]+\/?$/, "")))];
+    const found = new Map<string, string>(sources.map((source) => [source, source.split("/").pop() ?? source]));
+    for (const parent of parents) {
+      for (const each of await listDirectory(parent).catch(() => [])) if (each.kind === "repository") found.set(each.path, each.name);
+    }
+    repoChoices = [...found].map(([path, name]) => ({ name, path })).sort((a, b) => a.name.localeCompare(b.name));
+    return sources;
+  }
+
+  /** A name no workspace has: `name`, else with -2, -3 after it. */
+  function freeName(name: string): string {
+    const taken = new Set(entries.map((entry) => entry.name));
+    if (!taken.has(name)) return name;
+    let n = 2;
+    while (taken.has(`${name}-${n}`)) n++;
+    return `${name}-${n}`;
+  }
+
+  /** W: the thread's workspace's agent if it has one, else its proposal, made if not yet. */
+  function proposeWorkspace(item: SlackFound) {
+    const thread = threadOf(item);
+    const made = threadWorkspace(thread);
+    if (made) {
+      startSend();
+      if (sending) {
+        const index = targetsFor({ ...item, source: "slack" }).findIndex((target) => target.key === made.terminal);
+        if (index >= 0) sending.target = index;
+      }
+      noteCopy(`This thread's workspace is ${made.entry.name}`, "", true);
+      return;
+    }
+    endSend();
+    endComment(false);
+    workspaceBox = thread;
+    workspaceError = "";
+    if (!workspaceDrafts[thread] && !proposing[thread]?.working) runProposal(item, thread);
+    // At the preview's end, which may be out of view: brought into it at once.
+    focusWorkspaceBox();
+  }
+
+  function focusWorkspaceBox() {
+    tick().then(() => {
+      document.querySelector<HTMLElement>(".aide-workspace input, .aide-workspace textarea")?.focus({ preventScroll: true });
+      const preview = document.querySelector(".aide-preview");
+      preview?.scrollTo({ top: preview.scrollHeight });
+    });
+  }
+
+  /** Asks Claude Code for a proposal; it goes on while other items are looked at. */
+  async function runProposal(item: SlackFound, thread: string) {
+    proposing[thread] = { working: true };
+    workspaceError = "";
+    try {
+      const sources = await loadRepoChoices();
+      const made = await invoke<{ name: string; repos: string[]; why: string; instruction: string }>("slack_propose_workspace", { channel: item.channel, ts: item.ts, sources });
+      const name = freeName(made.name || "slack-thread");
+      const notes = name === made.name || !made.name ? [] : [`Named ${name}: ${made.name} exists.`];
+      workspaceDrafts[thread] = { name, branch: name, repos: made.repos, instruction: made.instruction, why: made.why, notes };
+      proposing[thread] = { working: false };
+    } catch (error) {
+      proposing[thread] = { working: false, error: String(error) };
+      // Filled in by hand.
+      workspaceDrafts[thread] ??= { name: "", branch: "", repos: [], instruction: "", why: "", notes: [] };
+    }
+    if (workspaceBox === thread) focusWorkspaceBox();
+  }
+
+  /** Closes the box; what it holds stays for the thread. */
+  function endWorkspaceBox() {
+    workspaceBox = null;
+    workspaceError = "";
+  }
+
+  /** Makes the workspace, opens its agent behind Aide and sends it the item and the instruction (F56-3). */
+  async function createAndSend(item: SlackFound) {
+    const thread = threadOf(item);
+    const draft = workspaceDrafts[thread];
+    // Once started it goes on alone; after a failure to create it can start again.
+    if (!draft || (workspaceStep?.thread === thread && !(workspaceStep.phase === 0 && workspaceStep.error))) return;
+    const name = draft.name.trim();
+    const branch = draft.branch.trim();
+    if (!draft.repos.length) return void (workspaceError = "Choose at least one repository.");
+    if (!draft.instruction.trim()) return void (workspaceError = "Write what the agent should do.");
+    // The fields become text at once: it shows it started, and nothing
+    // approved changes from here.
+    workspaceError = "";
+    instructionOpen = false;
+    workspaceStep = { thread, phase: 0 };
+    focusWorkspaceSteps();
+    const problem = (await workspaceNameProblem(name).catch((error) => String(error))) ?? (await branchProblem(draft.repos, branch).catch((error) => String(error)));
+    if (problem) return createFailed(thread, problem);
+    try {
+      await createWorkspace(name, draft.repos, branch);
+    } catch (error) {
+      return createFailed(thread, `Couldn't create the workspace: ${String(error).replace(/\.$/, "")}.`);
+    }
+    await refresh();
+    const entry = entries.find((candidate) => candidate.name === name);
+    if (!entry) return void (workspaceStep = { thread, phase: 1, error: "The workspace was made but could not be found." });
+    const repos = draft.repos.map((path) => path.split("/").pop() ?? path);
+    // Kept at once, so the thread's other messages go to it from now on.
+    keepThreadWorkspace(thread, { workspace: name, terminal: "", at: Date.now(), repos, branch });
+    workspaceStep = { thread, phase: 1 };
+    await agentsLoaded;
+    // Its session is named as the workspace, as /resume lists it.
+    const id = await openTab(entry, agents[0], undefined, undefined, undefined, { name: agents[0].name, title: name });
+    const terminal = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id)?.terminal;
+    if (!terminal) return void (workspaceStep = { thread, phase: 1, error: "Its tab could not be opened." });
+    keepThreadWorkspace(thread, { workspace: name, terminal, at: Date.now(), repos, branch });
+    await sendToNew(item, thread, entry, id, terminal);
+  }
+
+  /** Back to the fields, with the one at fault in focus. */
+  function createFailed(thread: string, why: string) {
+    workspaceStep = { thread, phase: 0, error: why };
+    tick().then(() => {
+      const field = /branch/i.test(why) ? ".aide-workspace input.mono" : ".aide-workspace input";
+      document.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
+    });
+  }
+
+  /** Brings the steps into view, the focus on the box so esc reaches it. */
+  function focusWorkspaceSteps() {
+    tick().then(() => {
+      const box = document.querySelector<HTMLElement>(".aide-workspace");
+      box?.focus({ preventScroll: true });
+      box?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  /** Sends the item to the new workspace's agent once it has started, or says it did not. */
+  async function sendToNew(item: SlackFound, thread: string, entry: Entry, id: number, terminal: string) {
+    workspaceStep = { thread, phase: 1 };
+    let waited = 0;
+    for (; waited < AGENT_READY_MS && (panes.get(id)?.shell === undefined || !lastAgentEvent.has(terminal)); waited += 200) await new Promise((wake) => setTimeout(wake, 200));
+    const handle = panes.get(id)?.handle;
+    if (!handle || waited >= AGENT_READY_MS) {
+      workspaceStep = { thread, phase: 2, error: "Claude Code didn't get ready in 30 seconds; nothing was sent." };
+      tick().then(() => document.querySelector<HTMLElement>(".aide-workspace textarea")?.focus({ preventScroll: true }));
+      return;
+    }
+    workspaceStep = { thread, phase: 2 };
+    const label = `${entry.name} · ${tabLabel(tabsByEntry[entry.key]!.tabs.find((tab) => tab.id === id)!)}`;
+    const key = itemKey({ ...item, source: "slack" });
+    const text = agentPrompt({ ...item, source: "slack" }, workspaceDrafts[thread]?.instruction ?? "", slackContexts[key]?.context);
+    handle.paste(text);
+    setTimeout(() => handle.write("\r"), 80);
+    aideSent = { ...aideSent, [key]: { label, key: terminal, at: Date.now(), text } };
+    keepJson(SENT_KEY, aideSent);
+    workspaceStep = null;
+    delete workspaceDrafts[thread];
+    if (workspaceBox === thread) endWorkspaceBox();
+  }
+
+  /** Sends again after the agent did not start in time. */
+  function sendAgain(item: SlackFound) {
+    const thread = threadOf(item);
+    const made = threadWorkspace(thread);
+    const id = made && tabsByEntry[made.entry.key]?.tabs.find((tab) => tab.terminal === made.terminal)?.id;
+    if (made && typeof id === "number") sendToNew(item, thread, made.entry, id, made.terminal);
+  }
+
   /** Goes to the tab an item was sent to. */
   async function goToSent(key: string) {
     const found = tabByKey(key);
@@ -917,6 +1122,30 @@
       event.stopPropagation();
       return true;
     }
+    // The workspace box: ⌘↵ makes and sends, ⌘R proposes again, esc
+    // closes, Tab goes round its fields, other keys type (F56-2).
+    if (workspaceBox && (event.target as Element | null)?.closest?.(".aide-workspace")) {
+      if (event.isComposing) return false;
+      const item = focusedRow?.item;
+      const step = workspaceStep?.thread === workspaceBox ? workspaceStep : null;
+      if (event.key === "Enter" && event.metaKey && item?.source === "slack") {
+        if (step?.phase === 2 && step.error) sendAgain(item);
+        else createAndSend(item);
+      } else if (event.metaKey && event.code === "KeyR" && item?.source === "slack") {
+        if (!step) runProposal(item, workspaceBox);
+      }
+      else if (event.key === "Escape") {
+        endWorkspaceBox();
+        (document.activeElement as HTMLElement | null)?.blur();
+      } else if (event.key === "Tab") {
+        const fields = [...document.querySelectorAll<HTMLElement>(".aide-workspace input, .aide-workspace textarea")];
+        const at = fields.indexOf(event.target as HTMLElement);
+        fields[(at + (event.shiftKey ? -1 : 1) + fields.length) % fields.length]?.focus();
+      } else return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     if (commenting && event.target === commentInput) {
       if (event.isComposing) return false;
       if (event.key === "Enter" && event.metaKey) endComment(true);
@@ -992,6 +1221,7 @@
     else if (event.code === "KeyT" && !event.shiftKey && focusedRow?.item.source === "slack") toggleThread(focusedRow.key);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
     else if (event.code === "KeyY" && !event.shiftKey && focusedRow) startCopyHints();
+    else if (event.code === "KeyW" && !event.shiftKey && focusedRow?.item.source === "slack") proposeWorkspace(focusedRow.item);
     else if (event.key === "Escape") toggleAide();
     // Tab moves the focus nowhere in the view.
     else if (event.key !== "Tab") return false;
@@ -1084,6 +1314,14 @@
     const key = focusedRow?.key ?? "";
     untrack(() => {
       if (copyHints && key !== copyHintsFor) endCopyHints();
+    });
+  });
+
+  // The workspace box is the thread's: another thread's item closes it.
+  $effect(() => {
+    const item = focusedRow?.item;
+    untrack(() => {
+      if (workspaceBox && (item?.source !== "slack" || threadOf(item) !== workspaceBox)) endWorkspaceBox();
     });
   });
 
@@ -2073,7 +2311,7 @@
     group?: Group,
     session?: string,
     fontSize?: number,
-    place?: { cwd?: string; name: string; terminal?: string },
+    place?: { cwd?: string; name: string; terminal?: string; title?: string },
   ): Promise<number> {
     tabsByEntry[entry.key] ??= emptyTabs();
     const state = tabsByEntry[entry.key];
@@ -2112,6 +2350,7 @@
         cwd: kept?.cwd ?? place?.cwd ?? entry.cwd,
         agent: agent?.id,
         session: tab?.session,
+        name: place?.title,
         key: tab?.terminal ?? crypto.randomUUID(),
         kept: kept ?? undefined,
         fontSize,
@@ -3532,6 +3771,81 @@
               </p>
             </div>
           {/if}
+          <!-- The thread's workspace: its proposal, made and sent to (F56). -->
+          {#if item.source === "slack"}
+            {@const thread = threadOf(item)}
+            {@const made = threadWorkspace(thread)}
+            {@const step = workspaceStep?.thread === thread ? workspaceStep : null}
+            {@const draft = workspaceDrafts[thread]}
+            {@const work = proposing[thread]}
+            <!-- Approved: the values as text, under the steps (F56-3). -->
+            {@const approved = !!step && !(step.phase === 0 && step.error)}
+            {#if made && !step}
+              {#if aideSent[itemKey(item)]?.key === made.terminal}
+                <p class="aide-workspace-made">Created {made.entry.name} · {made.repos.join(", ")} · <span class="mono">{made.branch}</span></p>
+              {:else}
+                <p class="aide-sent">This thread's workspace: <button class="link-button" onclick={() => goToSent(made.terminal)}>{made.entry.name}</button> · Send to agent <kbd>W</kbd></p>
+              {/if}
+            {:else if workspaceBox === thread && work?.working}
+              <p class="aide-send-label"><span class="working"></span> Proposing a workspace…</p>
+            {:else if workspaceBox === thread && draft}
+              <div class="aide-workspace" tabindex="-1">
+                {#if approved && step}
+                  {@const stalled = step.phase === 2 && !!step.error}
+                  <p class="aide-send-label aide-workspace-title">{stalled ? "Workspace created; nothing sent" : step.error ? "Workspace created; stopped" : "Creating workspace…"}</p>
+                  <div class="aide-workspace-steps">
+                    {#each [`Create ${draft.name}`, "Open Claude Code", "Send"] as label, index (index)}
+                      {@const doneLabel = [`Created ${draft.name}`, "Opened Claude Code", "Sent"][index]}
+                      {#if index < step.phase}<p class="done">✓ {doneLabel}</p>
+                      {:else if index === step.phase && step.error}<p class="failed">✗ {step.error}</p>
+                      {:else if index === step.phase}<p class="now"><span class="working"></span> {["Creating", "Opening Claude Code", "Sending"][index]}{index === 0 ? ` ${draft.name}` : ""}…</p>
+                      {:else}<p class="later">{label}</p>{/if}
+                    {/each}
+                  </div>
+                  <dl class="aide-workspace-values">
+                    <dt>Name</dt><dd class="strong">{draft.name}</dd>
+                    <dt>Branch</dt><dd class="mono">{draft.branch}</dd>
+                    <dt>Repos</dt><dd>{draft.repos.map((path) => path.split("/").pop()).join(", ")}</dd>
+                    {#if draft.why}<dt>Why</dt><dd>{draft.why}</dd>{/if}
+                    <dt>Sends</dt>
+                    <dd>
+                      {#if stalled}
+                        <textarea class="aide-comment-input" rows="4" bind:value={draft.instruction}></textarea>
+                      {:else}
+                        <span class="aide-workspace-instruction" class:open={instructionOpen}>{draft.instruction}</span>
+                        {#if draft.instruction.split("\n").length > 2 || draft.instruction.length > 160}<button class="link-button" onclick={() => (instructionOpen = !instructionOpen)}>{instructionOpen ? "Show less" : "Show all"}</button>{/if}
+                      {/if}
+                    </dd>
+                  </dl>
+                  {#if stalled && made}
+                    <p class="aide-comment-keys"><button class="link-button" onclick={() => sendAgain(item)}>Send again <kbd>⌘↵</kbd></button>&ensp;·&ensp;<button class="link-button" onclick={() => goToSent(made.terminal)}>Go to workspace</button>&ensp;·&ensp;Close <kbd>esc</kbd></p>
+                  {:else}
+                    <p class="aide-comment-keys">Close <kbd>esc</kbd> — it goes on</p>
+                  {/if}
+                {:else}
+                  <p class="aide-send-label aide-workspace-title">New workspace from this message</p>
+                  {#if step?.error}<p class="aide-send-error">✗ {step.error}</p>{/if}
+                  {#if work?.error}<p class="aide-send-error">Couldn't propose a workspace: {work.error.replace(/\.$/, "")}. Fill it in, or propose again with ⌘R.</p>{/if}
+                  {#if draft.why}<p class="aide-workspace-why">{draft.why}</p>{/if}
+                  <label class="aide-workspace-field"><span>Name</span><input bind:value={draft.name} oninput={() => (workspaceError = "")} spellcheck="false" autocomplete="off" /></label>
+                  <label class="aide-workspace-field"><span>Branch</span><input class="mono" bind:value={draft.branch} oninput={() => (workspaceError = "")} spellcheck="false" autocomplete="off" /></label>
+                  <div class="aide-workspace-field">
+                    <span>Repos</span>
+                    <span class="aide-workspace-repos">
+                      {#each repoChoices.length ? repoChoices : draft.repos.map((path) => ({ name: path.split("/").pop() ?? path, path })) as choice (choice.path)}
+                        <label><input type="checkbox" checked={draft.repos.includes(choice.path)} onchange={(event) => (draft.repos = event.currentTarget.checked ? [...draft.repos, choice.path] : draft.repos.filter((path) => path !== choice.path))} /> {choice.name}</label>
+                      {/each}
+                    </span>
+                  </div>
+                  {#each draft.notes as note (note)}<p class="aide-comment-keys">{note}</p>{/each}
+                  <p class="aide-send-label">Sends the message and its thread, then:</p>
+                  <textarea class="aide-comment-input" rows="5" bind:value={draft.instruction} placeholder="What should the agent do?"></textarea>
+                  {#if workspaceError}<p class="aide-send-error">{workspaceError}</p>{/if}
+                  <p class="aide-comment-keys">Create and send <kbd>⌘↵</kbd>&ensp;·&ensp;Propose again <kbd>⌘R</kbd>&ensp;·&ensp;Next field <kbd>Tab</kbd>&ensp;·&ensp;Close <kbd>esc</kbd></p>
+                {/if}
+              </div>
+            {/if}
+          {/if}
           <!-- The user's own comment, in Markdown. -->
           {#if commenting?.key === itemKey(item)}
             <textarea
@@ -3549,6 +3863,7 @@
             <span class="aide-item-actions">
               <button class="tool aide-comment-button" onclick={startComment}>{aideComments[itemKey(item)] ? "Edit comment" : "Comment"} <kbd>C</kbd></button>
               {#if sending?.key !== itemKey(item)}<button class="tool aide-comment-button" onclick={startSend}>Send to agent <kbd>A</kbd></button>{/if}
+              {#if item.source === "slack" && !threadWorkspace(threadOf(item)) && workspaceBox !== threadOf(item)}<button class="tool aide-comment-button" onclick={() => proposeWorkspace(item)}>Propose workspace <kbd>W</kbd></button>{/if}
             </span>
           {/if}
         </aside>
@@ -3570,6 +3885,7 @@
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Send to agent <kbd>A</kbd></span>
           {#if focusedRow?.item.source === "slack"}
+            <span class="hint">{threadWorkspace(threadOf(focusedRow.item)) ? "Send to its workspace" : "Propose workspace"} <kbd>W</kbd></span>
             <span class="hint">{newSince(focusedRow.key) ? "Update" : "Summarize"} <kbd>S</kbd></span>
             <span class="hint">Thread <kbd>T</kbd></span>
           {/if}
@@ -4994,6 +5310,130 @@
     margin: 6px 0 0;
     font-size: 12px;
     color: var(--amber);
+  }
+
+  /* A workspace proposed for a thread (F56). */
+  .aide-workspace {
+    outline: none;
+  }
+
+  .aide-workspace-why {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  .aide-workspace-field {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 6px 0;
+    font-size: 12px;
+  }
+
+  .aide-workspace-field > span:first-child {
+    flex: none;
+    width: 72px;
+    color: var(--fg-mid);
+  }
+
+  .aide-workspace-field input:not([type="checkbox"]) {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--bg-1);
+    color: var(--fg-strong);
+    font: inherit;
+  }
+
+  .aide-workspace-field input.mono {
+    font-family: Menlo, monospace;
+  }
+
+  .aide-workspace-repos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+
+  .aide-workspace-repos label {
+    color: var(--fg);
+    white-space: nowrap;
+  }
+
+  .aide-workspace-steps {
+    margin: 4px 0 10px;
+  }
+
+  .aide-workspace-steps p {
+    margin: 3px 0;
+    font-size: 12px;
+  }
+
+  .aide-workspace-steps .done {
+    color: var(--success);
+  }
+
+  .aide-workspace-steps .now {
+    color: var(--fg-strong);
+  }
+
+  .aide-workspace-steps .failed {
+    color: var(--amber);
+  }
+
+  .aide-workspace-steps .later {
+    color: var(--fg-dim);
+  }
+
+  /* What was approved, as text: it no longer changes. */
+  .aide-workspace-values {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 4px 8px;
+    margin: 0 0 8px;
+    font-size: 12px;
+  }
+
+  .aide-workspace-values dt {
+    color: var(--fg-dim);
+  }
+
+  .aide-workspace-values dd {
+    margin: 0;
+    min-width: 0;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+
+  .aide-workspace-values .strong {
+    color: var(--fg-strong);
+  }
+
+  .aide-workspace-values .mono,
+  .aide-workspace-made .mono {
+    font-family: Menlo, monospace;
+  }
+
+  .aide-workspace-instruction {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-wrap;
+  }
+
+  .aide-workspace-instruction.open {
+    display: block;
+  }
+
+  .aide-workspace-made {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--fg-mid);
   }
 
   .aide-sent {

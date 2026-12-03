@@ -134,6 +134,7 @@ fn terminal_open(
     cwd: Option<String>,
     agent: Option<String>,
     session: Option<String>,
+    name: Option<String>,
     key: String,
     shown: Option<String>,
     channel: Channel<InvokeResponseBody>,
@@ -148,7 +149,7 @@ fn terminal_open(
     let zsh = app.state::<ZshIntegration>();
     // Its hooks report through quasd, naming the tab, which outlives this
     // app's terminal ids (F43-9).
-    let command = tab_command(agent, session.as_deref(), cwd, &key, &quasd.hooks_path(), zsh.0.as_deref());
+    let command = tab_command(agent, session.as_deref(), name.as_deref(), cwd, &key, &quasd.hooks_path(), zsh.0.as_deref());
     let notice = channel.clone();
     let output = channel.clone();
     let on_data = move |bytes: &[u8]| {
@@ -813,6 +814,7 @@ fn leave_out_npm(command: &mut CommandBuilder) {
 fn tab_command(
     agent: Option<&Agent>,
     session: Option<&str>,
+    name: Option<&str>,
     cwd: Option<String>,
     tab: &str,
     hooks_socket: &std::path::Path,
@@ -836,7 +838,7 @@ fn tab_command(
             // the id Quas chose; hooks come with the command (F22).
             let session = session.and_then(|id| agent.session(id));
             let hooks = if agent.reports_status { hook_settings() } else { None };
-            command.args(["-l", "-i", "-c", &agent.script(session, hooks.as_deref())]);
+            command.args(["-l", "-i", "-c", &agent.script(session, name, hooks.as_deref())]);
             command
         }
     };
@@ -967,6 +969,7 @@ pub fn run() {
             slack::slack_status,
             slack::slack_context,
             slack::slack_summarize,
+            slack::slack_propose_workspace,
             terminal_open,
             terminal_write,
             terminal_resize,

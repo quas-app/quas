@@ -134,6 +134,8 @@ export type TerminalStart = {
   agent?: string;
   /** The agent's session to resume, if any (F20). */
   session?: string;
+  /** The name a new agent session takes (F56-3). */
+  name?: string;
   /** The tab's id, which quasd runs the program under: shown again while it runs (F20-9, F43-2). */
   key: string;
   /** What to show above the program and the command to offer it (F23, F24). */
@@ -323,6 +325,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
       cwd: start.cwd,
       agent: start.agent,
       session: start.session,
+      name: start.name,
       key: start.key,
       shown,
       channel,

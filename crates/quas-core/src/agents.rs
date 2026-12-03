@@ -36,6 +36,9 @@ pub struct Sessions {
     pub resume: &'static [&'static str],
     /// Whether the session has a conversation to resume.
     pub has_conversation: fn(&str) -> bool,
+    /// Arguments that, followed by a name, name a new session; empty when
+    /// the agent names none.
+    pub name: &'static [&'static str],
 }
 
 /// How a tab's agent starts with a session.
@@ -59,6 +62,7 @@ pub const BUILT_IN: &[Agent] = &[
             start: &["--session-id"],
             resume: &["--resume"],
             has_conversation: hooks::has_conversation,
+            name: &["--name"],
         }),
         hook_settings: &["--settings"],
     },
@@ -86,12 +90,12 @@ impl Agent {
         Some(if (sessions.has_conversation)(id) { Session::Resume(id) } else { Session::Start(id) })
     }
 
-    /// A shell script that runs the agent with `session`, and `hooks`, the
-    /// settings JSON of [`hooks::settings_json`], when given and the agent
-    /// takes them. When the agent fails, the script keeps the terminal open
+    /// A shell script that runs the agent with `session`, named `name` when
+    /// it starts anew, and `hooks`, the settings JSON of
+    /// [`hooks::settings_json`], when given and the agent takes them. When the agent fails, the script keeps the terminal open
     /// with the reason until Enter is pressed. A clean exit, such as `/exit`,
     /// ends the script at once, so its tab closes.
-    pub fn script(&self, session: Option<Session>, hooks: Option<&str>) -> String {
+    pub fn script(&self, session: Option<Session>, name: Option<&str>, hooks: Option<&str>) -> String {
         let mut words: Vec<&str> = self.command.to_vec();
         if let (Some(session), Some(sessions)) = (session, self.sessions) {
             let (arguments, id) = match session {
@@ -100,6 +104,11 @@ impl Agent {
             };
             words.extend(arguments);
             words.push(id);
+            // A resumed session keeps the name it had.
+            if let (Session::Start(_), Some(name)) = (session, name.filter(|name| !name.is_empty() && !sessions.name.is_empty())) {
+                words.extend(sessions.name);
+                words.push(name);
+            }
         }
         if let Some(hooks) = hooks.filter(|_| !self.hook_settings.is_empty()) {
             words.extend(self.hook_settings);
@@ -145,7 +154,7 @@ mod tests {
 
     #[test]
     fn the_script_runs_the_agent_and_waits_only_on_failure() {
-        let script = find("claude").unwrap().script(None, None);
+        let script = find("claude").unwrap().script(None, None, None);
         assert!(script.starts_with("claude; code=$?;"), "{script}");
         assert!(script.contains("'Claude Code'"), "{script}");
     }
@@ -155,9 +164,9 @@ mod tests {
         let claude = claude_with(|id| id == "4f2a-9c");
         assert_eq!(claude.session("4f2a-9c"), Some(Session::Resume("4f2a-9c")));
         assert_eq!(claude.session("77aa"), Some(Session::Start("77aa")));
-        let script = claude.script(claude.session("4f2a-9c"), None);
+        let script = claude.script(claude.session("4f2a-9c"), None, None);
         assert!(script.starts_with("claude --resume 4f2a-9c; code=$?;"), "{script}");
-        let script = claude.script(claude.session("77aa"), None);
+        let script = claude.script(claude.session("77aa"), None, None);
         assert!(script.starts_with("claude --session-id 77aa; code=$?;"), "{script}");
     }
 
@@ -170,9 +179,18 @@ mod tests {
     }
 
     #[test]
+    fn a_new_session_is_named_and_a_resumed_one_keeps_its_name() {
+        let claude = claude_with(|id| id == "4f2a-9c");
+        let script = claude.script(claude.session("77aa"), Some("subito's products"), None);
+        assert!(script.starts_with(r#"claude --session-id 77aa --name 'subito'\''s products'; code=$?;"#), "{script}");
+        let script = claude.script(claude.session("4f2a-9c"), Some("x"), None);
+        assert!(script.starts_with("claude --resume 4f2a-9c; code=$?;"), "{script}");
+    }
+
+    #[test]
     fn hooks_are_passed_as_settings_quoted() {
         let claude = find("claude").unwrap();
-        let script = claude.script(Some(Session::Start("77aa")), Some(r#"{"hooks":{}}"#));
+        let script = claude.script(Some(Session::Start("77aa")), None, Some(r#"{"hooks":{}}"#));
         assert!(script.starts_with(r#"claude --session-id 77aa --settings '{"hooks":{}}'; code=$?;"#), "{script}");
     }
 }

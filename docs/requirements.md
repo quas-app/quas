@@ -1923,3 +1923,26 @@ Opening or sending what is found, finding by a model, and copying from a notific
 ### Verification
 
 `src/lib/copyable.test.ts` checks what is found and the labels' keys. In the app: `Y` on an agent's report labels its path and branch first, and a label's key puts it on the clipboard.
+
+## F56. A workspace from a Slack thread (experimental)
+
+### Goal
+
+A Slack message often asks for work that needs its own workspace: a bug to look into, a request to build. Making one by hand means choosing its repositories, naming it and retelling the conversation to its agent. Aide proposes all of it from the conversation, and on approval makes the workspace and sends the thread to its agent.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F56-1 | `W`, read by its place on the keyboard, or `Propose workspace W` under a Slack item's preview, has Claude Code propose a workspace: a name, the repositories, a sentence on why, and an instruction for its agent that gives every identifier and link the conversation has and asks it to investigate and report before changing anything. Claude Code runs on a larger model without tools, files, settings or a kept session, and is given only the conversation's text and, for each repository the workspaces are made from and the others in their folders, its entries and its README's start. Repositories it names that Quas does not know are left out, and a name a workspace has gets `-2`, saying so. Meanwhile `Proposing a workspace…` shows and other items can be looked at. It is never proposed on its own. |
+| F56-2 | The proposal shows under the preview as `New workspace from this message`, with its reason and fields for the name, the branch (the name at first), the repositories to check and the instruction, all changeable; nothing is made before `⌘↵`. They are checked as New Workspace checks them, and with no repository checked, `Choose at least one repository.` `Tab` goes round the fields, `⌘R` proposes again, and `esc` closes it, what it holds kept. A failure says `Couldn't propose a workspace: <why>`, with the fields empty to fill in. |
+| F56-3 | `⌘↵` makes the workspace, opens it behind Aide with a Claude Code tab whose session is named as the workspace (`--name`), and once its agent has started, sends it what F53-3 sends for the message with the instruction; the user stays in Aide. At once the box's title becomes `Creating workspace…`, its steps show under it, `Create <name>`, `Open Claude Code` and `Send`, each `✓` when done, and what was approved stays as text under them, the instruction's first two lines with `Show all`, so nothing approved changes; `esc` hides it while it goes on. Done, the item says `Sent to <tab>` as F53-5 says and `Created <name> · <repositories> · <branch>`. A workspace that cannot be made says `Couldn't create the workspace: <why>`, nothing is made, and the fields come back with the one at fault in focus. An agent that has not started in 30 seconds titles it `Workspace created; nothing sent`, says `Claude Code didn't get ready in 30 seconds; nothing was sent.`, and leaves only the instruction to change, with `Send again ⌘↵` and `Go to workspace`. |
+| F56-4 | A thread has one workspace. Once made, any of the thread's messages says `This thread's workspace: <name>`, its button for `W` is gone, and `W` opens F53's box with that workspace's agent chosen instead of proposing another; a proposal being made or changed is the thread's, shown for each of its messages. If the workspace is removed, the thread can have a new one. |
+
+### Out of scope
+
+Proposing on its own, choosing an existing workspace for a new thread, threads about the same subject, other agents than Claude Code, and sending without approval.
+
+### Verification
+
+`src-tauri/src/slack.rs` checks how a proposal is read: only known repositories, and the name's form. In the app: `W` on a message asking about a bug proposes the repositories it touches; `⌘↵` makes the workspace, and its agent gets the thread; `W` on another message of the thread goes to that agent.
