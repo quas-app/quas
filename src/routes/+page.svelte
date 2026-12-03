@@ -2602,7 +2602,7 @@
     if (contextMenu && !(event.target as Element).closest(".context-menu")) closeContextMenu();
     // A click outside the focused sidebar ends its focus (F39-3).
     if (sidebarFocus !== null && !(event.target as Element).closest("nav")) sidebarFocus = null;
-    if (!(event.target as Element).closest("button, input, textarea, .pane")) event.preventDefault();
+    if (!(event.target as Element).closest("button, input, textarea, .pane, .aide-preview")) event.preventDefault();
   }
 
   function onKeyup(event: KeyboardEvent) {
@@ -3424,6 +3424,19 @@
   .app :global(.error) {
     -webkit-user-select: text;
     user-select: text;
+  }
+
+  /* An Aide item's preview is text to read and copy with ⌘C; its buttons
+     and keys are not. */
+  .app :global(.aide-preview) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .app :global(.aide-preview button),
+  .app :global(.aide-preview kbd) {
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   /* A zoomed tab's terminal fills the window (F28): everything around it,
