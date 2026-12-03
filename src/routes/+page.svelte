@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { fade } from "svelte/transition";
   import { SvelteSet } from "svelte/reactivity";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -25,6 +26,7 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
+  import { copyParts, hintLabel, markCopyable, middleCut, HINT_LABELS } from "$lib/copyable";
   import { tip } from "$lib/tooltip";
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
@@ -872,6 +874,7 @@
     if (!aideShown) return;
     aideShown = false;
     commenting = null;
+    if (copyHints) endCopyHints();
     aideSeen = Date.now();
     try {
       localStorage.setItem(AIDE_SEEN_KEY, String(aideSeen));
@@ -923,6 +926,24 @@
       event.stopPropagation();
       return true;
     }
+    // Labeled: a label's key copies, Y and esc leave, ↑↓ leave and move,
+    // ⇧↑↓ scroll, and other keys do nothing (F55).
+    if (copyHints) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return false;
+      const scrolls = event.shiftKey && ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key);
+      if (!scrolls) {
+        const moves = event.key === "ArrowUp" || event.key === "ArrowDown";
+        const label = event.shiftKey ? null : hintLabel(event.code);
+        const hint = label ? copyHints.find((each) => each.label === label) : undefined;
+        if (hint) copyValue(hint.value, hint.kind, hint.element);
+        if (hint || moves || event.key === "Escape" || event.code === "KeyY") endCopyHints();
+        if (!moves) {
+          event.preventDefault();
+          event.stopPropagation();
+          return true;
+        }
+      }
+    }
     // ⌥↑ ⌥↓ go to the next or previous section (F50-10).
     if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       jumpSection(event.key === "ArrowDown" ? 1 : -1);
@@ -970,6 +991,7 @@
     else if (event.code === "KeyS" && !event.shiftKey && focusedRow?.item.source === "slack") summarize(focusedRow.item);
     else if (event.code === "KeyT" && !event.shiftKey && focusedRow?.item.source === "slack") toggleThread(focusedRow.key);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
+    else if (event.code === "KeyY" && !event.shiftKey && focusedRow) startCopyHints();
     else if (event.key === "Escape") toggleAide();
     // Tab moves the focus nowhere in the view.
     else if (event.key !== "Tab") return false;
@@ -996,7 +1018,89 @@
 
   /** Copies a message's link, to paste where it is needed. */
   function copySlackLink(item: SlackFound) {
-    if (item.link) invoke("clipboard_write", { text: item.link }).catch(showError);
+    if (item.link) invoke("clipboard_write", { text: item.link }).then(() => noteCopy("Slack link", middleCut(item.link)), showError);
+  }
+
+  // What an item names, copied whole (F55): on Y each gets a label, and
+  // its key copies it; what was copied shows at the key bar's end.
+  type CopyHint = { label: string; value: string; kind: string; element: Element };
+  let copyHints = $state<CopyHint[] | null>(null);
+  let copyHintsFor = "";
+  // What was copied, as what it is and its value.
+  let copyNote = $state<{ what: string; value: string; dim: boolean } | null>(null);
+  let copyNoteTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function noteCopy(what: string, value = "", dim = false) {
+    clearTimeout(copyNoteTimer);
+    copyNote = { what, value, dim };
+    copyNoteTimer = setTimeout(() => (copyNote = null), 2000);
+  }
+
+  /** Copies `value`, a `kind`, flashing `element`, what shows it. */
+  function copyValue(value: string, kind: string, element?: Element | null) {
+    invoke("clipboard_write", { text: value }).then(() => {
+      noteCopy(kind, middleCut(value));
+      if (!element) return;
+      element.classList.remove("copy-flash");
+      void (element as HTMLElement).offsetWidth;
+      element.classList.add("copy-flash");
+      setTimeout(() => element.classList.remove("copy-flash"), 600);
+    }, showError);
+  }
+
+  /** Labels what the preview shows can be copied, each once, where it first shows. */
+  async function startCopyHints() {
+    copyHintsFor = focusedRow?.key ?? "";
+    // Shows the item's path, branch or link, which are labeled first.
+    copyHints = [];
+    await tick();
+    const seen = new Set<string>();
+    const hints: CopyHint[] = [];
+    for (const element of document.querySelectorAll(".aide-preview [data-copy]")) {
+      const value = element.getAttribute("data-copy") ?? "";
+      if (!value || seen.has(value) || hints.length >= HINT_LABELS.length) continue;
+      seen.add(value);
+      const label = HINT_LABELS[hints.length];
+      hints.push({ label, value, kind: element.getAttribute("data-kind") ?? "", element });
+    }
+    if (hints.length > 1) {
+      for (const hint of hints) hint.element.setAttribute("data-hint", hint.label);
+      copyHints = hints;
+      return;
+    }
+    copyHints = null;
+    // One is copied at once.
+    if (hints.length) copyValue(hints[0].value, hints[0].kind);
+    else noteCopy("Nothing to copy in this item.", "", true);
+  }
+
+  function endCopyHints() {
+    for (const element of document.querySelectorAll(".aide-preview [data-hint]")) element.removeAttribute("data-hint");
+    copyHints = null;
+  }
+
+  // Another item ends them.
+  $effect(() => {
+    const key = focusedRow?.key ?? "";
+    untrack(() => {
+      if (copyHints && key !== copyHintsFor) endCopyHints();
+    });
+  });
+
+  /** A workspace's branches, each once. */
+  function branchesOf(cwd: string): string[] {
+    return [...new Set(entries.find((entry) => entry.cwd === cwd)?.workspace.repos.map((repo) => repo.branch) ?? [])];
+  }
+
+  /** A link's menu in the preview: open it or copy it. */
+  function previewMenu(event: MouseEvent) {
+    const link = (event.target as Element).closest(".aide-preview a[href]");
+    if (!link) return;
+    const href = link.getAttribute("href") ?? "";
+    popupMenu(event, [
+      { text: "Open Link", action: () => invoke("open_link", { url: href }).catch(() => {}) },
+      { text: "Copy Link", action: () => copyValue(href, link.getAttribute("data-kind") ?? "link", link) },
+    ]);
   }
 
   /** An agent's report whole, else its first line. */
@@ -1006,6 +1110,15 @@
 
   /** A link clicked in the preview opens in the browser, not in place of Quas. */
   function openPreviewLink(event: MouseEvent) {
+    // What is found copies on a click, links only while labeled (F55);
+    // a click that ends selecting text leaves it to ⌘C.
+    const found = (event.target as Element).closest("[data-copy]");
+    if (found && (copyHints || !found.hasAttribute("data-url")) && !window.getSelection()?.toString()) {
+      event.preventDefault();
+      copyValue(found.getAttribute("data-copy") ?? "", found.getAttribute("data-kind") ?? "", found);
+      if (copyHints) endCopyHints();
+      return;
+    }
     const link = (event.target as Element).closest("a[href]");
     if (!link) return;
     event.preventDefault();
@@ -3279,9 +3392,11 @@
       {#if focusedRow}
         {@const row = focusedRow}
         {@const item = row.item}
+        <!-- Text with what can be copied in it marked (F55). -->
+        {#snippet copyText(text: string)}{#each copyParts(text) as part, index (index)}{#if part.url}<a href={part.copy} data-copy={part.copy} data-kind={part.kind} data-url="">{part.text}</a>{:else if part.copy !== undefined}<span class="copyable" data-copy={part.copy} data-kind={part.kind}>{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
         <!-- Clicks reach it from its links, which take the keyboard themselves. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink}>
+        <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink} oncontextmenu={previewMenu} oncopy={() => noteCopy("Selection", middleCut(window.getSelection()?.toString().replace(/\s+/g, " ").trim() ?? ""))}>
           <div class="notice-popup-head">
             <!-- Open by mouse without a double-click, as ↵ does. -->
             {#if item.source === "agent"}
@@ -3297,9 +3412,20 @@
               <span class="notice-popup-kind">{SOURCES.slack.glyph} {SOURCES.slack.name} · {item.why} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {/if}
           </div>
+          <!-- What the item has besides its text, while labeled (F55). -->
+          {#if copyHints}
+            <p class="aide-copy-extras">
+              {#if item.source === "agent"}
+                <span>Path <span class="copyable" data-copy={item.workspace} data-kind="workspace path">{item.workspace}</span></span>
+                {#each branchesOf(item.workspace) as branch (branch)}<span>Branch <span class="copyable" data-copy={branch} data-kind="branch">{branch}</span></span>{/each}
+              {:else if item.source === "slack" && item.link}
+                <span>Link <a href={item.link} data-copy={item.link} data-kind="Slack link" data-url="">{item.link}</a></span>
+              {/if}
+            </p>
+          {/if}
           {#if item.source === "agent"}
             <!-- Rendered from Markdown and sanitized (F47-12). -->
-            <div class="notice-popup-text">{@html renderMarkdown(agentText(item))}</div>
+            <div class="notice-popup-text">{@html markCopyable(renderMarkdown(agentText(item)))}</div>
             <!-- The same tab's earlier done reports, folded. -->
             {#if row.older.length}
               <details class="aide-older">
@@ -3329,7 +3455,7 @@
                   Summary by Claude · {aideTime(summary.at)}{#if since} · {since} new {since === 1 ? "reply" : "replies"} since · <button class="link-button" onclick={() => summarize(item)}>Update <kbd>S</kbd></button>{/if}
                 </p>
                 <div class="aide-digest-text">
-                  {#each summary.text.split("\n").filter((line) => line.trim()) as line, index (index)}<p>{line}</p>{/each}
+                  {#each summary.text.split("\n").filter((line) => line.trim()) as line, index (index)}<p>{@render copyText(line)}</p>{/each}
                 </div>
               </div>
             {/if}
@@ -3349,14 +3475,14 @@
                     <div class="aide-context-line" class:item={row.item} class:you={row.line.you} class:open>
                       <span class="who">{row.item ? "▸ " : ""}{row.line.you ? "You" : row.line.from}</span>
                       <span class="when">{contextTime(row.line.ts)}</span>
-                      <span class="what">{row.item || open ? row.line.text : row.line.text.split("\n")[0]}</span>
+                      <span class="what">{@render copyText(row.item || open ? row.line.text : row.line.text.split("\n")[0])}</span>
                     </div>
                   {/if}
                 {/each}
               </div>
             {:else}
               <!-- What the message says, as written, until its context comes. -->
-              <div class="notice-popup-text aide-slack-text">{item.text}</div>
+              <div class="notice-popup-text aide-slack-text">{@render copyText(item.text)}</div>
               {#if known?.loading && !known.context}<p class="aide-context-head">Loading thread…</p>
               {:else if known?.failed}<p class="aide-context-head">Couldn't load the thread.</p>{/if}
             {/if}
@@ -3428,8 +3554,15 @@
         </aside>
       {/if}
       </div>
+      <!-- What was copied, for a moment, above the key bar (F55-3). -->
+      {#if copyNote}<div class="aide-copy-note" class:dim={copyNote.dim} role="status" transition:fade={{ duration: 120 }}>{#if copyNote.dim}{copyNote.what}{:else}Copied {copyNote.what} <span class="aide-copy-value">{copyNote.value}</span>{/if}</div>{/if}
       {#if !keyBarHidden}
         <footer class="keybar" aria-label="Aide keys">
+          {#if copyHints}
+            <span class="hint">Copy <kbd>1–9</kbd> <kbd>a–z</kbd></span>
+            <span class="hint">Scroll <kbd>⇧↑↓</kbd></span>
+            <span class="hint">Cancel <kbd>esc</kbd></span>
+          {:else}
           <span class="hint">Move <kbd>↑↓</kbd></span>
           <span class="hint">Section <kbd>⌥↑↓</kbd></span>
           <span class="hint">Open <kbd>↵</kbd></span>
@@ -3440,7 +3573,9 @@
             <span class="hint">{newSince(focusedRow.key) ? "Update" : "Summarize"} <kbd>S</kbd></span>
             <span class="hint">Thread <kbd>T</kbd></span>
           {/if}
+          <span class="hint">Copy… <kbd>Y</kbd></span>
           <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
+          {/if}
           <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
           {#if slackInvite}<span class="aide-invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></span>{/if}
         </footer>
@@ -3556,6 +3691,40 @@
   .app :global(.aide-preview kbd) {
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  /* What can be copied whole: a dotted line under it only (F55). */
+  .app :global(.aide-preview .copyable),
+  .app :global(.aide-preview code[data-copy]) {
+    text-decoration: underline dotted var(--line-strong) 1px;
+    text-underline-offset: 3px;
+    cursor: copy;
+  }
+
+  /* Labeled, its label in front of it, so it covers no text. */
+  .app :global(.aide-preview [data-hint]) {
+    border-radius: 2px;
+    background: var(--accent-bg);
+  }
+
+  .app :global(.aide-preview [data-hint])::before {
+    content: attr(data-hint);
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: 1px;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: var(--fg-strong);
+    color: var(--bg-0);
+    font: 600 10px/14px Menlo, monospace;
+    text-decoration: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .app :global(.aide-preview .copy-flash) {
+    border-radius: 2px;
+    background: var(--accent-bg);
   }
 
   /* A zoomed tab's terminal fills the window (F28): everything around it,
@@ -5450,5 +5619,59 @@
 
   .terminals :global(.pane[hidden]) {
     display: none;
+  }
+
+  /* What the item has besides its text, while labeled (F55). */
+  .aide-copy-extras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0 0 8px;
+    padding-left: 16px;
+    font-size: 11px;
+    color: var(--fg-mid);
+  }
+
+  .aide-copy-extras > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .aide-copy-extras .copyable,
+  .aide-copy-extras a {
+    color: var(--fg);
+  }
+
+  /* What was copied, for a moment: a toast above the key bar. */
+  .aide-copy-note {
+    position: fixed;
+    bottom: 48px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    max-width: 60vw;
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--bg-3);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+    color: var(--success);
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    zoom: var(--ui-zoom, 1);
+  }
+
+  .aide-copy-note.dim {
+    color: var(--fg-mid);
+  }
+
+  .aide-copy-value {
+    font-family: Menlo, monospace;
+    font-size: 11px;
+    color: var(--fg-strong);
   }
 </style>

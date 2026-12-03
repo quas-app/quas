@@ -1901,3 +1901,25 @@ Summarizing on its own, a summary in the item's row, more of a thread than F54-1
 ### Verification
 
 `src/lib/aide.test.ts` checks which lines show and what is sent; `src-tauri/src/slack.rs` checks how a failure is told. In the app: a reply in a long thread shows its context at once, and `S` gives a summary that names what is asked.
+
+## F55. Copying what an Aide item names (experimental)
+
+### Goal
+
+An item often names what the user then needs elsewhere: a pull request, an issue, a commit, a file, a link. Copying it by selecting text is slow and easy to get wrong; each should be copied whole with a key or a click.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F55-1 | In an item's preview, Quas finds by rule links, `#<n>` and `<owner>/<repo>#<n>`, Jira keys such as `ABC-123`, git hashes of 7 to 40 hex digits with a letter and a digit, file paths with a folder in them (and a line number when given), and inline code, without its backticks; in an agent's report, in a Slack message, its context lines and its summary. Each shows with a dotted line under it, its look otherwise kept, and a click copies it; a link opens on a click, and its menu has `Open Link` and `Copy Link`. A code block is left as it is. |
+| F55-2 | `Y`, read by its place on the keyboard, labels each, once where it first shows, `1`–`9`, `0`, then `a`–`z` without `y`, in front of it, and shows under the preview's head what the item has besides: `Path` and `Branch` for an agent's report, `Link` for a Slack message, labeled first; when there is only one, it is copied at once. A label's key or a click copies it and leaves. `Y` and `esc` leave without copying, `↑↓` leave and move, `⇧↑↓` scroll, and other keys do nothing. The key bar then shows `Copy 1–9 a–z  Scroll ⇧↑↓  Cancel esc`; otherwise it lists `Copy… Y`. |
+| F55-3 | What is copied flashes, and a toast above the key bar shows `Copied <what it is> <value>`, such as `Copied commit f3394b1`, the value cut in the middle past 40 characters, for 2 seconds; `⇧⌘C` shows `Copied Slack link <link>` and ⌘C on a selection `Copied selection <text>` the same way. With nothing to copy, `Y` shows `Nothing to copy in this item.` so, dim. |
+
+### Out of scope
+
+Opening or sending what is found, finding by a model, and copying from a notification's popup.
+
+### Verification
+
+`src/lib/copyable.test.ts` checks what is found and the labels' keys. In the app: `Y` on an agent's report labels its path and branch first, and a label's key puts it on the clipboard.
