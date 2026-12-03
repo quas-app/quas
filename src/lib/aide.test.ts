@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, type SlackFound } from "$lib/aide";
+import { dayLabel, feed, itemKey, itemState, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, type SlackFound, contextRows, type ContextLine, type SlackContext } from "$lib/aide";
 import type { Notice } from "$lib/notifications";
 
 const notice = (at: number): Notice => ({ workspace: "/w/quas", terminal: "t", tab: "Claude Code", kind: "done", at, read: true });
@@ -126,5 +126,36 @@ describe("what an item sends to an agent (F53-3)", () => {
     const sent = agentPrompt(item, "Check the PR");
     expect(sent).toMatch(/^A Slack message from Flora in #dev, /);
     expect(sent).toContain("> Deploy Monday?\n> PR is ready\nLink: https://x/p1\n\nCheck the PR");
+  });
+});
+
+describe("contextRows", () => {
+  const line = (n: number, from = `p${n}`): ContextLine => ({ ts: `${n}.0`, n, from, you: false, text: `m${n}` });
+  const thread = (total: number, ns: number[]): SlackContext => ({ thread: true, total, lines: ns.map((n) => line(n)) });
+
+  it("folds a thread to its first, three before, the item and three after, counting what is left out", () => {
+    const context = thread(20, [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    const rows = contextRows(context, "8.0", false);
+    expect(rows.map((row) => ("more" in row ? `+${row.more}` : row.line.n))).toEqual([0, "+4", 5, 6, 7, 8, 9, 10, 11, "+8"]);
+    expect(rows.find((row) => "line" in row && row.item)).toEqual({ line: context.lines[4], item: true });
+  });
+
+  it("shows outside a thread the three before the item and the item", () => {
+    const context: SlackContext = { thread: false, total: 6, lines: [0, 1, 2, 3, 4, 5].map((n) => line(n)) };
+    expect(contextRows(context, "5.0", false).map((row) => ("line" in row ? row.line.n : -1))).toEqual([2, 3, 4, 5]);
+  });
+
+  it("shows everything read when open", () => {
+    const context = thread(40, [0, 10, 11, 12]);
+    expect(contextRows(context, "11.0", true)).toHaveLength(4);
+  });
+});
+
+describe("agentPrompt with context", () => {
+  it("adds the thread, the message marked, before the instruction", () => {
+    const item = { source: "slack", at: 0, channel: "C1", ts: "2.0", place: "dev", kind: "channel", from: "Flora", text: "Ship it tomorrow?", why: "Reply in your thread", link: "" } as const;
+    const context: SlackContext = { thread: true, total: 3, lines: [{ ts: "1.0", n: 0, from: "Jin", you: false, text: "When do we ship?" }, { ts: "2.0", n: 1, from: "Flora", you: false, text: "Ship it tomorrow?" }, { ts: "3.0", n: 2, from: "Alice", you: true, text: "Checking" }] };
+    const sent = agentPrompt(item, "Find out", context);
+    expect(sent).toContain("The thread it is in (3 messages; the message is marked ▸):\nJin: When do we ship?\n▸ Flora: Ship it tomorrow?\nAlice (me): Checking\n\nFind out");
   });
 });

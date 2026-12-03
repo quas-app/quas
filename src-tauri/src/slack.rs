@@ -99,6 +99,10 @@ pub struct Slack {
     asleep: AtomicBool,
     /// The socket's connection, to close it before sleep.
     stream: Mutex<Option<std::net::TcpStream>>,
+    /// The user's Slack id, once connected, to tell their own messages.
+    me: Mutex<Option<String>>,
+    /// Names fetched for items' context, kept across them.
+    names: Mutex<Names>,
 }
 
 #[derive(Clone, Serialize)]
@@ -481,6 +485,7 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
     let auth = api.call("auth.test", &user_token, &[])?;
     let mut me = Me { id: auth["user_id"].as_str().unwrap_or_default().to_owned(), ..Me::default() };
     *app.state::<Slack>().user.lock().unwrap() = auth["user"].as_str().map(str::to_owned);
+    *app.state::<Slack>().me.lock().unwrap() = Some(me.id.clone());
     *app.state::<Slack>().team.lock().unwrap() = auth["team"].as_str().map(str::to_owned);
     if let Ok(groups) = api.call("usergroups.list", &user_token, &[("include_users", "true")]) {
         for group in groups["usergroups"].as_array().into_iter().flatten() {
@@ -951,6 +956,183 @@ fn keep(app: &AppHandle, api: &Api, token: &str, names: &mut Names, event: &Valu
     aide::keep_slack(app, &item)
 }
 
+// ---- An item's context and its summary (F54) ----
+
+/// How much of a thread comes with an item: its first message, the latest
+/// replies, and those around the item; or, outside a thread, what came
+/// before it in the conversation.
+const CONTEXT_REPLIES: usize = 30;
+const CONTEXT_AROUND: usize = 3;
+const CONTEXT_BEFORE: &str = "16";
+/// A bound on the pages of a thread's replies, of 200 each.
+const CONTEXT_PAGES: usize = 5;
+/// Claude Code without tools, files, settings or a kept session, on a
+/// small model: it reads the conversation from stdin and writes the summary.
+const SUMMARY_SCRIPT: &str = "exec claude -p --model haiku --tools '' --no-session-persistence --strict-mcp-config --setting-sources ''";
+/// How long a summary may take before it is given up.
+const SUMMARY_WAIT: Duration = Duration::from_secs(90);
+const SUMMARY_PROMPT: &str = "Summarize this Slack conversation for {me}, to whom the message marked with \u{25b8} came. \
+Write in the language the messages are written in, as plain text without Markdown, bullets, headings or a preamble, \
+one point per line, each line ending with a line break: \
+first what the conversation is about; then what, if anything, is asked of {me}; then what has been decided or where it stands. \
+Two to four short lines in all. Use the names as written, and say nothing the messages do not.";
+
+/// One message around an item, as Aide shows it.
+#[derive(Clone, Serialize)]
+pub struct Line {
+    ts: String,
+    /// Its place in the thread, the first message 0, or in what was read.
+    n: usize,
+    from: String,
+    /// Whether the user wrote it.
+    you: bool,
+    text: String,
+}
+
+/// What came around an item: its thread, or what came before it.
+#[derive(Clone, Serialize)]
+pub struct Context {
+    thread: bool,
+    /// How many messages the thread has, its first included, or were read.
+    total: usize,
+    /// By time, the item among them.
+    lines: Vec<Line>,
+}
+
+/// A summary of an item's context, and how many messages it was made from.
+#[derive(Serialize)]
+pub struct Summary {
+    text: String,
+    total: usize,
+}
+
+/// Reads the thread an item is in, or what came before it, with the
+/// user's token, which no model sees.
+fn context_of(app: &AppHandle, channel: &str, ts: &str) -> Result<Context, String> {
+    let token = token("user").ok_or("keychain: tokens_missing")?;
+    let api = Api::new()?;
+    let slack = app.state::<Slack>();
+    let me = slack.me.lock().unwrap().clone().unwrap_or_default();
+    // A reply is answered alone; its thread is read from its first message.
+    let first = api.call("conversations.replies", &token, &[("channel", channel), ("ts", ts), ("limit", "1")])?;
+    let root = first["messages"][0]["thread_ts"].as_str().unwrap_or(ts).to_owned();
+    let mut messages = Vec::new();
+    let mut cursor = String::new();
+    for _ in 0..CONTEXT_PAGES {
+        let mut params = vec![("channel", channel), ("ts", root.as_str()), ("limit", "200")];
+        if !cursor.is_empty() {
+            params.push(("cursor", cursor.as_str()));
+        }
+        let page = api.call("conversations.replies", &token, &params)?;
+        messages.extend(page["messages"].as_array().cloned().unwrap_or_default());
+        cursor = page["response_metadata"]["next_cursor"].as_str().unwrap_or_default().to_owned();
+        if cursor.is_empty() {
+            break;
+        }
+    }
+    let (thread, total, picked): (bool, usize, Vec<(usize, Value)>) = if messages.len() > 1 {
+        let total = messages.len().max(messages[0]["reply_count"].as_u64().map_or(0, |count| count as usize + 1));
+        let at = messages.iter().position(|message| message["ts"].as_str() == Some(ts)).unwrap_or(messages.len() - 1);
+        let read = messages.len();
+        let picked = messages.into_iter().enumerate().filter(|(n, _)| *n == 0 || n + CONTEXT_REPLIES >= read || n.abs_diff(at) <= CONTEXT_AROUND).collect();
+        (true, total, picked)
+    } else {
+        let page = api.call("conversations.history", &token, &[("channel", channel), ("latest", ts), ("inclusive", "true"), ("limit", CONTEXT_BEFORE)])?;
+        let mut before = page["messages"].as_array().cloned().unwrap_or_default();
+        before.reverse();
+        (false, before.len(), before.into_iter().enumerate().collect())
+    };
+    let mut names = slack.names.lock().unwrap();
+    let lines = picked.into_iter().map(|(n, message)| line(&api, &token, &mut names, &me, n, &message)).collect();
+    Ok(Context { thread, total, lines })
+}
+
+/// A message as a line of context: who wrote it, by name, and its text
+/// made readable.
+fn line(api: &Api, token: &str, names: &mut Names, me: &str, n: usize, message: &Value) -> Line {
+    let user = message["user"].as_str().unwrap_or_default();
+    let from = if user.is_empty() {
+        message["bot_profile"]["name"].as_str().or(message["username"].as_str()).unwrap_or("bot").to_owned()
+    } else {
+        names.person(api, token, user)
+    };
+    let mut people = |id: &str| names.person(api, token, id);
+    let cell = std::cell::RefCell::new(&mut people);
+    let text = readable(message["text"].as_str().unwrap_or_default(), &|id| (cell.borrow_mut())(id));
+    Line { ts: message["ts"].as_str().unwrap_or_default().to_owned(), n, from, you: !user.is_empty() && user == me, text }
+}
+
+/// Why a summary could not be made, in a few words, from what Claude Code
+/// said: its usage limit, with when it resets, or its first line.
+pub fn summary_failure(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("Warning:")).collect();
+    if let Some(limit) = lines.iter().find(|line| line.to_lowercase().contains("limit")) {
+        let lower = limit.to_lowercase();
+        return match lower.find("resets ") {
+            Some(at) => format!("usage limit reached, resets {}", limit[at + 7..].trim_end_matches(['.', ')'])),
+            None => "usage limit reached".to_owned(),
+        };
+    }
+    lines.first().map_or_else(|| "no answer".to_owned(), |line| line.chars().take(120).collect())
+}
+
+/// The context of an item, for its preview.
+#[tauri::command(async)]
+pub fn slack_context(app: AppHandle, channel: String, ts: String) -> Result<Context, String> {
+    context_of(&app, &channel, &ts)
+}
+
+/// Summarizes an item's context with Claude Code: only the conversation's
+/// text goes to it, never a token.
+#[tauri::command(async)]
+pub fn slack_summarize(app: AppHandle, channel: String, ts: String) -> Result<Summary, String> {
+    let context = context_of(&app, &channel, &ts).map_err(|_| "couldn't load the thread".to_owned())?;
+    let me = app.state::<Slack>().user.lock().unwrap().clone().unwrap_or_else(|| "the user".to_owned());
+    let conversation: Vec<String> = context
+        .lines
+        .iter()
+        .map(|line| {
+            let mark = if line.ts == ts { "\u{25b8} " } else { "" };
+            let from = if line.you { format!("{me} (the user)") } else { line.from.clone() };
+            format!("{mark}{from}: {}", line.text.replace('\n', "\n  "))
+        })
+        .collect();
+    let prompt = format!("{}\n\n<conversation>\n{}\n</conversation>\n", SUMMARY_PROMPT.replace("{me}", &me), conversation.join("\n"));
+    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+    let mut child = Command::new(shell)
+        .args(["-l", "-c", SUMMARY_SCRIPT])
+        .current_dir(std::env::temp_dir())
+        .env_remove("CLAUDECODE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Claude Code isn't installed.".to_owned())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(prompt.as_bytes());
+    }
+    // Given up after a while, so a summary never waits for ever.
+    let done = Arc::new(AtomicBool::new(false));
+    let (pid, finished) = (child.id(), done.clone());
+    std::thread::spawn(move || {
+        std::thread::sleep(SUMMARY_WAIT);
+        if !finished.load(Ordering::SeqCst) {
+            let _ = Command::new("kill").arg(pid.to_string()).status();
+        }
+    });
+    let output = child.wait_with_output().map_err(|error| error.to_string());
+    done.store(true, Ordering::SeqCst);
+    let output = output?;
+    let said = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if output.status.code() == Some(127) {
+        return Err("Claude Code isn't installed.".to_owned());
+    }
+    if !output.status.success() || said.is_empty() {
+        return Err(summary_failure(&format!("{said}\n{}", String::from_utf8_lossy(&output.stderr))));
+    }
+    Ok(Summary { text: said, total: context.total })
+}
+
 // ---- Commands ----
 
 /// Starts reading Slack, or again from scratch after the tokens changed.
@@ -1018,6 +1200,14 @@ pub fn slack_status(slack: State<Slack>) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_summary_failure_says_the_usage_limit_and_its_reset() {
+        assert_eq!(summary_failure("Warning: sign-in ends soon\nYou've hit your usage limit · resets 3pm (America/Los_Angeles)"), "usage limit reached, resets 3pm (America/Los_Angeles");
+        assert_eq!(summary_failure("Claude AI usage limit reached"), "usage limit reached");
+        assert_eq!(summary_failure("\nWarning: x\nSomething else broke\nmore"), "Something else broke");
+        assert_eq!(summary_failure(""), "no answer");
+    }
 
     fn me() -> Me {
         Me {

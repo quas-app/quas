@@ -171,12 +171,55 @@ export function dayLabel(at: number, now: number): string {
  * instruction; for an agent's own report, the instruction alone, as the
  * agent has the conversation.
  */
-export function agentPrompt(item: FeedItem, instruction: string): string {
+export function agentPrompt(item: FeedItem, instruction: string, context?: SlackContext): string {
   const said = instruction.trim();
   if (item.source !== "slack") return said;
   const when = new Date(item.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   const where = item.place ? `in #${item.place}` : "in a direct message";
   const quoted = item.text.split("\n").map((line) => `> ${line}`).join("\n");
   const link = item.link ? `\nLink: ${item.link}` : "";
-  return `A Slack message from ${item.from} ${where}, ${when}:\n${quoted}${link}\n\n${said}`;
+  return `A Slack message from ${item.from} ${where}, ${when}:\n${quoted}${link}\n\n${conversation(context, item.ts)}${said}`;
+}
+
+/** The conversation around a message, as an agent reads it (F54-4): its thread, or what came before it, the message marked. */
+function conversation(context: SlackContext | undefined, ts: string): string {
+  if (!context || context.lines.length < 2) return "";
+  const head = context.thread ? `The thread it is in (${context.total} messages; the message is marked ▸):` : "What came before it (the message is marked ▸):";
+  const lines = context.lines.map((line) => `${line.ts === ts ? "▸ " : ""}${line.you ? `${line.from} (me)` : line.from}: ${line.text.replace(/\n/g, "\n  ")}`);
+  return `${head}\n${lines.join("\n")}\n\n`;
+}
+
+/** One message around a Slack item, as Quas reads it (F54-1); `n` is its place in the thread, the first message 0. */
+export type ContextLine = { ts: string; n: number; from: string; you: boolean; text: string };
+/** A Slack item's thread, or what came before it; `total` counts the thread's messages, its first included. */
+export type SlackContext = { thread: boolean; total: number; lines: ContextLine[] };
+/** A row of the context block: a message, or how many are left out there. */
+export type ContextRow = { line: ContextLine; item: boolean } | { more: number };
+
+/** How many messages a thread's context leaves before the summary button is lit (F54-3). */
+export const LONG_THREAD = 6;
+
+/**
+ * What the context block shows (F54-2). Folded, a thread shows its first
+ * message, the three before the item, the item and the three after, with
+ * how many are left out between; outside a thread, the three before the
+ * item and the item. Open, everything read.
+ */
+export function contextRows(context: SlackContext, ts: string, open: boolean): ContextRow[] {
+  const lines = context.lines;
+  const found = lines.findIndex((line) => line.ts === ts);
+  const at = found < 0 ? lines.length - 1 : found;
+  const row = (line: ContextLine): ContextRow => ({ line, item: line.ts === ts });
+  if (open) return lines.map(row);
+  if (!context.thread) return lines.slice(Math.max(0, at - 3), at + 1).map(row);
+  const shown = lines.filter((_, index) => index === 0 || Math.abs(index - at) <= 3);
+  const rows: ContextRow[] = [];
+  let last = -1;
+  for (const line of shown) {
+    if (line.n > last + 1) rows.push({ more: line.n - last - 1 });
+    rows.push(row(line));
+    last = line.n;
+  }
+  if (context.total - 1 > last) rows.push({ more: context.total - 1 - last });
+  return rows;
 }

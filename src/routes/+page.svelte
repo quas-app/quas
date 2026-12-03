@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -29,7 +29,7 @@
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, type AgentItem, type FeedItem, type Row, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, contextRows, LONG_THREAD, type AgentItem, type FeedItem, type Row, type SlackContext, type SlackFound } from "$lib/aide";
   import { SLACK_APP_LIST_URL } from "$lib/slack";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
@@ -563,6 +563,71 @@
     return panes.get(id)?.shell === undefined ? null : id;
   }
 
+  // A Slack item's context and summary (F54). The context is read when its
+  // preview shows and again after a minute; the summary only on S.
+  const CONTEXT_FRESH_MS = 60_000;
+  const SUMMARIES_KEY = "quas.aideSummaries";
+  const THREAD_OPEN_KEY = "quas.aideThreadOpen";
+  type Summary = { text: string; total: number; at: number };
+  let slackContexts = $state<Record<string, { at: number; loading?: boolean; failed?: boolean; context?: SlackContext }>>({});
+  let summaries = $state<Record<string, Summary>>(readJson(SUMMARIES_KEY) as Record<string, Summary>);
+  let summaryWork = $state<Record<string, { working: boolean; error?: string }>>({});
+  let threadOpen = $state<Record<string, boolean>>(readJson(THREAD_OPEN_KEY) as Record<string, boolean>);
+
+  function loadContext(item: SlackFound) {
+    const key = itemKey({ ...item, source: "slack" });
+    const known = slackContexts[key];
+    if (known && (known.loading || Date.now() - known.at < CONTEXT_FRESH_MS)) return;
+    slackContexts[key] = { ...known, at: Date.now(), loading: true };
+    invoke<SlackContext>("slack_context", { channel: item.channel, ts: item.ts })
+      .then((context) => (slackContexts[key] = { at: Date.now(), context }))
+      .catch(() => (slackContexts[key] = { at: Date.now(), context: known?.context, failed: !known?.context }));
+  }
+
+  $effect(() => {
+    const row = focusedRow;
+    if (aideShown && row?.item.source === "slack") {
+      const item = row.item;
+      untrack(() => loadContext(item));
+    }
+  });
+
+  /** Makes the item's summary, or makes it again; it goes on while other items are looked at (F54-3). */
+  async function summarize(item: SlackFound) {
+    const key = itemKey({ ...item, source: "slack" });
+    if (summaryWork[key]?.working) return;
+    summaryWork[key] = { working: true };
+    try {
+      const made = await invoke<{ text: string; total: number }>("slack_summarize", { channel: item.channel, ts: item.ts });
+      summaries = { ...summaries, [key]: { ...made, at: Date.now() } };
+      keepJson(SUMMARIES_KEY, summaries);
+      summaryWork[key] = { working: false };
+    } catch (error) {
+      summaryWork[key] = { working: false, error: String(error) };
+    }
+  }
+
+  /** Opens or folds the item's whole context, remembered per item. */
+  function toggleThread(key: string) {
+    threadOpen = { ...threadOpen, [key]: !threadOpen[key] };
+    if (!threadOpen[key]) delete threadOpen[key];
+    keepJson(THREAD_OPEN_KEY, threadOpen);
+  }
+
+  /** How many replies came after the item's summary was made. */
+  function newSince(key: string): number {
+    const summary = summaries[key];
+    const context = slackContexts[key]?.context;
+    return summary && context?.thread ? Math.max(0, context.total - summary.total) : 0;
+  }
+
+  /** A context line's time: the hour, or the day when not today. */
+  function contextTime(ts: string): string {
+    const date = new Date(Number(ts) * 1000);
+    if (date.toDateString() === new Date(now).toDateString()) return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    return date.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
   /** Types the item and the instruction into the target agent's prompt and submits it (F53-4). */
   async function send(markDone: boolean) {
     const row = focusedRow;
@@ -574,7 +639,7 @@
     const id = await attachedTab(target);
     const handle = id === null ? undefined : panes.get(id)?.handle;
     if (!handle || !sending) return void (sendError = "Its tab could not be opened.");
-    const text = agentPrompt(row.item, sending.text);
+    const text = agentPrompt(row.item, sending.text, slackContexts[sending.key]?.context);
     handle.paste(text);
     // Return once the paste has landed, so it submits the whole of it.
     setTimeout(() => handle.write("\r"), 80);
@@ -902,6 +967,8 @@
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
     else if (event.code === "KeyA" && !event.shiftKey) startSend();
     else if (event.code === "KeyE" && !event.shiftKey) resolveRow(true);
+    else if (event.code === "KeyS" && !event.shiftKey && focusedRow?.item.source === "slack") summarize(focusedRow.item);
+    else if (event.code === "KeyT" && !event.shiftKey && focusedRow?.item.source === "slack") toggleThread(focusedRow.key);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
     else if (event.key === "Escape") toggleAide();
     // Tab moves the focus nowhere in the view.
@@ -3243,8 +3310,56 @@
               </details>
             {/if}
           {:else if item.source === "slack"}
-            <!-- What the message says, as written. -->
-            <div class="notice-popup-text aide-slack-text">{item.text}</div>
+            {@const key = itemKey(item)}
+            {@const known = slackContexts[key]}
+            {@const work = summaryWork[key]}
+            {@const summary = summaries[key]}
+            {@const since = newSince(key)}
+            <!-- A summary made on S, above what it sums up (F54-3). -->
+            {#if work?.working}
+              <div class="aide-digest"><p class="aide-digest-label"><span class="working"></span> Summarizing…</p></div>
+            {:else if work?.error}
+              <div class="aide-digest">
+                <p class="aide-digest-label"><button class="link-button" onclick={() => summarize(item)}>Try again <kbd>S</kbd></button></p>
+                <p class="aide-digest-failed">Couldn't summarize: {work.error.replace(/\.$/, "")}.</p>
+              </div>
+            {:else if summary}
+              <div class="aide-digest">
+                <p class="aide-digest-label">
+                  Summary by Claude · {aideTime(summary.at)}{#if since} · {since} new {since === 1 ? "reply" : "replies"} since · <button class="link-button" onclick={() => summarize(item)}>Update <kbd>S</kbd></button>{/if}
+                </p>
+                <div class="aide-digest-text">
+                  {#each summary.text.split("\n").filter((line) => line.trim()) as line, index (index)}<p>{line}</p>{/each}
+                </div>
+              </div>
+            {/if}
+            <!-- The thread, or what came before, the message in its place (F54-1, F54-2). -->
+            {#if known?.context && known.context.lines.some((line) => line.ts === item.ts)}
+              {@const context = known.context}
+              {@const open = !!threadOpen[key]}
+              <div class="aide-context">
+                <p class="aide-context-head">
+                  <span>{context.thread ? `Thread · ${context.total} messages` : item.place ? `Earlier in #${item.place}` : `Earlier with ${item.from}`}</span>
+                  <button class="tool aide-summarize" class:lit={context.thread && context.total >= LONG_THREAD} onclick={() => summarize(item)}>{since ? "Update" : "Summarize"} <kbd>S</kbd></button>
+                </p>
+                {#each contextRows(context, item.ts, open) as row, index (index)}
+                  {#if "more" in row}
+                    <p class="aide-context-more">· {row.more} more · Thread <kbd>T</kbd></p>
+                  {:else}
+                    <div class="aide-context-line" class:item={row.item} class:you={row.line.you} class:open>
+                      <span class="who">{row.item ? "▸ " : ""}{row.line.you ? "You" : row.line.from}</span>
+                      <span class="when">{contextTime(row.line.ts)}</span>
+                      <span class="what">{row.item || open ? row.line.text : row.line.text.split("\n")[0]}</span>
+                    </div>
+                  {/if}
+                {/each}
+              </div>
+            {:else}
+              <!-- What the message says, as written, until its context comes. -->
+              <div class="notice-popup-text aide-slack-text">{item.text}</div>
+              {#if known?.loading && !known.context}<p class="aide-context-head">Loading thread…</p>
+              {:else if known?.failed}<p class="aide-context-head">Couldn't load the thread.</p>{/if}
+            {/if}
           {/if}
           <!-- What was sent to an agent, and the box to send it (F53). -->
           {#if aideSent[itemKey(item)]}
@@ -3321,6 +3436,10 @@
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint">Comment <kbd>C</kbd></span>
           <span class="hint">Send to agent <kbd>A</kbd></span>
+          {#if focusedRow?.item.source === "slack"}
+            <span class="hint">{newSince(focusedRow.key) ? "Update" : "Summarize"} <kbd>S</kbd></span>
+            <span class="hint">Thread <kbd>T</kbd></span>
+          {/if}
           <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
           <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
           {#if slackInvite}<span class="aide-invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></span>{/if}
@@ -4874,6 +4993,126 @@
   .aide-slack-text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* A summary Claude wrote, a step dimmer than people's words and labeled (F54-3). */
+  .aide-digest {
+    margin: 12px 0 0;
+    padding: 8px 0 8px 12px;
+    border-left: 2px solid var(--line-strong);
+  }
+
+  .aide-digest p {
+    margin: 0;
+  }
+
+  .aide-digest-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+
+  /* A point a paragraph, a little apart. */
+  .aide-digest-text {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+
+  .aide-digest-failed {
+    margin-top: 4px !important;
+    font-size: 12px;
+    color: var(--fg-mid);
+  }
+
+  /* The thread around a message, a line each, the message whole (F54-2). */
+  .aide-context {
+    margin: 12px 0;
+  }
+
+  .aide-context-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+
+  .aide-context .aide-context-head {
+    margin-top: 0;
+  }
+
+  .aide-summarize {
+    width: auto;
+    margin: -4px 0 -4px auto;
+    color: var(--fg-dim);
+  }
+
+  .aide-summarize.lit {
+    color: var(--fg);
+  }
+
+  .aide-context-line {
+    display: grid;
+    grid-template-columns: 96px auto 1fr;
+    gap: 0 8px;
+    align-items: baseline;
+    line-height: 18px;
+    font-size: 12px;
+  }
+
+  .aide-context-line .who {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg);
+  }
+
+  .aide-context-line .when {
+    font-size: 11px;
+    color: var(--fg-dim);
+  }
+
+  .aide-context-line .what {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg-mid);
+  }
+
+  .aide-context-line.open .what,
+  .aide-context-line.item .what {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .aide-context-line.item {
+    margin: 4px 0;
+  }
+
+  .aide-context-line.item .what {
+    font-size: 13px;
+    color: var(--fg-strong);
+  }
+
+  .aide-context-line.you .what {
+    color: var(--fg);
+  }
+
+  .aide-context-more {
+    margin: 0;
+    padding-left: 104px;
+    line-height: 18px;
+    font-size: 11px;
+    color: var(--fg-dim);
   }
 
   /* A message's two buttons sit where an agent's Open does, at the end. */

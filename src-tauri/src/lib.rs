@@ -965,6 +965,8 @@ pub fn run() {
             slack::slack_connect,
             slack::slack_disconnect,
             slack::slack_status,
+            slack::slack_context,
+            slack::slack_summarize,
             terminal_open,
             terminal_write,
             terminal_resize,

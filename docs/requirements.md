@@ -1866,15 +1866,38 @@ Acting on what Aide shows meant leaving it for the tab, and a Slack message had 
 |---|---|
 | F53-1 | `A`, read by its place on the keyboard as `C` is (F50-9), or the preview's `Send to agent A`, opens a box under the item's text, `What should the agent do?`, focused. Its text is kept per item as a draft across moving to other items and closing Aide; `esc` closes the box and keeps it. The key bar lists `Send to agent A`. |
 | F53-2 | An agent's report goes to its own tab, named above the box (`Send to quas · Claude Code`). A Slack message goes to an agent tab chosen from a list above the box of the agent tabs kept, those of workspaces not opened since Quas started included, the one sent to last first, then those of the workspace shown before Aide opened, then the rest; `Tab` moves between the list and the box and `↑` `↓` pick in the list. Nothing is guessed from names. |
-| F53-3 | What is typed for an agent's report is the instruction alone. For a Slack message it is `A Slack message from <author> in #<channel>` (or `in a direct message`), its time, its text quoted line by line, `Link: <permalink>`, a blank line, and the instruction. Quas sends nothing to Slack. |
+| F53-3 | What is typed for an agent's report is the instruction alone. For a Slack message it is `A Slack message from <author> in #<channel>` (or `in a direct message`), its time, its text quoted line by line, `Link: <permalink>`, a blank line, the conversation around it as F54-4 says once read, and the instruction. Quas sends nothing to Slack. |
 | F53-4 | `⌘↵` sends: a tab whose workspace has not been opened since Quas started is opened behind Aide first, its agent running on in quasd (F43); the text is pasted into the target's prompt as ⌘V would and submitted with Return, the box closes and its draft goes. For a Slack message `⇧⌘↵` also marks it dealt with. It is not sent, saying why in amber under the box, while the agent is at work (`<tab> is at work. Send when it stops.`), while its tab was closed, or while the user has typed into that tab since its agent last stopped (`Something is typed in <tab>'s prompt; clear it there first.`), so nothing is added to what they started. Until the first send, the box says `Sending types it into the agent's prompt and submits it; stop it there with esc.` |
 | F53-5 | A sent item's preview says `Sent to <tab> · <time>`, the tab a link that goes to it, with `What was sent` folded under it, and its row shows `→`. An agent's report is then dealt with as F50-10 says once the agent works again. There is no undo. |
 | F53-6 | An item whose agent is asking for a permission is not sent: `Waiting on a permission prompt. Open the tab to answer.`, since keys typed into such a prompt choose an answer. |
 
 ### Out of scope
 
-Sending when the agent stops, to a new tab or a new workspace, Slack threads as context, linking the agent's next report to the item, answering permission prompts from Aide, and sending several items at once.
+Sending when the agent stops, to a new tab or a new workspace, linking the agent's next report to the item, answering permission prompts from Aide, and sending several items at once.
 
 ### Verification
 
 `src/lib/aide.test.ts` checks what is typed for each kind of item. [tests/manual/f53-send-to-agent.md](../tests/manual/f53-send-to-agent.md) has the steps.
+
+## F54. A Slack message's context and summary (experimental)
+
+### Goal
+
+A Slack message in Aide is often a short reply that cannot be understood alone. Its preview now shows the conversation around it, which costs nothing, and on request a summary of it, which costs time and usage.
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| F54-1 | When a Slack item's preview shows, Quas reads with the user's token, which no model sees, the thread the message is in, its first message and its latest 30 replies and those around the message, or, outside a thread, the 15 messages before it; again when the preview shows a minute later. Until it comes the message shows as before with `Loading thread…`, and if it cannot be read, `Couldn't load the thread.` |
+| F54-2 | The context shows under `Thread · <n> messages`, or `Earlier in #<channel>` or `Earlier with <author>`, a message a line: name, time (the day when not today) and first line, the user's own as `You`. A thread shows its first message, the three before the message, the message whole and marked `▸`, and up to three after, with `· <n> more · Thread T` where messages are left out; outside a thread, the three before and the message. `T`, read by its place on the keyboard, shows everything read, each message whole, and folds it again; which items are open is kept. |
+| F54-3 | `S`, read by its place on the keyboard, or `Summarize S` at the end of the context's head, which is lit for a thread of six messages or more, has Claude Code summarize the context in two to four lines: what it is about, what is asked of the user, and where it stands. Claude Code runs on a small model without tools, files, settings or a kept session, and is given only the conversation's text. The summary shows above the context as `Summary by Claude · <time>`; while it is made, `Summarizing…`, and other items can be looked at meanwhile. It is never made on its own. It is kept per item; when the thread has new replies since, its label adds `<n> new replies since · Update S`, and `S` makes it again. A failure says `Couldn't summarize: <why>`, such as `Claude Code isn't installed.` or `usage limit reached, resets <time>`, with `Try again S`. The key bar lists `Summarize S` (or `Update S`) and `Thread T` for a Slack item. |
+| F54-4 | Sent to an agent (F53), a Slack message brings the conversation as read, not the summary: `The thread it is in (<n> messages; the message is marked ▸):` or `What came before it`, a message a line as `<name>: <text>`, the user's own as `<name> (me)`. |
+
+### Out of scope
+
+Summarizing on its own, a summary in the item's row, more of a thread than F54-1 reads, and context for agents' reports.
+
+### Verification
+
+`src/lib/aide.test.ts` checks which lines show and what is sent; `src-tauri/src/slack.rs` checks how a failure is told. In the app: a reply in a long thread shows its context at once, and `S` gives a summary that names what is asked.
