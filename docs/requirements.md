@@ -1555,6 +1555,7 @@ Restarting Quas does not stop what runs in its tabs. While Quas is developed in 
 | F43-10 | quasd and the app tell each other their protocol's version when they connect. A newer app speaks to an older quasd only in what that version understands, adding to messages but never changing them, and a quasd the app cannot speak to is left running its programs and started anew beside it under the next version's socket. |
 | F43-11 | Where programs did not outlive the restart, such as after a reboot, tabs come back as before: agents resume (F20-3, F22) and terminals show their kept screens (F23). |
 | F43-12 | With `QUAS_DEBUG=1` in its environment, the app, and the quasd it starts, write to a log beside quasd's socket each tab's opening, showing again and letting go, the output they pass on in bytes, and each program's end, so a tab that shows nothing can be traced to where its output stopped. Without it they write nothing. |
+| F43-13 | What the terminal would answer to the queries in a program's recent output, drawn again as it is shown again (F43-5), such as its background color or the cursor's place, is not sent to the program: it asked long ago, and a shell at its prompt took the answers for typing, `11;rgb:1111/1111/1111` left on the line after every restart. |
 
 ### Out of scope
 

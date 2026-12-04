@@ -310,6 +310,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   let disposed = false;
   /** When output last arrived, or 0 before any did. */
   let lastOutput = 0;
+  /** Set while the recent output of a program shown again is drawn (F43-13). */
+  let replaying = false;
 
   /**
    * Gives the terminal its size before its program starts or is shown again,
@@ -342,6 +344,9 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
         // Its recent output follows and draws it again, so what was drawn
         // for it meanwhile, such as its kept screen, goes (F43-5).
         term.reset();
+        replaying = true;
+        // In case nothing was kept: typing is not held back for long.
+        setTimeout(() => (replaying = false), 2000);
         return;
       }
       if (message instanceof ArrayBuffer) {
@@ -349,6 +354,8 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
         events.onOutput?.();
         const length = message.byteLength;
         term.write(new Uint8Array(message), () => {
+          // The recent output comes in one piece, the first after it.
+          replaying = false;
           rendered += length;
           if (rendered >= ACK_BATCH_BYTES && id !== null) {
             invoke("terminal_ack", { id, bytes: rendered });
@@ -408,6 +415,11 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   }
 
   term.onData((data) => {
+    // What the terminal answers to the queries in recent output drawn again,
+    // such as its colors or the cursor's place, is not sent: the program
+    // asked long ago, and the shell at its prompt would take the answers
+    // for typing (F43-13).
+    if (replaying) return;
     const way = wheelWay(data);
     if (way !== 0) wheel = { way, at: performance.now() };
     if (id !== null) invoke("terminal_write", { id, data });
