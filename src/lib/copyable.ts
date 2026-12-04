@@ -83,6 +83,23 @@ export function copyParts(text: string): Part[] {
 }
 
 /**
+ * A bare link as it shows: without its scheme, `www.`, query or fragment,
+ * cut at 40 characters with `…`. Opening and copying keep the whole.
+ */
+export function shortUrl(url: string): string {
+  const shown = url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[?#].*$/, "");
+  return shown.length > 40 ? `${shown.slice(0, 40)}…` : shown;
+}
+
+/** Shows a bare link `element` short, the whole in its tooltip, when anything was left out. */
+function showShort(element: Element, url: string) {
+  const short = shortUrl(url);
+  element.textContent = short;
+  element.classList.add("short-link");
+  if (short !== url.replace(/^https?:\/\//, "")) element.setAttribute("data-tip", url);
+}
+
+/**
  * Rendered HTML with what can be copied marked as `data-copy`: links by
  * where they go, inline code whole, and what is found in the rest of its
  * text. Code blocks are left as they are.
@@ -97,6 +114,8 @@ export function markCopyable(html: string): string {
       link.setAttribute("data-copy", href);
       link.setAttribute("data-kind", "link");
       link.setAttribute("data-url", "");
+      // A link whose text is its address shows short (F55-4).
+      if ((link.textContent ?? "").trim() === href) showShort(link, href);
     }
   }
   for (const code of root.querySelectorAll("code")) {
@@ -117,7 +136,8 @@ export function markCopyable(html: string): string {
     const pieces = parts.map((part) => {
       if (part.copy === undefined) return document.createTextNode(part.text);
       const element = document.createElement(part.url ? "a" : "span");
-      element.textContent = part.text;
+      if (part.url) showShort(element, part.copy);
+      else element.textContent = part.text;
       element.setAttribute("data-copy", part.copy);
       element.setAttribute("data-kind", part.kind ?? "");
       if (part.url) {

@@ -26,8 +26,8 @@
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
   import { renderMarkdown } from "$lib/markdown";
-  import { copyParts, hintLabel, markCopyable, middleCut, HINT_LABELS } from "$lib/copyable";
-  import { tip } from "$lib/tooltip";
+  import { copyParts, hintLabel, markCopyable, middleCut, shortUrl, HINT_LABELS } from "$lib/copyable";
+  import { tip, tipsWithin } from "$lib/tooltip";
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
@@ -3749,10 +3749,10 @@
         {@const row = focusedRow}
         {@const item = row.item}
         <!-- Text with what can be copied in it marked (F55). -->
-        {#snippet copyText(text: string)}{#each copyParts(text) as part, index (index)}{#if part.url}<a href={part.copy} data-copy={part.copy} data-kind={part.kind} data-url="">{part.text}</a>{:else if part.copy !== undefined}<span class="copyable" data-copy={part.copy} data-kind={part.kind}>{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
+        {#snippet copyText(text: string)}{#each copyParts(text) as part, index (index)}{#if part.url}<a class="short-link" href={part.copy} data-copy={part.copy} data-kind={part.kind} data-url="" data-tip={shortUrl(part.text) !== part.text.replace(/^https?:\/\//, "") ? part.text : undefined}>{shortUrl(part.text)}</a>{:else if part.copy !== undefined}<span class="copyable" data-copy={part.copy} data-kind={part.kind}>{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
         <!-- Clicks reach it from its links, which take the keyboard themselves. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <aside class="aide-preview" aria-label="Preview" onclick={openPreviewLink} oncontextmenu={previewMenu} oncopy={() => noteCopy("Selection", middleCut(window.getSelection()?.toString().replace(/\s+/g, " ").trim() ?? ""))}>
+        <aside class="aide-preview" aria-label="Preview" use:tipsWithin onclick={openPreviewLink} oncontextmenu={previewMenu} oncopy={() => noteCopy("Selection", middleCut(window.getSelection()?.toString().replace(/\s+/g, " ").trim() ?? ""))}>
           <div class="notice-popup-head">
             <!-- Open by mouse without a double-click, as ↵ does. -->
             {#if item.source === "agent"}

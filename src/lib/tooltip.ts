@@ -97,3 +97,36 @@ export function tip(node: HTMLElement, text: string | null | undefined) {
     },
   };
 }
+
+/**
+ * Tooltips for what is put in `root` as HTML, where `use:tip` cannot go:
+ * any element in it with `data-tip` shows that text as `tip` does.
+ */
+export function tipsWithin(root: HTMLElement) {
+  let over: HTMLElement | null = null;
+  const move = (event: MouseEvent) => {
+    const found = (event.target as Element | null)?.closest?.<HTMLElement>("[data-tip]") ?? null;
+    const element = found && root.contains(found) ? found : null;
+    if (element === over) return;
+    over = element;
+    clearTimeout(timer);
+    if (owner) hide();
+    if (element) timer = setTimeout(() => show(element, element.dataset.tip ?? ""), TIP_DELAY_MS);
+  };
+  const leave = () => {
+    over = null;
+    clearTimeout(timer);
+    hide();
+  };
+  root.addEventListener("mouseover", move);
+  root.addEventListener("mouseleave", leave);
+  root.addEventListener("mousedown", leave);
+  return {
+    destroy() {
+      root.removeEventListener("mouseover", move);
+      root.removeEventListener("mouseleave", leave);
+      root.removeEventListener("mousedown", leave);
+      if (over && owner === over) hide();
+    },
+  };
+}

@@ -45,6 +45,33 @@ kbd {
   vertical-align: 0.05em;
 }
 
+/* Links, one look everywhere (F33-10): the soft accent, underlined only
+   under the pointer, since a dotted line marks what copies (F55). */
+a,
+.link-button {
+  color: var(--accent-soft);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a:hover,
+.link-button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* A link shown short stays on one line. */
+.short-link {
+  white-space: nowrap;
+}
+
 html,
 body {
   margin: 0;

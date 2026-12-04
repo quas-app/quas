@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyParts, hintLabel, middleCut } from "$lib/copyable";
+import { copyParts, hintLabel, middleCut, shortUrl } from "$lib/copyable";
 
 const copies = (text: string) => copyParts(text).flatMap((part) => (part.copy === undefined ? [] : [part.copy]));
 
@@ -64,5 +64,12 @@ describe("middleCut", () => {
     const cut = middleCut("a".repeat(30) + "b".repeat(30));
     expect(cut).toHaveLength(40);
     expect(cut).toMatch(/^a+…b+$/);
+  });
+});
+
+describe("shortUrl", () => {
+  it("shows a link without its scheme, www, query or fragment, cut at 40", () => {
+    expect(shortUrl("https://www.example.com/a?b=1#c")).toBe("example.com/a");
+    expect(shortUrl("https://acmeworkspace.slack.com/archives/C0123456789/p1700000000000000?thread_ts=1.2")).toBe("acmeworkspace.slack.com/archives/C012345…");
   });
 });
