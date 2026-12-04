@@ -13,6 +13,7 @@ mod pty;
 mod quasd;
 mod refresh_rate;
 mod slack;
+mod store;
 mod usage;
 mod system_quit;
 mod zsh;
@@ -981,6 +982,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             notice::notice_show,
+            store::store_read,
+            store::store_write,
             aide::history_keep,
             aide::history_page,
             aide::aide_slack,

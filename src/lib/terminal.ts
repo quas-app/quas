@@ -1,5 +1,6 @@
 import { isShiftEnter, lineScrollStep, linesPerRepeat, pageScrollStep, turnsAfterFlip, wheelTurns, wheelWay, xtermTypes } from "$lib/keys";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { store } from "$lib/store";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -134,7 +135,7 @@ const SIZE_KEY = "quas.terminalSize:";
 /** The size a tab's terminal last showed at, for when it starts hidden (F23-5). */
 function lastSize(key: string): { cols: number; rows: number } | null {
   try {
-    const value = JSON.parse(localStorage.getItem(SIZE_KEY + key) ?? "null");
+    const value = JSON.parse(store.getItem(SIZE_KEY + key) ?? "null");
     return Number.isInteger(value?.cols) && Number.isInteger(value?.rows) && value.cols > 0 && value.rows > 0 ? value : null;
   } catch {
     return null;
@@ -143,14 +144,14 @@ function lastSize(key: string): { cols: number; rows: number } | null {
 
 function keepSize(key: string, cols: number, rows: number) {
   try {
-    localStorage.setItem(SIZE_KEY + key, JSON.stringify({ cols, rows }));
+    store.setItem(SIZE_KEY + key, JSON.stringify({ cols, rows }));
   } catch {
     // Only not kept.
   }
 }
 
 function forgetSize(key: string) {
-  localStorage.removeItem(SIZE_KEY + key);
+  store.removeItem(SIZE_KEY + key);
 }
 
 export type TerminalStart = {

@@ -828,15 +828,16 @@ Quitting Quas, or a restart while developing it, should not cost the tabs one ar
 | F20-2 | When a workspace is selected for the first time after Quas starts, or after the page reloads, its kept tabs come back in their order, groups and names, with the same tabs active and shown. Terminal tabs start a new shell in the workspace's directory. A workspace with nothing kept starts with a Claude Code tab as before (F8). |
 | F20-3 | An agent tab with a kept session starts its agent resuming it, so Claude Code continues the conversation it had (`claude --resume <session>`). Without a session, or for an agent with no way to resume, it starts anew. Since [F22](#f22-agent-tabs-without-setup) every Claude Code tab has a session from the start. |
 | F20-4 | Only the first workspace selected comes back at start; the others come back when first selected, so starting Quas does not start every workspace's agents at once. |
-| F20-5 | Tabs are kept as a preference of the window, in the webview's storage like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
+| F20-5 | Tabs are kept as a preference of the window, like the sidebar (F14-4), not as workspace state ([ADR 0004](decisions/0004-layout-as-state.md)). They are kept by the workspace's directory, so workspaces of the same name in another workspaces directory, such as the sandbox's, do not share them. What is kept for a workspace that disappears while Quas runs is dropped. A workspace removed while Quas is closed keeps what was kept for it, so a new one made at the same directory gets the old tabs. |
 | F20-6 | While a workspace's tabs are being brought back, what is kept for it stays as it was until they are all open and arranged, so a reload or restart in the middle loses no tab, name or group. |
 | F20-7 | With tabs in both groups, only the active tab's terminal shows a focused, blinking cursor once they come back; the other group's shows the unfocused one, as at any other time. |
 | F20-8 | A tab has one name, set when it opens after what it runs and numbered then when another tab shows it (F8, F36-3), and changed only by renaming it (F18). Every tab's name is kept as shown and comes back as it was, so a terminal shown as `Mustafar 2` is `Mustafar 2` again, wherever its group puts it. Tabs kept by earlier versions, which kept what a tab ran and its name only when renamed, are named by the name they kept, or else after what they ran, numbered in order (F36-4), and rewritten that way, with nothing else, when Quas starts. |
 | F20-9 | Every tab has an id of its own, chosen when it opens and kept with it, which never changes, unlike an agent's session after `/clear` (F22-4). quasd runs the tab's program under it, so the tab finds its program again (F43-2). A tab kept by an earlier version takes its session as its id. |
+| F20-10 | The window's preferences, kept tabs among them, and Aide's state are kept in one file in the app's data directory, `store.json`, readable only by the user, not in the webview's storage, so the app built for release and the one run with `npm run tauri dev` share them ([ADR 0018](decisions/0018-window-state-in-a-file.md)). The file is read before the window shows anything, and written again on every change and before quitting. What an earlier Quas kept in the webview's storage is moved into it once, when there is no file yet. |
 
 ### Out of scope
 
-What the terminals showed and the commands running in them ([backlog](backlog.md)), input sources, sharing kept tabs between the app built and the one run with `npm run tauri dev`, which have separate storage.
+What the terminals showed and the commands running in them ([backlog](backlog.md)), input sources, two Quas sharing one data directory running at once, which then write over each other's kept tabs.
 
 ### Verification
 
@@ -1495,7 +1496,7 @@ Quitting Quas, or a restart while developing it, should come back to the workspa
 | F41-1 | Quas keeps which workspace is selected whenever the selection changes. When it starts, or the page reloads, it selects that workspace instead of the first one, and its tabs come back (F20-2). |
 | F41-2 | Only that workspace's tabs come back at start; the first workspace is not started on the way (F20-4). |
 | F41-3 | If the kept workspace no longer exists, the first workspace is selected, as before. |
-| F41-4 | The selection is kept as a preference of the window, in the webview's storage, by the workspace's directory, as tabs are (F20-5). |
+| F41-4 | The selection is kept as a preference of the window (F20-10), by the workspace's directory, as tabs are (F20-5). |
 
 ### Verification
 

@@ -25,6 +25,7 @@
   } from "$lib/notifications";
   import type { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { droppedText } from "$lib/drop";
+  import { store, storeWritten } from "$lib/store";
   import { renderMarkdown } from "$lib/markdown";
   import { copyParts, hintLabel, markCopyable, middleCut, shortUrl, HINT_LABELS } from "$lib/copyable";
   import { tip, tipsWithin } from "$lib/tooltip";
@@ -140,7 +141,7 @@
   function toggleSidebar() {
     sidebarHidden = !sidebarHidden;
     try {
-      localStorage.setItem(SIDEBAR_KEY, String(sidebarHidden));
+      store.setItem(SIDEBAR_KEY, String(sidebarHidden));
     } catch {
       // Still toggles; it is only not remembered.
     }
@@ -163,17 +164,17 @@
   function readKeptNotices(): Notice[] {
     let kept: Notice[] = [];
     try {
-      kept = readNotices(JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "null"));
+      kept = readNotices(JSON.parse(store.getItem(NOTICES_KEY) ?? "null"));
     } catch {
       return [];
     }
     // Once: Aide's own reports join the history, and their key goes. A
     // failure here leaves the history as it was, never empty.
     try {
-      const old = localStorage.getItem(OLD_AIDE_REPORTS_KEY);
+      const old = store.getItem(OLD_AIDE_REPORTS_KEY);
       if (old === null) return kept;
       const merged = withOldReports(kept, JSON.parse(old));
-      localStorage.removeItem(OLD_AIDE_REPORTS_KEY);
+      store.removeItem(OLD_AIDE_REPORTS_KEY);
       return merged;
     } catch {
       return kept;
@@ -183,7 +184,7 @@
   $effect(() => {
     const kept = JSON.stringify(notices);
     try {
-      localStorage.setItem(NOTICES_KEY, kept);
+      store.setItem(NOTICES_KEY, kept);
     } catch {
       // Still shown; it is only not kept.
     }
@@ -320,7 +321,7 @@
 
   function readKeptUsageValue(): Usage | null {
     try {
-      return readKeptUsage(JSON.parse(localStorage.getItem(USAGE_KEY) ?? "null"));
+      return readKeptUsage(JSON.parse(store.getItem(USAGE_KEY) ?? "null"));
     } catch {
       return null;
     }
@@ -329,7 +330,7 @@
   $effect(() => {
     const kept = JSON.stringify(claudeUsage);
     try {
-      localStorage.setItem(USAGE_KEY, kept);
+      store.setItem(USAGE_KEY, kept);
     } catch {
       // Still shown; it is only not kept.
     }
@@ -387,7 +388,7 @@
     settingsShown = true;
     settingsSeen = true;
     try {
-      localStorage.setItem(SETTINGS_SEEN_KEY, "1");
+      store.setItem(SETTINGS_SEEN_KEY, "1");
     } catch {
       // Only shown again next time.
     }
@@ -410,7 +411,7 @@
 
   function readKeptComments(): Record<string, string> {
     try {
-      return readComments(JSON.parse(localStorage.getItem(AIDE_COMMENTS_KEY) ?? "null"));
+      return readComments(JSON.parse(store.getItem(AIDE_COMMENTS_KEY) ?? "null"));
     } catch {
       return {};
     }
@@ -419,7 +420,7 @@
   $effect(() => {
     const kept = JSON.stringify(aideComments);
     try {
-      localStorage.setItem(AIDE_COMMENTS_KEY, kept);
+      store.setItem(AIDE_COMMENTS_KEY, kept);
     } catch {
       // Still shown; it is only not kept.
     }
@@ -461,7 +462,7 @@
 
   function readJson(key: string): Record<string, any> {
     try {
-      const value = JSON.parse(localStorage.getItem(key) ?? "{}");
+      const value = JSON.parse(store.getItem(key) ?? "{}");
       return value && typeof value === "object" && !Array.isArray(value) ? value : {};
     } catch {
       return {};
@@ -470,7 +471,7 @@
 
   function keepJson(key: string, value: unknown) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      store.setItem(key, JSON.stringify(value));
     } catch {
       // Only not kept.
     }
@@ -1012,7 +1013,7 @@
 
   function readKeys(key: string): string[] {
     try {
-      const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+      const value = JSON.parse(store.getItem(key) ?? "[]");
       return Array.isArray(value) ? value.filter((each) => typeof each === "string").slice(-2000) : [];
     } catch {
       return [];
@@ -1023,8 +1024,8 @@
     const resolved = JSON.stringify(slackResolved.slice(-2000));
     const seen = JSON.stringify(slackSeen.slice(-2000));
     try {
-      localStorage.setItem(SLACK_RESOLVED_KEY, resolved);
-      localStorage.setItem(SLACK_SEEN_KEY, seen);
+      store.setItem(SLACK_RESOLVED_KEY, resolved);
+      store.setItem(SLACK_SEEN_KEY, seen);
     } catch {
       // Still shown; only not kept.
     }
@@ -1069,7 +1070,7 @@
 
   function readSettingsSeen(): boolean {
     try {
-      return localStorage.getItem(SETTINGS_SEEN_KEY) === "1";
+      return store.getItem(SETTINGS_SEEN_KEY) === "1";
     } catch {
       return false;
     }
@@ -1162,7 +1163,7 @@
 
   function readAideSeen(): number {
     try {
-      return Number(localStorage.getItem(AIDE_SEEN_KEY)) || 0;
+      return Number(store.getItem(AIDE_SEEN_KEY)) || 0;
     } catch {
       return 0;
     }
@@ -1194,7 +1195,7 @@
     if (copyHints) endCopyHints();
     aideSeen = Date.now();
     try {
-      localStorage.setItem(AIDE_SEEN_KEY, String(aideSeen));
+      store.setItem(AIDE_SEEN_KEY, String(aideSeen));
     } catch {
       // Only not remembered.
     }
@@ -1502,7 +1503,7 @@
     if (sidebarHidden) {
       sidebarHidden = false;
       try {
-        localStorage.setItem(SIDEBAR_KEY, "false");
+        store.setItem(SIDEBAR_KEY, "false");
       } catch {
         // Still shown; it is only not remembered.
       }
@@ -1549,7 +1550,7 @@
 
   function readSidebarWidth(): number {
     try {
-      const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+      const stored = Number(store.getItem(SIDEBAR_WIDTH_KEY));
       return stored ? clampSidebarWidth(stored) : SIDEBAR_WIDTH.default;
     } catch {
       return SIDEBAR_WIDTH.default;
@@ -1563,7 +1564,7 @@
   function saveSidebarWidth(width: number) {
     sidebarWidth = clampSidebarWidth(width);
     try {
-      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+      store.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
     } catch {
       // Still resized; it is only not remembered.
     }
@@ -1603,7 +1604,7 @@
 
   function readGroupSplits(): Record<string, number> {
     try {
-      const value = JSON.parse(localStorage.getItem(GROUP_SPLITS_KEY) ?? "{}");
+      const value = JSON.parse(store.getItem(GROUP_SPLITS_KEY) ?? "{}");
       if (typeof value !== "object" || value === null) return {};
       return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === "number").map(([cwd, share]) => [cwd, clampGroupSplit(share)]));
     } catch {
@@ -1614,7 +1615,7 @@
   /** The share a workspace starts with until set: the one kept for all before, else half and half. */
   function oldGroupSplit(): number {
     try {
-      const stored = Number(localStorage.getItem(OLD_GROUP_SPLIT_KEY));
+      const stored = Number(store.getItem(OLD_GROUP_SPLIT_KEY));
       return stored ? clampGroupSplit(stored) : GROUP_SPLIT.even;
     } catch {
       return GROUP_SPLIT.even;
@@ -1632,7 +1633,7 @@
     groupSplits = { ...groupSplits, [current.cwd]: clampGroupSplit(share) };
     if (!keep) return;
     try {
-      localStorage.setItem(GROUP_SPLITS_KEY, JSON.stringify(groupSplits));
+      store.setItem(GROUP_SPLITS_KEY, JSON.stringify(groupSplits));
     } catch {
       // Still resized; it is only not remembered.
     }
@@ -1671,7 +1672,7 @@
 
   function readUiScale(): number {
     try {
-      const stored = Number(localStorage.getItem(UI_SCALE_KEY));
+      const stored = Number(store.getItem(UI_SCALE_KEY));
       return stored ? clampUiScale(stored) : UI_SCALE.default;
     } catch {
       return UI_SCALE.default;
@@ -1685,7 +1686,7 @@
   function saveUiScale(scale: number) {
     uiScale = clampUiScale(scale);
     try {
-      localStorage.setItem(UI_SCALE_KEY, String(uiScale));
+      store.setItem(UI_SCALE_KEY, String(uiScale));
     } catch {
       // Still resized; it is only not remembered.
     }
@@ -1701,7 +1702,7 @@
 
   function readFlag(key: string): boolean {
     try {
-      return localStorage.getItem(key) === "true";
+      return store.getItem(key) === "true";
     } catch {
       return false;
     }
@@ -1710,7 +1711,7 @@
   function toggleKeyBar() {
     keyBarHidden = !keyBarHidden;
     try {
-      localStorage.setItem(KEYBAR_KEY, String(keyBarHidden));
+      store.setItem(KEYBAR_KEY, String(keyBarHidden));
     } catch {
       // Still toggles; it is only not remembered.
     }
@@ -2515,7 +2516,7 @@
 
   function readKept(entry: Entry) {
     try {
-      return readKeptTabs(JSON.parse(localStorage.getItem(KEPT_TABS + entry.cwd) ?? "null"));
+      return readKeptTabs(JSON.parse(store.getItem(KEPT_TABS + entry.cwd) ?? "null"));
     } catch {
       return null;
     }
@@ -2527,13 +2528,13 @@
    */
   function rewriteOldKeptTabs() {
     try {
-      const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "");
+      const keys = Array.from({ length: store.length }, (_, index) => store.key(index) ?? "");
       for (const key of keys) {
         if (!key.startsWith(KEPT_TABS)) continue;
-        const raw = localStorage.getItem(key) ?? "";
+        const raw = store.getItem(key) ?? "";
         if (!raw.includes('"base"')) continue;
         const kept = readKeptTabs(JSON.parse(raw));
-        if (kept) localStorage.setItem(key, JSON.stringify(kept));
+        if (kept) store.setItem(key, JSON.stringify(kept));
       }
     } catch {
       // Left as they were; they read the same way.
@@ -2554,8 +2555,8 @@
       const kept = JSON.stringify(keepTabs(state));
       if (!entry || restoring.has(key)) continue;
       try {
-        if (state.tabs.length === 0) localStorage.removeItem(KEPT_TABS + entry.cwd);
-        else localStorage.setItem(KEPT_TABS + entry.cwd, kept);
+        if (state.tabs.length === 0) store.removeItem(KEPT_TABS + entry.cwd);
+        else store.setItem(KEPT_TABS + entry.cwd, kept);
       } catch {
         // Tabs are then simply not kept.
       }
@@ -2574,7 +2575,7 @@
       const keys = readKept(entry)?.tabs.flatMap((tab) => (tab.session ? [tab.session] : [])) ?? [];
       if (keys.length) invoke("terminal_forget", { keys }).catch(() => {});
       try {
-        localStorage.removeItem(KEPT_TABS + entry.cwd);
+        store.removeItem(KEPT_TABS + entry.cwd);
       } catch {
         // Nothing kept to drop.
       }
@@ -2661,6 +2662,7 @@
   async function quit() {
     quitting = true;
     await keepTerminals(true);
+    await storeWritten();
     await invoke("quit_confirm");
   }
 
@@ -2669,14 +2671,14 @@
     closeDialog();
   }
 
-  /** Every tab session kept in the webview's storage, of every workspace. */
+  /** Every tab session kept, of every workspace. */
   function keptSessions(): string[] {
     const keys: string[] = [];
     try {
-      for (let index = 0; index < localStorage.length; index++) {
-        const name = localStorage.key(index);
+      for (let index = 0; index < store.length; index++) {
+        const name = store.key(index);
         if (!name?.startsWith(KEPT_TABS)) continue;
-        const kept = readKeptTabs(JSON.parse(localStorage.getItem(name) ?? "null"));
+        const kept = readKeptTabs(JSON.parse(store.getItem(name) ?? "null"));
         for (const tab of kept?.tabs ?? []) if (tab.session) keys.push(tab.session);
       }
     } catch {
@@ -2919,7 +2921,7 @@
   function startEntry(): Entry | undefined {
     let cwd: string | null = null;
     try {
-      cwd = localStorage.getItem(SELECTED_KEY);
+      cwd = store.getItem(SELECTED_KEY);
     } catch {
       // Nothing kept; the first one.
     }
@@ -2932,7 +2934,7 @@
     selected = entry?.key ?? "";
     if (entry) {
       try {
-        localStorage.setItem(SELECTED_KEY, entry.cwd);
+        store.setItem(SELECTED_KEY, entry.cwd);
       } catch {
         // Still selected; it is only not kept.
       }
