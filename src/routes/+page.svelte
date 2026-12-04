@@ -1293,14 +1293,6 @@
       tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
       return true;
     }
-    // ⇧⌘C copies a message's link (F50-11).
-    if (event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === "KeyC") {
-      if (focusedRow?.item.source !== "slack") return false;
-      copySlackLink(focusedRow.item);
-      event.preventDefault();
-      event.stopPropagation();
-      return true;
-    }
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     // ⇧↑ ⇧↓ scroll the preview a few lines, ⇧fn↑ ⇧fn↓ a page, as in a terminal (F44).
     const preview = document.querySelector(".aide-preview");
@@ -1356,11 +1348,6 @@
     if (!entry) return;
     // A report is a notification: going to it reads its tab's (F47-5).
     openNotice(entry, item);
-  }
-
-  /** Copies a message's link, to paste where it is needed. */
-  function copySlackLink(item: SlackFound) {
-    if (item.link) invoke("clipboard_write", { text: item.link }).then(() => noteCopy("Slack link", middleCut(item.link)), showError);
   }
 
   // What an item names, copied whole (F55): on Y each gets a label, and
@@ -3756,13 +3743,17 @@
           <div class="notice-popup-head">
             <!-- Open by mouse without a double-click, as ↵ does. -->
             {#if item.source === "agent"}
-              <button class="tool aide-open" onclick={() => openAideItem(item)}>Open tab <kbd>↵</kbd></button>
+              <!-- Copying with what opens, opening last (F55-2). -->
+              <span class="aide-open-buttons">
+                <button class="tool aide-open" onclick={() => openAideItem(item)}>Open tab <kbd>↵</kbd></button>
+                <button class="tool" onclick={startCopyHints}>Copy… <kbd>Y</kbd></button>
+              </span>
               <span class="notice-popup-where">{entries.find((entry) => entry.cwd === item.workspace)?.name ?? item.workspace} · {item.tab}</span>
               <span class="notice-popup-kind">{SOURCES.agent.glyph} {SOURCES.agent.name} · {item.kind === "input" ? "Needs input" : "Done"} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
             {:else if item.source === "slack"}
               <span class="aide-open-buttons">
                 <button class="tool aide-open" onclick={() => openAideItem(item)} disabled={!item.link}>Open in browser <kbd>↵</kbd></button>
-                <button class="tool" onclick={() => copySlackLink(item)} disabled={!item.link}>Copy link <kbd>⇧⌘C</kbd></button>
+                <button class="tool" onclick={startCopyHints}>Copy… <kbd>Y</kbd></button>
               </span>
               <span class="notice-popup-where">{slackWhere(item)}</span>
               <span class="notice-popup-kind">{SOURCES.slack.glyph} {SOURCES.slack.name} · {item.why} · {aideTime(item.at)} · {row.state === "resolved" ? "dealt with" : row.state}</span>
@@ -4004,7 +3995,6 @@
           <span class="hint">Move <kbd>↑↓</kbd></span>
           <span class="hint" data-drop="3">Section <kbd>⌥↑↓</kbd></span>
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
-          <span class="hint" data-drop="2">Copy… <kbd>Y</kbd></span>
           <span class="hint" data-drop="1">Scroll preview <kbd>⇧↑↓</kbd></span>
           {/if}
           <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
@@ -5845,11 +5835,46 @@
   }
 
   /* A message's two buttons sit where an agent's Open does, at the end. */
+  /* Aide's head in two lines (F50-11): where and the buttons, then the
+     kind. Where gives way first; the buttons never shrink or break, and go
+     whole to the next line, at its right, when where would be under 96px. */
+  .aide-preview .notice-popup-head {
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+
+  .aide-preview .notice-popup-where {
+    order: 1;
+    flex: 1 1 96px;
+    min-width: 96px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
   .aide-open-buttons {
-    order: 9;
+    order: 2;
+    flex: none;
     display: inline-flex;
+    align-items: center;
     gap: 4px;
     margin: -4px -8px -4px auto;
+  }
+
+  .aide-open-buttons .tool {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .aide-preview .notice-popup-kind {
+    order: 3;
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
   }
 
   .aide-open-buttons .aide-open {
