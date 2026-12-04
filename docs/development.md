@@ -93,3 +93,33 @@ Running tests in the test Quas by themselves; the steps are the manual checks' a
 ### Verification
 
 [tests/manual/d2-test-quas.md](../tests/manual/d2-test-quas.md) has the steps.
+
+## D3. Releases
+
+### Goal
+
+Anyone can download Quas and install it from a disk image, without building it. Releasing is pushing a tag.
+
+### Behavior
+
+```
+ version in src-tauri/tauri.conf.json, package.json, src-tauri/Cargo.toml
+ git tag v0.1.0 && git push origin v0.1.0
+   GitHub Actions   Release workflow on macOS
+   builds           one app for Apple silicon and Intel (universal)
+   publishes        release "Quas 0.1.0" with Quas-0.1.0-universal.dmg
+                    and how to open an unsigned app
+ Actions › Release › Run workflow    builds only, the image kept as the run's artifact
+```
+
+### Acceptance criteria
+
+| ID | Criterion |
+|---|---|
+| D3-1 | Pushing a tag `v<version>` builds Quas for Apple silicon and Intel in one app, packs it in `Quas-<version>-universal.dmg`, and publishes a GitHub release `Quas <version>` with the image, install steps and the changes since the last release. A tag that does not match the version in `src-tauri/tauri.conf.json` fails before building, and publishes nothing. |
+| D3-2 | Run by hand, the workflow builds the same image and keeps it as the run's artifact, publishing nothing. |
+| D3-3 | The app is signed ad hoc, not by an Apple Developer ID, and not notarized: macOS stops it the first time it opens, and the release and README say how to open it anyway. |
+
+### Out of scope
+
+Signing with a Developer ID and notarizing, until there is an Apple Developer account; updating itself; the CLI, which is still built from source; Homebrew.

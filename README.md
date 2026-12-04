@@ -2,6 +2,16 @@
 
 Multi-repo workspaces for coding agents.
 
+## Install
+
+Download `Quas-…-universal.dmg` from the [latest release](https://github.com/quas-app/quas/releases/latest), open it and drag Quas to Applications. It runs on Apple silicon and Intel Macs, macOS only.
+
+Quas is not signed by an Apple Developer ID yet, so macOS stops it the first time. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security, or run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Quas.app
+```
+
 ## Development
 
 Requires [Rust](https://rustup.rs) and Node.js.
