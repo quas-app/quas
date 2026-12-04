@@ -612,6 +612,39 @@
     }
   }
 
+  /**
+   * Hides a bar's hints marked `data-drop`, lowest first, until the rest fit,
+   * so none is cut in the middle; checked as the bar's size or hints change.
+   */
+  function fitHints(bar: HTMLElement) {
+    const fit = () => {
+      const droppable = [...bar.querySelectorAll<HTMLElement>("[data-drop]")].sort((a, b) => Number(a.dataset.drop) - Number(b.dataset.drop));
+      for (const hint of droppable) hint.hidden = false;
+      for (const hint of droppable) {
+        if (bar.scrollWidth <= bar.clientWidth) break;
+        hint.hidden = true;
+      }
+    };
+    const resized = new ResizeObserver(fit);
+    resized.observe(bar);
+    const changed = new MutationObserver(fit);
+    changed.observe(bar, { childList: true, subtree: true, characterData: true });
+    fit();
+    return { destroy: () => (resized.disconnect(), changed.disconnect()) };
+  }
+
+  /** The item's context once it shows in the preview, with the item in it; S and T act only then. */
+  function shownContext(item: SlackFound): SlackContext | null {
+    const context = slackContexts[itemKey({ ...item, source: "slack" })]?.context;
+    return context && context.lines.some((line) => line.ts === item.ts) ? context : null;
+  }
+
+  /** Whether the item's context has lines folded away, so T has something to open or fold. */
+  function foldsThread(item: SlackFound): boolean {
+    const context = shownContext(item);
+    return !!context && contextRows(context, item.ts, false).some((row) => "more" in row);
+  }
+
   /** Opens or folds the item's whole context, remembered per item. */
   function toggleThread(key: string) {
     threadOpen = { ...threadOpen, [key]: !threadOpen[key] };
@@ -1296,8 +1329,8 @@
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
     else if (event.code === "KeyA" && !event.shiftKey) startSend();
     else if (event.code === "KeyE" && !event.shiftKey) resolveRow(true);
-    else if (event.code === "KeyS" && !event.shiftKey && focusedRow?.item.source === "slack") summarize(focusedRow.item);
-    else if (event.code === "KeyT" && !event.shiftKey && focusedRow?.item.source === "slack") toggleThread(focusedRow.key);
+    else if (event.code === "KeyS" && !event.shiftKey && focusedRow?.item.source === "slack" && shownContext(focusedRow.item)) summarize(focusedRow.item);
+    else if (event.code === "KeyT" && !event.shiftKey && focusedRow?.item.source === "slack" && foldsThread(focusedRow.item)) toggleThread(focusedRow.key);
     else if (event.code === "KeyU" && !event.shiftKey) resolveRow(false);
     else if (event.code === "KeyY" && !event.shiftKey && focusedRow) startCopyHints();
     else if (event.code === "KeyW" && !event.shiftKey && focusedRow?.item.source === "slack") proposeWorkspace(focusedRow.item);
@@ -3802,6 +3835,7 @@
                     </div>
                   {/if}
                 {/each}
+                {#if open && foldsThread(item)}<p class="aide-context-more">· Fold thread <kbd>T</kbd></p>{/if}
               </div>
             {:else}
               <!-- What the message says, as written, until its context comes. -->
@@ -3960,25 +3994,18 @@
       <!-- What was copied, for a moment, above the key bar (F55-3). -->
       {#if copyNote}<div class="aide-copy-note" class:dim={copyNote.dim} role="status" transition:fade={{ duration: 120 }}>{#if copyNote.dim}{copyNote.what}{:else}Copied {copyNote.what} <span class="aide-copy-value">{copyNote.value}</span>{/if}</div>{/if}
       {#if !keyBarHidden}
-        <footer class="keybar" aria-label="Aide keys">
+        <footer class="keybar aide-keybar" aria-label="Aide keys" use:fitHints>
           {#if copyHints}
             <span class="hint">Copy <kbd>1–9</kbd> <kbd>a–z</kbd></span>
             <span class="hint">Scroll <kbd>⇧↑↓</kbd></span>
             <span class="hint">Cancel <kbd>esc</kbd></span>
           {:else}
+          <!-- Only keys the preview does not show; what does not fit goes whole, `data-drop` first (F50-9). -->
           <span class="hint">Move <kbd>↑↓</kbd></span>
-          <span class="hint">Section <kbd>⌥↑↓</kbd></span>
-          <span class="hint">Open <kbd>↵</kbd></span>
+          <span class="hint" data-drop="3">Section <kbd>⌥↑↓</kbd></span>
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
-          <span class="hint">Comment <kbd>C</kbd></span>
-          <span class="hint">Send to agent <kbd>A</kbd></span>
-          {#if focusedRow?.item.source === "slack"}
-            <span class="hint">{threadWorkspace(threadOf(focusedRow.item)) ? "Send to its workspace" : "Propose workspace"} <kbd>W</kbd></span>
-            <span class="hint">{newSince(focusedRow.key) ? "Update" : "Summarize"} <kbd>S</kbd></span>
-            <span class="hint">Thread <kbd>T</kbd></span>
-          {/if}
-          <span class="hint">Copy… <kbd>Y</kbd></span>
-          <span class="hint">Scroll preview <kbd>⇧↑↓</kbd></span>
+          <span class="hint" data-drop="2">Copy… <kbd>Y</kbd></span>
+          <span class="hint" data-drop="1">Scroll preview <kbd>⇧↑↓</kbd></span>
           {/if}
           <!-- Kept at the bar's end, where it stays while the items scroll (F50-12). -->
           {#if slackInvite}<span class="aide-invite">{slackInvite} · <button class="tool" onclick={openSettings}>Set up in Settings <kbd>⌘,</kbd></button></span>{/if}
@@ -4191,6 +4218,15 @@
   .keybar .hint {
     flex-shrink: 0;
     padding: 0 8px;
+  }
+
+  /* Aide's few keys sit together from the left (F50-9). */
+  .aide-keybar {
+    gap: 14px;
+  }
+
+  .aide-keybar .hint {
+    padding: 0;
   }
 
   /* Keys are brighter than what they do, everywhere, so they read as keys
