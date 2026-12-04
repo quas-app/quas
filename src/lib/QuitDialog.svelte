@@ -99,13 +99,4 @@
   .note {
     color: #6e6e6e;
   }
-
-  .note kbd {
-    color: #b4b4b4;
-  }
-
-  kbd {
-    font-family: Menlo, monospace;
-    font-size: 11px;
-  }
 </style>

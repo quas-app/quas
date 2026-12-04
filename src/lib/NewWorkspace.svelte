@@ -240,10 +240,4 @@
   .rename:hover {
     background: var(--bg-2);
   }
-
-  .rename kbd {
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    color: var(--fg);
-  }
 </style>

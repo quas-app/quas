@@ -27,6 +27,24 @@
   --success: #3fb950;
 }
 
+/* Keys are keycaps everywhere, so they read as keys beside any text
+   (F33-6): a raised ground, a line round it a step lighter below, and the
+   brightest text, at 0.9 of what is around it. */
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  box-sizing: border-box;
+  padding: 0 0.35em;
+  border: 1px solid var(--line-strong);
+  border-bottom-color: #4a4a4a;
+  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--fg-strong);
+  font: 500 0.9em/1.45 Menlo, monospace;
+  text-align: center;
+  vertical-align: 0.05em;
+}
+
 html,
 body {
   margin: 0;

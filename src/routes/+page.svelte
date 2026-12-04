@@ -3808,7 +3808,7 @@
             {:else if summary}
               <div class="aide-digest">
                 <p class="aide-digest-label">
-                  Summary by Claude · {aideTime(summary.at)}{#if since} · {since} new {since === 1 ? "reply" : "replies"} since · <button class="link-button" onclick={() => summarize(item)}>Update <kbd>S</kbd></button>{/if}
+                  Summary by Claude · {aideTime(summary.at)}{#if since} · {since} new {since === 1 ? "reply" : "replies"} since · <button class="tool" onclick={() => summarize(item)}>Update <kbd>S</kbd></button>{/if}
                 </p>
                 <div class="aide-digest-text">
                   {#each summary.text.split("\n").filter((line) => line.trim()) as line, index (index)}<p>{@render copyText(line)}</p>{/each}
@@ -3826,7 +3826,7 @@
                 </p>
                 {#each contextRows(context, item.ts, open) as row, index (index)}
                   {#if "more" in row}
-                    <p class="aide-context-more">· {row.more} more · Thread <kbd>T</kbd></p>
+                    <p class="aide-context-more">· {row.more} more <button class="tool" onclick={() => toggleThread(key)}>Thread <kbd>T</kbd></button></p>
                   {:else}
                     <div class="aide-context-line" class:item={row.item} class:you={row.line.you} class:open>
                       <span class="who">{row.item ? "▸ " : ""}{row.line.you ? "You" : row.line.from}</span>
@@ -3835,7 +3835,7 @@
                     </div>
                   {/if}
                 {/each}
-                {#if open && foldsThread(item)}<p class="aide-context-more">· Fold thread <kbd>T</kbd></p>{/if}
+                {#if open && foldsThread(item)}<p class="aide-context-more"><button class="tool" onclick={() => toggleThread(key)}>Fold thread <kbd>T</kbd></button></p>{/if}
               </div>
             {:else}
               <!-- What the message says, as written, until its context comes. -->
@@ -4227,12 +4227,6 @@
 
   .aide-keybar .hint {
     padding: 0;
-  }
-
-  /* Keys are brighter than what they do, everywhere, so they read as keys
-     (F33-6): kbd's own color, and the context menu's drawn keys. */
-  .context-menu-key {
-    color: var(--fg);
   }
 
   nav {
@@ -4721,20 +4715,13 @@
     white-space: nowrap;
   }
 
-  kbd {
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    color: var(--fg);
-  }
-
   /* Tool buttons, what a key does and the key (F33-8): the header's, New
      workspace, Aide's. One look wherever they are; the hover is a step
      lighter than the ground they sit on (--hover). */
   .tool {
     width: auto;
-    /* The key, in a smaller monospace face, sits on the text's baseline;
-       centering their boxes lifts it. */
-    align-items: baseline;
+    /* The keycap, its line round it, centered on the label. */
+    align-items: center;
     gap: 6px;
     padding: 4px 8px;
     color: var(--fg-mid);
@@ -5841,11 +5828,20 @@
   }
 
   .aide-context-more {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
     padding-left: 104px;
     line-height: 18px;
     font-size: 11px;
     color: var(--fg-dim);
+  }
+
+  /* Thread T, a tool button as the others, kept to the line's height. */
+  .aide-context-more .tool {
+    margin: -2px 0 -2px -8px;
+    padding: 2px 8px;
   }
 
   /* A message's two buttons sit where an agent's Open does, at the end. */

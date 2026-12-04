@@ -576,12 +576,6 @@
     text-decoration: underline;
   }
 
-  kbd {
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    color: var(--fg);
-  }
-
   /* Its keys, as Aide's key bar shows them, the result last. */
   .keybar {
     zoom: var(--ui-zoom, 1);
@@ -595,10 +589,6 @@
     color: var(--fg-dim);
     white-space: nowrap;
     overflow: hidden;
-  }
-
-  .keybar kbd {
-    color: var(--fg);
   }
 
   .result {

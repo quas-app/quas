@@ -200,12 +200,6 @@
     padding: 8px 16px;
   }
 
-  .dialog :global(kbd) {
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    color: #8c8c8c;
-  }
-
   .footer {
     display: flex;
     flex-wrap: wrap;
@@ -223,10 +217,6 @@
     gap: 4px 14px;
     /* Key hints read as everywhere else in the window (F33-5). */
     font-size: 11px;
-  }
-
-  .keys :global(kbd) {
-    color: #b4b4b4;
   }
 
   .progress {
@@ -287,9 +277,12 @@
     color: #2a0f0c;
   }
 
-  /* A button's key takes the button's own color (F33-6). */
-  .actions button kbd {
+  /* A colored button's key is drawn in the button's own color (F33-6). */
+  .primary kbd {
+    background: transparent;
+    border-color: currentColor;
     color: inherit;
+    opacity: 0.85;
   }
 
   .actions button:disabled,
