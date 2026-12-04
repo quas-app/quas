@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Quas 9: a workspace row, its waiting agent card hanging indented beneath it (blue, a white prompt and an amber cursor: an agent waiting on you), then the next workspace. -->
+  <!-- Quas 12: a workspace row, its waiting agent card hanging indented beneath it (blue, a white prompt and an amber cursor: an agent waiting on you), then the next workspace. -->
   <defs>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#2a2e36"/>
@@ -23,8 +23,6 @@
   <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4"/>
   <!-- workspace row -->
   <rect x="200" y="200" width="624" height="150" rx="75" fill="#4f5664"/>
-  <!-- the card belongs to that workspace: a branch from the row into the card -->
-  <path d="M268 350 V452 A60 60 0 0 0 328 512 H340" fill="none" stroke="#4f5664" stroke-width="30" stroke-linecap="round"/>
   <!-- agent card: the one waiting for you -->
   <rect x="330" y="398" width="494" height="228" rx="64" fill="#3b82f6"/>
   <!-- prompt and cursor -->
