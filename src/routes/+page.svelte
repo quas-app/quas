@@ -652,6 +652,9 @@
     aideSent = { ...aideSent, [sending.key]: { label: target.label, key: target.key, at: Date.now(), text } };
     keepJson(SENT_KEY, aideSent);
     keepJson(LAST_TARGET_KEY, { key: target.key });
+    // The thread's later replies go to the agent it was sent to (F56-5).
+    const sentTo = entries.find((entry) => entry.key === target.entry);
+    if (row.item.source === "slack" && sentTo) keepThreadWorkspace(threadOf(row.item), { workspace: sentTo.name, terminal: target.key, at: Date.now(), sent: true });
     sentOnce = true;
     keepJson(SENT_ONCE_KEY, { done: true });
     sendDrafts = Object.fromEntries(Object.entries(sendDrafts).filter(([key]) => key !== sending!.key));
@@ -666,7 +669,8 @@
   const THREAD_WORKSPACES_KEY = "quas.aideThreadWorkspaces";
   const AGENT_READY_MS = 30_000;
   type WorkspaceDraft = { name: string; branch: string; repos: string[]; instruction: string; why: string; notes: string[] };
-  type ThreadWorkspace = { workspace: string; terminal: string; at: number; repos?: string[]; branch?: string };
+  // `sent` marks a thread tied by sending one of its messages with A (F53), not made with W.
+  type ThreadWorkspace = { workspace: string; terminal: string; at: number; repos?: string[]; branch?: string; sent?: boolean };
   let threadWorkspaces = $state<Record<string, ThreadWorkspace>>(readJson(THREAD_WORKSPACES_KEY) as Record<string, ThreadWorkspace>);
   let workspaceDrafts = $state<Record<string, WorkspaceDraft>>({});
   let proposing = $state<Record<string, { working: boolean; error?: string }>>({});
@@ -687,10 +691,10 @@
   }
 
   /** The workspace made for a thread, while it is there. */
-  function threadWorkspace(thread: string): { entry: Entry; terminal: string; repos: string[]; branch: string } | null {
+  function threadWorkspace(thread: string): { entry: Entry; terminal: string; repos: string[]; branch: string; created: boolean } | null {
     const made = threadWorkspaces[thread];
     const entry = made && entries.find((candidate) => candidate.name === made.workspace);
-    return entry ? { entry, terminal: agentTabOf(entry, made.terminal), repos: made.repos ?? entry.workspace.repos.map((repo) => repo.name), branch: made.branch ?? entry.workspace.repos[0]?.branch ?? "" } : null;
+    return entry ? { entry, terminal: agentTabOf(entry, made.terminal), repos: made.repos ?? entry.workspace.repos.map((repo) => repo.name), branch: made.branch ?? entry.workspace.repos[0]?.branch ?? "", created: !made.sent } : null;
   }
 
   /**
@@ -3865,7 +3869,7 @@
               <!-- A reply waiting to go to the thread's agent, and why (F56-5). -->
               <p class="aide-sent">{target ? `Goes to ${target.label} once it is free${sendBlock(target, undefined) ? `: ${sendBlock(target, undefined)}` : ""}` : `Not sent: ${made.entry.name}'s agent tab was closed.`}</p>
             {:else if made && !step}
-              {#if aideSent[itemKey(item)]?.label.startsWith(`${made.entry.name} · `)}
+              {#if made.created && aideSent[itemKey(item)]?.label.startsWith(`${made.entry.name} · `)}
                 <p class="aide-workspace-made">Created {made.entry.name} · {made.repos.join(", ")} · <span class="mono">{made.branch}</span></p>
               {:else}
                 <p class="aide-sent">This thread's workspace: <button class="link-button" onclick={() => goToSent(made.terminal)}>{made.entry.name}</button> · Send to agent <kbd>W</kbd></p>
