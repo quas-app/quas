@@ -970,6 +970,7 @@ pub fn run() {
             slack::slack_context,
             slack::slack_summarize,
             slack::slack_propose_workspace,
+            slack::slack_follow_threads,
             terminal_open,
             terminal_write,
             terminal_resize,

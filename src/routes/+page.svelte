@@ -31,7 +31,7 @@
   import "$lib/theme.css";
   import Settings from "$lib/Settings.svelte";
   import { hasReset, isStale, level, pace, readKeptUsage, readUsage, untilReset, usageTip, WINDOW_MS, type Limit, type Usage } from "$lib/usage";
-  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, contextRows, LONG_THREAD, type AgentItem, type FeedItem, type Row, type SlackContext, type SlackFound } from "$lib/aide";
+  import { dayLabel, feed, itemKey, readComments, rowTime, sections, slackWhere, SOURCES, withComment, agentPrompt, forwardNote, contextRows, LONG_THREAD, type AgentItem, type FeedItem, type Row, type SlackContext, type SlackFound } from "$lib/aide";
   import { SLACK_APP_LIST_URL } from "$lib/slack";
   import { listen } from "@tauri-apps/api/event";
   import { homeDir } from "@tauri-apps/api/path";
@@ -678,10 +678,11 @@
   let workspaceError = $state("");
   let repoChoices = $state<{ name: string; path: string }[]>([]);
 
-  /** The thread an item is in, `<channel>:<first message>`, as far as its context says. */
+  /** The thread an item is in, `<channel>:<first message>`: as its link names it, else as its context says. */
   function threadOf(item: SlackFound): string {
+    const linked = /[?&]thread_ts=([\d.]+)/.exec(item.link)?.[1];
     const context = slackContexts[itemKey({ ...item, source: "slack" })]?.context;
-    const root = context?.thread ? (context.lines.find((line) => line.n === 0)?.ts ?? item.ts) : item.ts;
+    const root = linked ?? (context?.thread ? (context.lines.find((line) => line.n === 0)?.ts ?? item.ts) : item.ts);
     return `${item.channel}:${root}`;
   }
 
@@ -689,14 +690,88 @@
   function threadWorkspace(thread: string): { entry: Entry; terminal: string; repos: string[]; branch: string } | null {
     const made = threadWorkspaces[thread];
     const entry = made && entries.find((candidate) => candidate.name === made.workspace);
-    return entry ? { entry, terminal: made.terminal, repos: made.repos ?? entry.workspace.repos.map((repo) => repo.name), branch: made.branch ?? entry.workspace.repos[0]?.branch ?? "" } : null;
+    return entry ? { entry, terminal: agentTabOf(entry, made.terminal), repos: made.repos ?? entry.workspace.repos.map((repo) => repo.name), branch: made.branch ?? entry.workspace.repos[0]?.branch ?? "" } : null;
+  }
+
+  /**
+   * The key of the workspace's agent tab that was made for the thread: the
+   * one under `kept`, which a tab keeps as its session when its program runs
+   * again under a new key, else its first agent tab.
+   */
+  function agentTabOf(entry: Entry, kept: string): string {
+    const tabs: { agent?: string | null; terminal?: string | null; session?: string | null }[] = tabsByEntry[entry.key]?.tabs ?? readKept(entry)?.tabs ?? [];
+    const agentTabs = tabs.filter((tab) => tab.agent && tab.terminal);
+    const tab = agentTabs.find((each) => each.terminal === kept) ?? agentTabs.find((each) => each.session === kept) ?? agentTabs[0];
+    return tab?.terminal ?? kept;
   }
 
   /** Keeps what was made for a thread, so its other messages go to it. */
   function keepThreadWorkspace(thread: string, made: ThreadWorkspace) {
     threadWorkspaces = { ...threadWorkspaces, [thread]: made };
     keepJson(THREAD_WORKSPACES_KEY, threadWorkspaces);
+    followThreads();
   }
+
+  /** Has Slack count the threads with workspaces as the user's, so their replies come (F56-5). */
+  function followThreads() {
+    const threads = Object.keys(threadWorkspaces).filter((thread) => threadWorkspace(thread));
+    if (threads.length) invoke("slack_follow_threads", { threads }).catch(() => {});
+  }
+
+  // New replies in a thread with a workspace go to its agent, as a note to
+  // read them and never as their text, once it is free (F56-5).
+  const FORWARD_CHECK_MS = 10_000;
+  let forwarding = false;
+
+  async function forwardReplies() {
+    if (forwarding) return;
+    forwarding = true;
+    try {
+      const byThread = new Map<string, SlackFound[]>();
+      for (const found of slackFound) {
+        const thread = threadOf(found);
+        const made = threadWorkspaces[thread];
+        if (!made?.terminal || found.at <= made.at || aideSent[itemKey({ ...found, source: "slack" })]) continue;
+        byThread.set(thread, [...(byThread.get(thread) ?? []), found]);
+      }
+      for (const [thread, replies] of byThread) {
+        const made = threadWorkspace(thread);
+        const target = made && agentTargets().find((each) => each.key === made.terminal);
+        // A closed tab is not opened again, and a busy agent is not interrupted.
+        if (!target || sendBlock(target, undefined)) continue;
+        const id = await attachedTab(target);
+        const handle = id === null ? undefined : panes.get(id)?.handle;
+        if (!handle) continue;
+        const text = forwardNote(replies);
+        handle.paste(text);
+        setTimeout(() => handle.write("\r"), 80);
+        typedSinceIdle.delete(target.key);
+        const at = Date.now();
+        const sent = { ...aideSent };
+        for (const reply of replies) sent[itemKey({ ...reply, source: "slack" })] = { label: target.label, key: target.key, at, text };
+        aideSent = sent;
+        keepJson(SENT_KEY, aideSent);
+      }
+    } finally {
+      forwarding = false;
+    }
+  }
+
+  // Looked at as replies come, and now and then for agents that were busy.
+  $effect(() => {
+    void slackFound.length;
+    untrack(() => forwardReplies());
+  });
+
+  $effect(() => {
+    const timer = setInterval(forwardReplies, FORWARD_CHECK_MS);
+    return () => clearInterval(timer);
+  });
+
+  // Once the workspaces are known, their threads are followed.
+  $effect(() => {
+    if (entries.length) untrack(followThreads);
+  });
 
   /** The repositories a workspace can be made from: the workspaces' own, and those beside them. */
   async function loadRepoChoices(): Promise<string[]> {
@@ -2374,9 +2449,14 @@
         onCommandEnd: () => {
           if (inSelected(id)) refreshGit();
         },
-        onInput: () => {
+        onInput: (data) => {
           const key = tabsByEntry[entry.key]?.tabs.find((candidate) => candidate.id === id)?.terminal;
-          if (key) typedSinceIdle.add(key);
+          if (!key) return;
+          // Return submits what was typed, and ^C or ^U clears it, which no
+          // hook tells of for a command such as /rename; keys such as arrows
+          // and esc type nothing (F53-4).
+          if (data === "\r" || data === "\x03" || data === "\x15") typedSinceIdle.delete(key);
+          else if (!data.startsWith("\x1b")) typedSinceIdle.add(key);
         },
       },
     );
@@ -3780,8 +3860,12 @@
             {@const work = proposing[thread]}
             <!-- Approved: the values as text, under the steps (F56-3). -->
             {@const approved = !!step && !(step.phase === 0 && step.error)}
-            {#if made && !step}
-              {#if aideSent[itemKey(item)]?.key === made.terminal}
+            {#if made && !step && !aideSent[itemKey(item)] && item.at > (threadWorkspaces[thread]?.at ?? Infinity)}
+              {@const target = agentTargets().find((each) => each.key === made.terminal)}
+              <!-- A reply waiting to go to the thread's agent, and why (F56-5). -->
+              <p class="aide-sent">{target ? `Goes to ${target.label} once it is free${sendBlock(target, undefined) ? `: ${sendBlock(target, undefined)}` : ""}` : `Not sent: ${made.entry.name}'s agent tab was closed.`}</p>
+            {:else if made && !step}
+              {#if aideSent[itemKey(item)]?.label.startsWith(`${made.entry.name} · `)}
                 <p class="aide-workspace-made">Created {made.entry.name} · {made.repos.join(", ")} · <span class="mono">{made.branch}</span></p>
               {:else}
                 <p class="aide-sent">This thread's workspace: <button class="link-button" onclick={() => goToSent(made.terminal)}>{made.entry.name}</button> · Send to agent <kbd>W</kbd></p>

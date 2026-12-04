@@ -103,7 +103,13 @@ pub struct Slack {
     me: Mutex<Option<String>>,
     /// Names fetched for items' context, kept across them.
     names: Mutex<Names>,
+    /// The threads the user posted in, as the connection reads them, so
+    /// threads can be added while it runs.
+    threads: Mutex<Option<Threads>>,
 }
+
+/// Threads by `channel:thread_ts`, with when the user last posted there.
+type Threads = Arc<Mutex<HashMap<String, u64>>>;
 
 #[derive(Clone, Serialize)]
 pub struct Status {
@@ -495,6 +501,7 @@ fn connect_once(app: &AppHandle, current: &dyn Fn() -> bool) -> Result<(), Strin
         }
     }
     me.threads = Arc::new(Mutex::new(read_threads(&dir.join(THREADS_FILE))));
+    *app.state::<Slack>().threads.lock().unwrap() = Some(me.threads.clone());
     me.follow = read_set(&dir.join(FOLLOW_FILE));
     let url = api.call("apps.connections.open", &app_token, &[])?["url"].as_str().ok_or("no socket url")?.to_owned();
     let (mut socket, _) = tungstenite::connect(&url).map_err(|e| format!("socket: {e}"))?;
@@ -1256,6 +1263,20 @@ pub fn slack_propose_workspace(app: AppHandle, channel: String, ts: String, sour
 }
 
 // ---- Commands ----
+
+/// Counts `threads`, by `channel:thread_ts`, as the user's, so their
+/// replies come as items: the threads workspaces were made for (F56-5).
+#[tauri::command]
+pub fn slack_follow_threads(app: AppHandle, threads: Vec<String>) {
+    let Some(dir) = aide::data_dir(&app) else { return };
+    let slack = app.state::<Slack>();
+    // Before the connection reads them, the kept list, which it will read.
+    let kept = slack.threads.lock().unwrap().clone().unwrap_or_else(|| Arc::new(Mutex::new(read_threads(&dir.join(THREADS_FILE)))));
+    let me = Me { threads: kept, ..Me::default() };
+    for thread in threads {
+        remember_thread(&dir, &me, thread, now());
+    }
+}
 
 /// Starts reading Slack, or again from scratch after the tokens changed.
 fn restart(app: &AppHandle) {

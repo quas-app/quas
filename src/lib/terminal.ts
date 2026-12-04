@@ -107,8 +107,8 @@ export type TerminalEvents = {
   onOutput?: () => void;
   /** A command ended and the shell is back at its prompt, as Quas's zsh integration reports (F38-2). */
   onCommandEnd?: () => void;
-  /** The user typed or pasted into the terminal: keys, not mouse or focus reports. */
-  onInput?: () => void;
+  /** The user typed or pasted `data` into the terminal: keys, not mouse or focus reports. */
+  onInput?: (data: string) => void;
 };
 
 /** What a terminal tab showed before a restart, and was running (F23, F24). */
@@ -366,7 +366,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     if (way !== 0) wheel = { way, at: performance.now() };
     if (id !== null) invoke("terminal_write", { id, data });
     // Mouse reports and focus in or out are not the user's typing.
-    if (way === 0 && !/^\x1b\[(<|M|I$|O$)/.test(data)) events.onInput?.();
+    if (way === 0 && !/^\x1b\[(<|M|I$|O$)/.test(data)) events.onInput?.(data);
   });
 
   // The program learns every size at once, so it redraws along with a
