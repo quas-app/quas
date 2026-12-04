@@ -41,7 +41,7 @@ Expected: the command typed is the script's path with its arguments, without `no
 
 ## F23-3 Closing deletes
 
-1. Run `ls ~/Library/Application\ Support/com.example.quas/terminals/`.
+1. Run `ls ~/Library/Application\ Support/io.github.quas-app.quas/terminals/`.
 2. Close the terminal tab with `⌘W` and run step 1 again.
 
 Expected: the second listing has one file fewer, and the files are only readable by you (`ls -l` shows `-rw-------`).

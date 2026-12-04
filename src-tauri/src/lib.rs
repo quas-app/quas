@@ -868,8 +868,29 @@ const WINDOW_STATE: tauri_plugin_window_state::StateFlags = tauri_plugin_window_
     .union(tauri_plugin_window_state::StateFlags::MAXIMIZED)
     .union(tauri_plugin_window_state::StateFlags::FULLSCREEN);
 
+/// The identifier Quas had until its first release, and its test Quas's.
+const EARLIER_IDENTIFIER: &str = "com.example.quas";
+const IDENTIFIER: &str = "io.github.quas-app.quas";
+
+/// Moves what Quas kept under its earlier identifier to the one it has, once,
+/// before anything reads it: its data, kept screens and window place, and its
+/// webview's store (F23-6). Nothing moves when the new place already exists.
+fn move_earlier_data(identifier: &str) {
+    let Some(rest) = identifier.strip_prefix(IDENTIFIER) else { return };
+    let earlier = format!("{EARLIER_IDENTIFIER}{rest}");
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
+    for parent in [home.join("Library/Application Support"), home.join("Library/WebKit")] {
+        let (from, to) = (parent.join(&earlier), parent.join(identifier));
+        if from.is_dir() && !to.exists() {
+            let _ = std::fs::rename(&from, &to);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    move_earlier_data(&context.config().identifier);
     tauri::Builder::default()
         // The window comes back where it was, as big as it was (F42).
         .plugin(
@@ -1009,7 +1030,7 @@ pub fn run() {
             workspace_name_problem,
             repo_statuses,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             match event {

@@ -954,6 +954,7 @@ A terminal tab that comes back after a restart (F20) starts a new shell on an em
 | F23-3 | What is kept for a tab is deleted when the tab closes, by `⌘W` or its shell exiting, and when its workspace disappears (F20-5). What no tab refers to any more, such as after a crash, is deleted after 30 days. |
 | F23-4 | It is kept in a file per tab in the app's data directory, which only the user can read, not in the webview's storage. Each terminal tab gets an id when it opens, kept with its other fields (F20-1), that names its file. Everything the terminal showed is kept as it was, secrets printed in it included ([ADR 0011](decisions/0011-terminal-screens-on-disk.md)). |
 | F23-5 | A tab's terminal has its size before its program starts or is shown again, so the program draws for the width it shows at: it waits up to ten frames for its pane to be laid out, and a hidden pane takes the size its tab last showed at, if any. What was kept of the tab is drawn once it has that size. (zsh drew its end-of-line mark for 80 columns in a narrower pane until this, a `%` left on a line of its own after a restart.) |
+| F23-6 | The app's data directory, which holds what is kept for tabs, and the built app's webview store are named by its identifier, `io.github.quas-app.quas`. What a Quas from before the first release kept under `com.example.quas` is moved there once, as it starts, unless something is there already; the test Quas's (D2) likewise. |
 
 ### Out of scope
 

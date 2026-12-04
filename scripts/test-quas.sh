@@ -60,7 +60,7 @@ case "${1:-}" in
     fi
     # Kept for Run This as Quas (D2-4), which starts the next one alike.
     export QUAS_DEV_PORT="$port"
-    export QUAS_TAURI_CONFIG="{\"identifier\":\"com.example.quas.test\",\"productName\":\"Quas Test\",\"build\":{\"devUrl\":\"http://127.0.0.1:$port\",\"beforeDevCommand\":\"npm run dev -- --port $port --strictPort\"}}"
+    export QUAS_TAURI_CONFIG="{\"identifier\":\"io.github.quas-app.quas.test\",\"productName\":\"Quas Test\",\"build\":{\"devUrl\":\"http://127.0.0.1:$port\",\"beforeDevCommand\":\"npm run dev -- --port $port --strictPort\"}}"
     echo "== $(date) test Quas from $root, sandbox $sandbox" >>"$log"
     # Started from an agent's shell, its agents would take themselves for
     # that agent's children, as no tab of the Quas in use does (D2-1).

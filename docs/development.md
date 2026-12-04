@@ -64,7 +64,7 @@ Try a change in a running Quas, quitting it, restarting it, crashing it, while t
 ```
  scripts/test-quas.sh start      in any checkout of Quas
    sandbox      ~/quas-test: four repositories, workspace "retry"
-   tauri dev    Vite on port 1430, identifier com.example.quas.test
+   tauri dev    Vite on port 1430, identifier io.github.quas-app.quas.test
    log          <checkout>/target/test-quas.log
  ┌─ Quas Test — dev: <checkout> ───────────────┐   ┌─ Quas — dev: … ─────────┐
  │ its own store, kept screens, quasd, hooks   │   │ the Quas in use, as is  │
@@ -80,7 +80,7 @@ Try a change in a running Quas, quitting it, restarting it, crashing it, while t
 
 | ID | Criterion |
 |---|---|
-| D2-1 | `scripts/test-quas.sh start` runs `npm run tauri dev` from the checkout it is in, in the background and in a session of its own, with Vite on port 1430 (`QUAS_TEST_PORT` to change it), the identifier `com.example.quas.test`, the product name `Quas Test`, and workspaces in the sandbox `~/quas-test` (`QUAS_TEST_SANDBOX` to change it), made on first use as `scripts/sandbox.sh` makes its own. It leaves out the environment variables of an agent it was started from (`CLAUDE*`), so the agents in its tabs run as in the Quas in use. It writes to `<checkout>/target/test-quas.log`, and refuses to start while one runs. |
+| D2-1 | `scripts/test-quas.sh start` runs `npm run tauri dev` from the checkout it is in, in the background and in a session of its own, with Vite on port 1430 (`QUAS_TEST_PORT` to change it), the identifier `io.github.quas-app.quas.test`, the product name `Quas Test`, and workspaces in the sandbox `~/quas-test` (`QUAS_TEST_SANDBOX` to change it), made on first use as `scripts/sandbox.sh` makes its own. It leaves out the environment variables of an agent it was started from (`CLAUDE*`), so the agents in its tabs run as in the Quas in use. It writes to `<checkout>/target/test-quas.log`, and refuses to start while one runs. |
 | D2-2 | The test Quas's window title is `Quas Test — dev: <checkout>`. Its webview store, kept screens and the sockets it listens on are its own, so it neither reads nor changes the Quas in use's tabs, sizes or selected workspace. |
 | D2-3 | `scripts/test-quas.sh status` prints the test Quas's process id, or nothing; `stop` stops its `tauri dev` and everything it started, and nothing else. |
 | D2-4 | Run This as Quas in the test Quas (D1) stops the `tauri dev` serving the test Quas's port, not port 1420, and starts the next one as a test Quas again. |

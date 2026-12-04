@@ -24,7 +24,7 @@ Expected: the answer comes as an `Agent` item with `quas · Claude Code`, its ti
 ## F50-5 to F50-7 No gathering
 
 1. Open Aide, press `R`, and leave Quas running for half an hour.
-2. Look at `~/Library/Application Support/com.example.quas/aide/`.
+2. Look at `~/Library/Application Support/io.github.quas-app.quas/aide/`.
 
 Expected: the header shows `Aide` and `Experimental` and, with Slack healthy, nothing else; there is no `Gather now`, `R` does nothing, the key bar has no usage line, and the sidebar shows no ring for Aide. Slack items found by the old Claude reading do not show. No `claude -p` runs for Aide, and `items.jsonl` and `runs.jsonl`, if there are any, do not change.
 
