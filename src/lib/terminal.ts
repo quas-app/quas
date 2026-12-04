@@ -127,6 +127,32 @@ const NEW_LINE = "\x1b\r";
 const SCROLLBACK = 1000;
 
 /** Where a terminal starts and what it runs. */
+/** How many frames a terminal waits for its pane to be laid out before it starts. */
+const SIZE_FRAMES = 10;
+const SIZE_KEY = "quas.terminalSize:";
+
+/** The size a tab's terminal last showed at, for when it starts hidden (F23-5). */
+function lastSize(key: string): { cols: number; rows: number } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(SIZE_KEY + key) ?? "null");
+    return Number.isInteger(value?.cols) && Number.isInteger(value?.rows) && value.cols > 0 && value.rows > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepSize(key: string, cols: number, rows: number) {
+  try {
+    localStorage.setItem(SIZE_KEY + key, JSON.stringify({ cols, rows }));
+  } catch {
+    // Only not kept.
+  }
+}
+
+function forgetSize(key: string) {
+  localStorage.removeItem(SIZE_KEY + key);
+}
+
 export type TerminalStart = {
   /** Directory; the home directory when undefined. */
   cwd?: string;
@@ -189,10 +215,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     // program's screen (F23-2).
     const screen = shownAgain(start.kept.screen, Boolean(start.kept.command));
     // The new shell starts on a line of its own.
-    if (screen) {
-      shown = `${screen}\r\n`;
-      term.write(shown);
-    }
+    if (screen) shown = `${screen}\r\n`;
   }
   term.focus();
   forwardImeInput(term, container);
@@ -287,7 +310,29 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   /** When output last arrived, or 0 before any did. */
   let lastOutput = 0;
 
+  /**
+   * Gives the terminal its size before its program starts or is shown again,
+   * so the program draws for the width it shows at: zsh drew its
+   * end-of-line mark for 80 columns in a narrower pane, a `%` left on a
+   * line of its own. A hidden pane has no size; it takes the one it last
+   * showed at, if any (F23-5).
+   */
+  async function size() {
+    for (let frame = 0; frame < SIZE_FRAMES && !(container.clientWidth > 0 && container.clientHeight > 0); frame++) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    if (disposed) return;
+    if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
+    else {
+      const last = lastSize(start.key);
+      if (last) term.resize(last.cols, last.rows);
+    }
+    if (shown && !disposed) term.write(shown);
+  }
+
   async function launch() {
+    await size();
+    if (disposed) return;
     let rendered = 0;
     const channel = new Channel<ArrayBuffer | ExitMessage | RunningMessage>();
     channel.onmessage = (message) => {
@@ -373,6 +418,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
   // dragged edge (F27-5). The terminal resizes at most once a frame anyway.
   term.onResize(({ cols, rows }) => {
     if (id !== null) invoke("terminal_resize", { id, cols, rows });
+    if (container.clientWidth > 0) keepSize(start.key, cols, rows);
     showSize(cols, rows);
   });
 
@@ -435,6 +481,7 @@ export function mountTerminal(container: HTMLElement, start: TerminalStart, even
     },
     dispose: () => {
       disposed = true;
+      forgetSize(start.key);
       if (id !== null) invoke("terminal_close", { id });
       observer.disconnect();
       clearTimeout(sizeTimer);
