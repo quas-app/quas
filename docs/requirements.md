@@ -791,7 +791,7 @@ One place to look for the tab keys, instead of hints at the ends of the tab bars
 | ID | Criterion |
 |---|---|
 | F19-1 | A bar along the bottom of the selected workspace, below its tabs, lists the tab keys with what they do, in this order, each only when it does something: new tab `⌘T`; rename `⇧⌘R` and close `⌘W` with a tab open; the tabs `⇧⌘[ ]` and recent `⌃Tab` with two or more tabs; moving the tab `⇧⌘→` from the left group or `⇧⌘←` from the right one with two or more tabs (since [F45](#f45-moving-tabs-with-keys) `Move ⇧⌘← →`); the split `⌥⌘[ ⌥⌘] ⌥⌘\` with two groups (since [F27](#f27-resizing-the-tab-groups)); hiding the bar `⌥⌘/` (`⌘/` until F19-5). |
-| F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line; entries that do not fit scroll sideways, as the tab bars do, without a scroll bar. |
+| F19-2 | The bar follows every change: tabs opening, closing and moving, and the focused group. It keeps to one line. When it is too narrow, whole hints give way, none cut in the middle, in this order: Page, Scroll, Hide, Recent, Zoom, Move, Font size, UI size, Split; New tab, Rename, Close, Tabs and the zoomed tab's Restore never do. (Until this, entries that did not fit scrolled sideways, as the tab bars do.) |
 | F19-3 | `⌥⌘/` (`⌘/` until F19-5), or View > Toggle Key Bar, hides and shows the bar, and whether it is hidden is remembered across restarts like the sidebar (F14-4). Like the sidebar's keys (F14-6), it does nothing while a dialog is open. The terminals fit the height it leaves. |
 | F19-4 | The tab hints the bar replaces are gone from the tab bars: `to right` or `to left` and `tabs` at their ends. The sidebar keeps its own hints (F3-7, F14-5), and buttons keep showing their own keys. |
 | F19-5 | Hiding the bar moved to `⌥⌘/`, next to the `⌘/` it had, which is kept free for an agent that watches every workspace for the user (Aide, being tried out): a key used every few minutes is worth more there than on a bar hidden once. |
@@ -1260,7 +1260,7 @@ Make Quas's own text and controls larger or smaller together, such as on a large
 | F32-1 | `⌥⌘=` and `⌥⌘-` make the sidebar, the workspace's header, the tab bars, the key bar, the recent tabs list (F21), the new tab menu (F16) and dialogs 10% larger or smaller, text, spacing and controls together, from 80% to 160%, and `⌥⌘0` sets them back to 100%. Terminals keep their font size (F31) and fit the room left. The context menus and the menu bar, which macOS draws, keep theirs. |
 | F32-2 | The sidebar's width scales with the rest, its bounds, default and the 20-pixel step of `⌘[` `⌘]` too (F14-5), and dragging its edge still follows the pointer. The new tab menu opens below its button, and dialogs fit the window, at every size. |
 | F32-3 | The size is a preference of the window, remembered across restarts like the sidebar's width (F14-4). |
-| F32-4 | The View menu has Bigger UI (`⌥⌘=`), Smaller UI (`⌥⌘-`) and Actual UI Size (`⌥⌘0`), which do nothing while a dialog is open. The keys are not shown in the window. |
+| F32-4 | The View menu has Bigger UI (`⌥⌘=`), Smaller UI (`⌥⌘-`) and Actual UI Size (`⌥⌘0`), which do nothing while a dialog is open. The key bar (F19) shows them as `UI size ⌥⌘= ⌥⌘- ⌥⌘0`, right after the font size's, wherever it shows that. (They were only in the menu until the user could not find them there.) |
 
 ### Out of scope
 

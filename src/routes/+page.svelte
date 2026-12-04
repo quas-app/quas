@@ -1717,8 +1717,24 @@
     focusActive();
   }
 
-  /** The active tab's font size keys, as the key bar lists them (F31-3). */
-  const FONT_SIZE_HINTS = [{ keys: "⌘= ⌘- ⌘0", label: "Font size" }];
+  /** The active tab's font size keys and the UI's, as the key bar lists them (F31-3, F32-4). */
+  const FONT_SIZE_HINTS = [
+    { keys: "⌘= ⌘- ⌘0", label: "Font size" },
+    { keys: "⌥⌘= ⌥⌘- ⌥⌘0", label: "UI size" },
+  ];
+
+  /** Which key bar hints give way when it is narrow, lowest first (F19-2); the rest never do. */
+  const HINT_DROP: Record<string, number> = {
+    Page: 1,
+    Scroll: 2,
+    Hide: 3,
+    Recent: 4,
+    Zoom: 5,
+    Move: 6,
+    "Font size": 7,
+    "UI size": 8,
+    Split: 9,
+  };
 
   /** The keys scrolling the active tab, as the key bar lists them (F44-6). */
   const SCROLL_HINTS = [
@@ -3593,14 +3609,14 @@
     </div>
     {#if current && !keyBarHidden}
       <!-- The tab keys that do something right now (F19), from keyHints. -->
-      <footer class="keybar" aria-label="Tab keys">
+      <footer class="keybar" aria-label="Tab keys" use:fitHints>
         {#if zoomed && currentTabs}
           <!-- Which tab fills the window, as nothing else shows it (F28-2). -->
           {@const tab = currentTabs.tabs.find((candidate) => candidate.id === currentTabs?.active)}
           {#if tab}<span class="zoomed-tab">{current?.name} › {tabLabel(tab)}</span>{/if}
         {/if}
         {#each keyHints as hint (hint.label)}
-          <span class="hint">{hint.label} <kbd>{hint.keys}</kbd></span>
+          <span class="hint" data-drop={HINT_DROP[hint.label]}>{hint.label} <kbd>{hint.keys}</kbd></span>
         {/each}
         <!-- A limit near full, at the key bar's end too (F51-4). -->
         {#if usageAlert}<span class="usage-alert {usageAlert.level}">{usageAlert.label} {usageAlert.percent}{usageAlert.left ? ` · ${usageAlert.left}` : ""}</span>{/if}
@@ -4193,8 +4209,8 @@
     line-height: 16px;
     color: var(--fg-dim);
     white-space: nowrap;
-    /* What does not fit scrolls sideways, without a scroll bar, as the tab
-       bars do (F19-2). */
+    /* Hints give way whole when it is narrow (fitHints, F19-2); what still
+       does not fit scrolls sideways, without a scroll bar. */
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
