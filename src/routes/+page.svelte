@@ -1740,7 +1740,7 @@
   /** The keys scrolling the active tab, as the key bar lists them (F44-6). */
   const SCROLL_HINTS = [
     { keys: "⇧↑↓", label: "Scroll" },
-    { keys: "fn↑↓", label: "Page" },
+    { keys: "⌥⇧↑↓", label: "Page" },
   ];
 
   /** What the key bar lists (F19-1): the tab keys that do something right now. */

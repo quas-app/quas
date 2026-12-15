@@ -167,6 +167,14 @@ describe("scrolling a page (F44-2)", () => {
     expect(pageScrollStep(press("PageUp", { key: "PageUp", shiftKey: true }))).toBe(-1);
   });
 
+  it("is ⌥⇧↑ and ⌥⇧↓ too, in any input source", () => {
+    expect(pageScrollStep(press("ArrowUp", { key: "ArrowUp", altKey: true, shiftKey: true }))).toBe(-1);
+    expect(pageScrollStep(press("ArrowDown", { key: "Process", altKey: true, shiftKey: true }))).toBe(1);
+    expect(pageScrollStep(press("ArrowUp", { key: "ArrowUp", altKey: true }))).toBe(0);
+    expect(pageScrollStep(press("ArrowUp", { key: "ArrowUp", altKey: true, shiftKey: true, metaKey: true }))).toBe(0);
+    expect(pageScrollStep(press("ArrowLeft", { key: "ArrowLeft", altKey: true, shiftKey: true }))).toBe(0);
+  });
+
   it("is not with ⌘, ⌥ or ⌃, nor another key", () => {
     expect(pageScrollStep(press("PageUp", { key: "PageUp", metaKey: true }))).toBe(0);
     expect(pageScrollStep(press("PageDown", { key: "PageDown", altKey: true }))).toBe(0);

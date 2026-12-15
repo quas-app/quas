@@ -69,10 +69,15 @@ export function lineScrollStep(event: KeyboardEvent): number {
 
 /**
  * How many pages `PageUp` or `PageDown` (`fn↑` `fn↓`), with or without `⇧`,
- * scroll a terminal by: -1 up, 1 down, else 0 (F44-2).
+ * scroll a terminal by: -1 up, 1 down, else 0 (F44-2). `⌥⇧↑` `⌥⇧↓` page
+ * too, by the physical key, for keyboards whose `fn` is out of reach.
  */
 export function pageScrollStep(event: KeyboardEvent): number {
-  if (event.metaKey || event.ctrlKey || event.altKey) return 0;
+  if (event.metaKey || event.ctrlKey) return 0;
+  if (event.altKey) {
+    if (!event.shiftKey) return 0;
+    return event.code === "ArrowUp" ? -1 : event.code === "ArrowDown" ? 1 : 0;
+  }
   if (event.code === "PageUp") return -1;
   if (event.code === "PageDown") return 1;
   return 0;
