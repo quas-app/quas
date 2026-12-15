@@ -53,3 +53,11 @@ Expected: step 1 ends with `Connected as @you · workspace` and the footer's `Co
 2. Open Settings once and close it; open Aide.
 
 Expected: step 1 shows `Slack can show here too · Set up in Settings ⌘,` at the key bar's end, then at the header's end with the key bar hidden; one who used the old Claude reading sees `Slack is no longer read by Claude · …` instead. After step 2 it shows no more.
+
+## F50-3, F50-13 Paging without fn
+
+1. Open Aide with more items than fit and with at least two sections. Press `⌥⇧↓` twice, then `⌥⇧↑`, with the ABC input source, then again with the Korean one.
+2. Press `⌥↓`, then `⌥↑`.
+3. Look at the key bar, then narrow the window until hints go.
+
+Expected: step 1 moves the highlight a page each time, as `fn↓` `fn↑` do, and the preview follows the highlight without scrolling by itself. Step 2 moves to the next section's first item and back, as before. The key bar reads `Move ↑↓`, `Page ⌥⇧↑↓`, `Section ⌥↑↓`, `Done E`, `Scroll preview ⇧↑↓`; narrowing drops `Scroll preview`, then `Section`, then `Page`.

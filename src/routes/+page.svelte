@@ -41,7 +41,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
-  import { moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
+  import { pageScrollStep, moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
@@ -1208,7 +1208,7 @@
     return feedBox && item?.height ? Math.max(1, Math.floor(feedBox.height / item.height) - 1) : 5;
   }
 
-  /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ a page, ↵ opens, R gathers now, esc goes back. */
+  /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ or ⌥⇧↑ ⌥⇧↓ a page, ↵ opens, R gathers now, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
     // Writing a comment: ⌘↵ keeps it, esc lets it go, other keys type.
     // Writing what to send: ⌘↵ sends, ⇧⌘↵ sends and marks it done, Tab
@@ -1287,17 +1287,20 @@
       }
     }
     // ⌥↑ ⌥↓ go to the next or previous section (F50-10).
-    if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    if (event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       jumpSection(event.key === "ArrowDown" ? 1 : -1);
       event.preventDefault();
       event.stopPropagation();
       tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
       return true;
     }
-    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    // ⌥⇧↑ ⌥⇧↓ move a page, as fn↑ fn↓ do and as they page a tab (F44-2, F50-3).
+    const pages = event.altKey ? pageScrollStep(event) : 0;
+    if (!pages && (event.metaKey || event.ctrlKey || event.altKey)) return false;
+    const key = pages ? (pages < 0 ? "PageUp" : "PageDown") : event.key;
     // ⇧↑ ⇧↓ scroll the preview a few lines, ⇧fn↑ ⇧fn↓ a page, as in a terminal (F44).
     const preview = document.querySelector(".aide-preview");
-    if (event.shiftKey && preview && ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) {
+    if (!pages && event.shiftKey && preview && ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) {
       const page = event.key.startsWith("Page");
       const step = page ? preview.clientHeight * 0.9 : 60;
       preview.scrollBy({ top: event.key.endsWith("Up") ? -step : step });
@@ -1307,16 +1310,16 @@
     }
     const last = aideRows.length - 1;
     // Moving to another item lets a comment being written go.
-    if (commenting && (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End")) endComment(false);
-    if (event.key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
-    else if (event.key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
-    else if (event.key === "PageUp") aideFocus = Math.max(Math.min(aideFocus, last) - aidePageSize(), 0);
-    else if (event.key === "PageDown") aideFocus = Math.min(aideFocus + aidePageSize(), Math.max(last, 0));
-    else if (event.key === "Home") {
+    if (commenting && (key.startsWith("Arrow") || key.startsWith("Page") || key === "Home" || key === "End")) endComment(false);
+    if (key === "ArrowUp") aideFocus = Math.max(Math.min(aideFocus, last) - 1, 0);
+    else if (key === "ArrowDown") aideFocus = Math.min(aideFocus + 1, Math.max(last, 0));
+    else if (key === "PageUp") aideFocus = Math.max(Math.min(aideFocus, last) - aidePageSize(), 0);
+    else if (key === "PageDown") aideFocus = Math.min(aideFocus + aidePageSize(), Math.max(last, 0));
+    else if (key === "Home") {
       aideFocus = 0;
       document.querySelector(".aide")?.scrollTo({ top: 0 });
     }
-    else if (event.key === "End") aideFocus = Math.max(last, 0);
+    else if (key === "End") aideFocus = Math.max(last, 0);
     else if (event.key === "Enter" && focusedRow) openAideItem(focusedRow.item);
     // By the physical key, so they work in any input source, Korean included.
     else if (event.code === "KeyC" && !event.shiftKey) startComment();
@@ -1332,7 +1335,7 @@
     else if (event.key !== "Tab") return false;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
+    if (key.startsWith("Arrow") || key.startsWith("Page") || key === "Home" || key === "End") {
       tick().then(() => document.querySelector(".aide-row.highlighted")?.scrollIntoView({ block: "nearest" }));
       nearEnd();
     }
@@ -4011,7 +4014,8 @@
           {:else}
           <!-- Only keys the preview does not show; what does not fit goes whole, `data-drop` first (F50-9). -->
           <span class="hint">Move <kbd>↑↓</kbd></span>
-          <span class="hint" data-drop="3">Section <kbd>⌥↑↓</kbd></span>
+          <span class="hint" data-drop="3">Page <kbd>⌥⇧↑↓</kbd></span>
+          <span class="hint" data-drop="2">Section <kbd>⌥↑↓</kbd></span>
           <span class="hint">{focusedRow?.state === "resolved" ? "Reopen" : "Done"} <kbd>{focusedRow?.state === "resolved" ? "U" : "E"}</kbd></span>
           <span class="hint" data-drop="1">Scroll preview <kbd>⇧↑↓</kbd></span>
           {/if}
