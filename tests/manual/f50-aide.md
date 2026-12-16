@@ -61,3 +61,9 @@ Expected: step 1 shows `Slack can show here too · Set up in Settings ⌘,` at t
 3. Look at the key bar, then narrow the window until hints go.
 
 Expected: step 1 moves the highlight a page each time, as `fn↓` `fn↑` do, and the preview follows the highlight without scrolling by itself. Step 2 moves to the next section's first item and back, as before. The key bar reads `Move ↑↓`, `Page ⌥⇧↑↓`, `Section ⌥↑↓`, `Done E`, `Scroll preview ⇧↑↓`; narrowing drops `Scroll preview`, then `Section`, then `Page`.
+
+## F50-3 Holding the preview's scroll key
+
+1. Highlight an item whose text is several times longer than the preview. Press `⇧↓` once, then hold `⇧↓` for about two seconds, let go, and press it once more.
+
+Expected: one press scrolls the preview three lines; held, it starts so and gets faster, never jumping a page at a time; the press after letting go scrolls three lines again.

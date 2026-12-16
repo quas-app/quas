@@ -41,7 +41,7 @@
   import RemoveRepositories from "$lib/RemoveRepositories.svelte";
   import RemoveWorkspace from "$lib/RemoveWorkspace.svelte";
   import QuitDialog, { type Running } from "$lib/QuitDialog.svelte";
-  import { pageScrollStep, moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
+  import { linesPerRepeat, pageScrollStep, moveTabStep, recentTabStep, tabShortcut, isContextMenuKey } from "$lib/keys";
   import { LIST_DELAY_MS, stepSwitch, type Switching } from "$lib/switcher";
   import {
     activate,
@@ -1208,6 +1208,13 @@
     return feedBox && item?.height ? Math.max(1, Math.floor(feedBox.height / item.height) - 1) : 5;
   }
 
+  /** When the ⇧↑ or ⇧↓ now scrolling the preview was pressed, for its speeding up (F50-3). */
+  let previewHeldSince = 0;
+  /** A line of the preview, in pixels, as its keys count them. */
+  const PREVIEW_LINE = 20;
+  /** The most lines one key repeat scrolls the preview. */
+  const MOST_PREVIEW_LINES = 10;
+
   /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ or ⌥⇧↑ ⌥⇧↓ a page, ↵ opens, R gathers now, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
     // Writing a comment: ⌘↵ keeps it, esc lets it go, other keys type.
@@ -1302,7 +1309,10 @@
     const preview = document.querySelector(".aide-preview");
     if (!pages && event.shiftKey && preview && ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) {
       const page = event.key.startsWith("Page");
-      const step = page ? preview.clientHeight * 0.9 : 60;
+      // Held down, ⇧↑ ⇧↓ speed up from where the press began, as in a tab (F44-5).
+      if (!event.repeat) previewHeldSince = event.timeStamp;
+      const lines = Math.min(linesPerRepeat(event.timeStamp - previewHeldSince) + 2, MOST_PREVIEW_LINES);
+      const step = page ? preview.clientHeight * 0.9 : lines * PREVIEW_LINE;
       preview.scrollBy({ top: event.key.endsWith("Up") ? -step : step });
       event.preventDefault();
       event.stopPropagation();
