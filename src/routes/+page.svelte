@@ -1215,7 +1215,7 @@
   /** The most lines one key repeat scrolls the preview. */
   const MOST_PREVIEW_LINES = 10;
 
-  /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ or ⌥⇧↑ ⌥⇧↓ a page, ↵ opens, R gathers now, esc goes back. */
+  /** The view's keys, wherever the focus is: ↑ ↓ move, fn↑ fn↓ or ⌥⇧↑ ⌥⇧↓ a page, ↵ opens, esc goes back. */
   function onAideKey(event: KeyboardEvent): boolean {
     // Writing a comment: ⌘↵ keeps it, esc lets it go, other keys type.
     // Writing what to send: ⌘↵ sends, ⇧⌘↵ sends and marks it done, Tab
